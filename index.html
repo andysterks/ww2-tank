@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover"
+    />
+    <meta name="theme-color" content="#19221c" />
+    <link
+      rel="icon"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath fill='%2334432b' d='M1 1h30v20L16 31 1 21Z'/%3E%3Cpath fill='%23fada70' d='m16 3 3 9h9l-7 5 2 9-7-6-7 6 2-9-7-5h9Z'/%3E%3C/svg%3E"
+    />
+    <title>Ardennes • Forest Patrol</title>
+    <style>
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        background: #1d261d;
+        color: #fff;
+      }
+      #world {
+        display: block;
+        width: 100vw;
+        height: 100dvh;
+        touch-action: none;
+      }
+      #boot {
+        position: fixed;
+        inset: 0;
+        background: #1d261d;
+        display: grid;
+        place-content: center;
+        font: 700 20px system-ui;
+        letter-spacing: 3px;
+      }
+    </style>
+  </head>
+  <body>
+    <canvas id="world" aria-label="Ardennes tank battlefield"></canvas>
+    <div id="boot">ENTERING THE ARDENNES…</div>
+    <div id="game"></div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
