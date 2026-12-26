@@ -147,7 +147,7 @@ DamageSkin Damage(Patrol::Unit model,const Wear& wear,bool turret,bool wreck)
         Vec outward=std::abs(px)>std::abs(py) ? Vec{std::copysign(1.,px),0.,0.} : Vec{0.,std::copysign(1.,py),0.};
         if (s.p.z>(turret?spec.height-spec.bodyHeight:spec.bodyHeight)-.018 &&
             std::max(std::abs(px),std::abs(py))<.95) outward={0.,0.,1.};
-        if (model==Patrol::Unit::Gun88) outward={1.,0.,0.};
+        if (FieldGun(model)) outward={1.,0.,0.};
         double best=1.e6;
         Burn b{};
         b.type=s.type;

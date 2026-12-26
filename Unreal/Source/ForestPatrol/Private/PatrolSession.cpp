@@ -197,6 +197,11 @@ void FPatrolRuntime::Submit(Action What, Vec Data)
 void FPatrolRuntime::HostAction(int32 Who, uint16 Revision, Action What, Vec Data)
 {
     if (Who<0 || Who>=3 || Revision!=Team.revision || Team.seats[Who]<0) return;
+    if (What==Action::Dismount && (!Online || (Team.underway && Team.Can(Who,Seat::Driver))))
+    {
+        War.Service(Land,Tank);
+        return;
+    }
     if (Online)
     {
         auto* Room=Owner.GetWorld()->GetAuthGameMode<APatrolMode>();
@@ -318,7 +323,7 @@ void FPatrolRuntime::CrewFrame(double Dt)
     }
     else if (Page==EPanel::Game)
     {
-        if (NetTime-LastSend>=.026 && (!Ambushing || (Raid.Fighting() && Player().Alive() && !MovingSeat())))
+        if (NetTime-LastSend>=.026 && (!Ambushing || Raid.Mobile(Player())))
         {
             LastSend=NetTime;
             if (Remote) RemoteSample();

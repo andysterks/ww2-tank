@@ -9,7 +9,7 @@ namespace Patrol::Channel
 {
 enum Message : uint8_t { Hello=1, Leave, Motion, Order, Baseline, State, Effect, Error, FootMotion };
 enum ErrorCode : uint8_t { Mismatch=1, Missing, Full, Capacity, Expired, Unavailable, Invalid, InProgress };
-constexpr int AmbushCapability=32;
+constexpr int AmbushCapability=34;
 constexpr int MaxFrame=16384;
 constexpr int CodeSize=8;
 constexpr int MotionSize=28, OrderSize=16, EffectSize=28;
@@ -39,7 +39,7 @@ struct Output
     void FootPacket(uint16_t revision,const Ambush::Input& move)
     {
         Byte(FootMotion); Short(revision);
-        Byte(int(move.sprint) | (int(move.aiming)<<1) | (int(move.use)<<2) | (int(move.steady)<<3));
+        Byte(int(move.sprint) | (int(move.aiming)<<1) | (int(move.use)<<2) | (int(move.steady)<<3) | (int(move.tool)<<4));
         Real(move.forward); Real(move.side); Real(move.yaw); Real(move.pitch); Real(move.lean); Real(0.);
     }
     void Cue(uint16_t round, const Event& e)
@@ -90,10 +90,10 @@ struct Input
     bool FootPacket(Ambush::Input& move)
     {
         const int mask=Byte();
-        move.sprint=mask&1; move.aiming=mask&2; move.use=mask&4; move.steady=mask&8;
+        move.sprint=mask&1; move.aiming=mask&2; move.use=mask&4; move.steady=mask&8; move.tool=mask&16;
         move.forward=Real(1.); move.side=Real(1.); move.yaw=Real(3.15); move.pitch=Real(1.32);
         move.lean=Real(1.); Real(0.);
-        return mask<=15 && Done();
+        return mask<=31 && Done();
     }
     bool Cue(Event& e)
     {

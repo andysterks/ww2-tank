@@ -5,6 +5,36 @@ namespace Patrol::Ambush
 void AddBarricades(Field& world)
 {
     if (world.objects.empty() || world.objects.back().barricade) return;
+    // Keep the shared scenery indices stable. Only hide these trees, rocks
+    // and bushes in Ambush. The narrow trail cuts across the long switchback.
+    for (auto& prop:world.objects)
+    {
+        const double y=prop.base.y-Bend(TrailX);
+        if (y>2.6 && y<89.4 && std::abs(prop.base.x-TrailX)<1.28+prop.radius &&
+            (prop.Tree() || prop.kind==Kind::Rock || prop.kind==Kind::Bush)) prop.footpath=true;
+        const double s=RoadAt(prop.base);
+        if (s>154. && s<218. && (prop.base-Route(s)).FlatSq()<Square(5.+prop.radius))
+            prop.footpath=true;
+        // Small roadside clearings give each random emplacement a usable
+        // sight line without making its presence obvious on the crew map.
+        if (prop.Tree() || prop.kind==Kind::Bush || prop.kind==Kind::Rock)
+            for (double turnout:{71.,87.,103.,290.,306.,323.})
+                if (std::abs(s-turnout)<6. && (prop.base-Route(s)).FlatSq()<Square(8.32+prop.radius))
+                    prop.footpath=true;
+    }
+    auto logs=[&](Vec p,double bearing,double scale) {
+        auto& prop=world.objects[world.Add(Kind::Logs,p.x,p.y,bearing,scale)];
+        prop.broken=prop.barricade=true;
+    };
+    for (double sign:{-1.,1.})
+    {
+        // A pedestrian gap cut through the log stack is too tight for tracks.
+        logs({TrailX+sign*3.05,46.+Bend(TrailX)},.02*sign,1.);
+        const double s=sign<0.?FirstGate:SecondGate;
+        const double across=RouteHeading(s)+Pi*.5;
+        for (double d:{1.52,5.11,8.7,-7.45})
+            logs(Route(s)+Direction(across)*(d*sign),across,1.);
+    }
     // Stacks of freshly felled timber close the logging cut and the road
     // behind the start. The Sherman can still flank on either shoulder.
     for (int side=0;side<2;++side)
@@ -17,6 +47,16 @@ void AddBarricades(Field& world)
             prop.broken=prop.barricade=true;
         }
     }
+}
+
+Vec Lane(double road)
+{
+    // A single left-right chicane. The tight entry and exit make the driver
+    // turn and brake without imposing an arbitrary speed limit on the road.
+    const double offset=2.84*(Smooth(FirstGate-19.,FirstGate-2.,road)
+        -2.*Smooth(FirstGate+1.,SecondGate-1.,road)+Smooth(SecondGate+2.,SecondGate+19.,road));
+    const Vec p=Route(road)+Direction(RouteHeading(road)).Right()*offset;
+    return Surface(p.x,p.y);
 }
 
 double RoadAt(Vec p)
@@ -42,8 +82,10 @@ double Foot::Duration() const
         case Task::Plant: return PlantSeconds;
         case Task::Mount: return MountFieldGun;
         case Task::Leave: return LeaveFieldGun;
-        case Task::Reload: return kit==Kit::Launcher ? RocketLoad : RifleLoad;
+        case Task::Reload: return kit==Kit::Launcher ? RocketLoad : kit==Kit::Pistol?1.89:kit==Kit::Thompson?2.41:RifleLoad;
         case Task::Equip: return .68;
+        case Task::Climb: return ClimbSeconds;
+        case Task::Repair: return TrackSeconds;
         default: return 0.;
     }
 }
@@ -102,15 +144,124 @@ double WeaponSway(const Foot& body,double clock,bool side)
     return amplitude*(.65*std::sin(clock*3.+phase)+.35*std::sin(clock*5.14+phase*2.7));
 }
 
+static constexpr double DeckHeight=1.773, RoofHeight=2.66;
+static Vec DeckEdge(Vec local)
+{
+    return {Clamp(local.x,-2.65,2.14),Clamp(local.y,-1.23,1.23),DeckHeight};
+}
+bool AtHull(const Sherman& tank,Vec p)
+{
+    const Vec local=tank.hull.Inverse(p-tank.hull.position);
+    return local.z>-.95 && local.z<3.05 && (local-DeckEdge(local)).FlatSq()<Square(1.68);
+}
+bool FacingHull(const Sherman& tank,const Enemy& man,const Foot& body)
+{
+    if (!AtHull(tank,man.p) || body.gun>=0 || body.support==Support::Air ||
+        body.support==Support::Roof || body.task==Task::Climb) return false;
+    const Vec local=tank.hull.Inverse(man.p-tank.hull.position);
+    const Vec target=body.Riding()?Vec{RingX,0,RoofHeight}:DeckEdge(local);
+    const Vec delta=target-local;
+    return delta.Dot(Direction(body.yaw-tank.hull.yaw))>.45*std::sqrt(delta.FlatSq());
+}
+bool Jump(const Field& world,const Sherman& tank,Enemy& man,Foot& body)
+{
+    if (body.Busy() || body.gun>=0 || body.support==Support::Air || body.jumpWait>0.) return false;
+    const auto& h=tank.hull;
+    if (FacingHull(tank,man,body))
+    {
+        if (!body.Riding() && (std::abs(h.speed)>GrabSpeed || std::abs(h.yawRate)>.35)) return false;
+        const Vec here=h.Inverse(man.p-h.position);
+        Vec end=DeckEdge(here);
+        if (body.Riding())
+        {
+            const Vec center{RingX,0.,RoofHeight};
+            if ((here-center).FlatSq()>Square(2.03)) return false;
+            end=center+(here-center)*.27;
+            end.z=RoofHeight;
+        }
+        else
+        {
+            if (end.z-here.z>2.23 || !ClearGround(world,h.Point(end),.2)) return false;
+            // Stay outside the rotating turret on the first pull.
+            if (std::abs(here.y)>1.4) end.y=std::copysign(1.285,here.y);
+            else end.x=here.x<0.?-2.26:1.91;
+        }
+        body.anchor=here;
+        body.reach=end;
+        body.task=Task::Climb;
+        body.remaining=body.Duration();
+        body.velocity={};
+        body.stance=Stance::Crouch;
+        body.running=false;
+        body.lean=body.ads=0.;
+        body.breath=Clamp(body.breath-.13);
+        return true;
+    }
+    if (body.stance==Stance::Prone || body.breath<.1 || body.Riding()) return false;
+    body.breath-=.1;
+    body.support=Support::Air;
+    body.vertical=3.06;
+    body.jumpWait=.79;
+    return true;
+}
+
+static void OnArmor(const Field& world,const Chassis& hull,Enemy& man,Foot& body,double dt)
+{
+    Vec pos=body.anchor;
+    if (body.task==Task::Climb)
+    {
+        const double t=Clamp(1.-(body.remaining-dt)/ClimbSeconds);
+        // Approach the lip, pull up, then swing a knee across the edge.
+        pos=pos+(body.reach-pos)*(.15*Smooth(0.,.22,t)+.85*Smooth(.49,.94,t));
+        pos.z=body.anchor.z+(body.reach.z-body.anchor.z)*
+            (.23*Smooth(0.,.22,t)+.77*Smooth(.24,.82,t))+.125*std::sin(Pi*Smooth(.42,1.,t));
+        if (t>=1.-1.e-7)
+        {
+            body.anchor=body.reach;
+            body.support=body.reach.z>2.?Support::Roof:Support::Deck;
+            body.jumpWait=.15;
+        }
+    }
+    else
+    {
+        const Vec step=hull.Inverse(body.velocity)*dt;
+        pos=pos+Vec{step.x,step.y,0.};
+        const Vec ring{RingX,0.,0.};
+        if (body.support==Support::Roof && (pos-ring).FlatSq()>Square(1.04))
+        {
+            body.support=Support::Deck;
+            pos.z=DeckHeight;
+        }
+        if (body.support==Support::Deck)
+        {
+            const Vec rel=pos-ring;
+            const double d=std::sqrt(Square(rel.x/1.49)+Square(rel.y/1.247));
+            if (d<1. && d>.0001) pos={RingX+rel.x/d,rel.y/d,DeckHeight};
+        }
+        if (!ClearGround(world,hull.Point(pos),.22)) pos=body.anchor;
+        if (std::abs(pos.y)>1.425 || pos.x< -2.787 || pos.x>2.365)
+        {
+            body.support=Support::Air;
+            if (std::abs(pos.y)>1.425) pos.y=std::copysign(1.68,pos.y);
+            else pos.x=std::copysign(3.12,pos.x);
+            body.vertical=-.49;
+        }
+        body.travel+=std::sqrt((pos-body.anchor).FlatSq());
+        body.anchor=pos;
+    }
+    man.p=hull.Point(pos);
+}
+
 void Walk(const Field& world,const Battle& battle,const Sherman& tank,Enemy& man,
           Foot& body,const Input& input,double dt)
 {
     body.yaw=Wrap(input.yaw);
     body.pitch=Clamp(input.pitch,-1.31,1.31);
     const Vec f=Direction(body.yaw), r=f.Right();
-    const bool forced=body.task==Task::Plant || body.task==Task::Mount;
+    body.jumpWait=std::max(0.,body.jumpWait-dt);
+    const bool forced=body.task==Task::Plant || body.task==Task::Mount || body.task==Task::Climb || body.task==Task::Repair;
     const bool canRun=!body.Busy() && !input.aiming && body.stance==Stance::Stand &&
-        input.sprint && input.forward>.15 && !body.winded;
+        input.sprint && input.forward>.15 && !body.winded && body.support==Support::Ground;
     body.running=canRun && body.breath>0.;
     body.winded=std::max(0.,body.winded-dt);
     body.ads=Approach(body.ads,input.aiming && !body.Busy() && body.kit!=Kit::Mine ? 1. : 0.,
@@ -125,13 +276,14 @@ void Walk(const Field& world,const Battle& battle,const Sherman& tank,Enemy& man
     double speed=body.stance==Stance::Prone ? .87 : body.stance==Stance::Crouch ? 1.92 :
         body.running ? 5.16 : 3.24;
     if (body.task==Task::Reload) speed*=.42;
+    if (body.Riding()) speed=std::min(speed,1.69);
     if (body.kit==Kit::Launcher) speed*=.94;
     speed*=1.-body.ads*.63;
     if (input.forward<0.) speed*=.72;
     const Vec axes=f*input.forward+r*input.side;
     const Vec desired=axes*(speed/std::max(1.,axes.Length()));
     body.velocity=forced ? Vec{} : body.velocity+(desired-body.velocity)*(1.-std::exp(-dt*14.));
-    const Vec start=man.p;
+    const double before=body.travel;
     const auto travel=[&](Vec step)
     {
         if (step.FlatSq()<1.e-11) return;
@@ -144,16 +296,32 @@ void Walk(const Field& world,const Battle& battle,const Sherman& tank,Enemy& man
             const auto& gun=battle.units[i];
             if (Touch(q,gun.p,gun.aim,1.02,1.23,.21) && (q-gun.p).FlatSq()<(man.p-gun.p).FlatSq()) return;
         }
-        q.z=Height(q.x,q.y);
+        if (body.support!=Support::Air) q.z=Height(q.x,q.y);
         if (q.z-man.p.z>.10+std::sqrt(step.FlatSq())*.85) return;
         man.p=q;
     };
-    travel({body.velocity.x*dt,0.,0.});
-    travel({0.,body.velocity.y*dt,0.});
-    const double distance=std::sqrt((man.p-start).FlatSq());
-    body.travel+=distance;
+    if (body.Riding() || body.task==Task::Climb) OnArmor(world,tank.hull,man,body,dt);
+    else
+    {
+        const Vec start=man.p;
+        travel({body.velocity.x*dt,0.,0.});
+        travel({0.,body.velocity.y*dt,0.});
+        if (body.support==Support::Air)
+        {
+            man.p.z+=dt*(body.vertical-4.905*dt);
+            body.vertical-=9.81*dt;
+            const double floor=Height(man.p.x,man.p.y);
+            if (man.p.z<=floor)
+            {
+                man.p.z=floor;
+                body.vertical=0.;
+                body.support=Support::Ground;
+            }
+        }
+        else body.travel+=std::sqrt((man.p-start).FlatSq());
+    }
     man.travelled=body.travel;
-    man.drive=distance/std::max(.00001,dt);
+    man.drive=(body.travel-before)/std::max(.00001,dt);
     man.yaw=man.aim=body.yaw;
     man.elevation=body.pitch;
     man.lean=body.lean;

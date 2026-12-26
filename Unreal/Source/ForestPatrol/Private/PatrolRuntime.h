@@ -49,14 +49,15 @@ struct FPatrolRuntime
     void AmbushVisuals(double Dt);
     bool AmbushCheck(APlayerController& PC);
     bool AmbushStudy();
-    void StartPractice(bool Repeat=false);
+    void StartPractice(bool Repeat=false,bool NextRole=false);
     void PracticeEvents();
     void PracticeFrame(double Dt);
     bool PracticeCheck(APlayerController& PC);
     bool Studying() const { return AmbushChecking && TestRole==TEXT("Study"); }
     const Patrol::Ambush::Player& Player() const { return Raid.people[Slot]; }
     const Patrol::Ambush::Foot& Soldier() const { return Raid.feet[Player().Man()]; }
-    bool OnFoot() const { return Ambushing && Player().Defender(); }
+    bool OnFoot() const { return Ambushing && Player().OnFoot(); }
+    bool Servicing() const { return !Ambushing && War.mechanic && Can(Patrol::Seat::Driver); }
     bool Out() const { return Ambushing && Player().dead; }
     bool MovingSeat() const { return Ambushing && Player().next>=0; }
     bool Clearing() const { return MovingSeat() && Raid.Blocked(Player().next); }
@@ -90,7 +91,13 @@ struct FPatrolRuntime
     void Activate(APlayerController& PC,int32 Which);
     void Report(const FString& Text);
     void SelectTarget(Patrol::Vec Point);
-    bool WantsMouse() const { return Paused || Page!=EPanel::Game || War.Finished(); }
+    static constexpr double DebriefDelay=30.;
+    bool WatchingFinish() const
+    {
+        return Page==EPanel::Game && Ambushing && Raid.Finished() && !Out() &&
+            !MovingSeat() && DeathTime<DebriefDelay;
+    }
+    bool WantsMouse() const { return Paused || Page!=EPanel::Game || (War.Finished() && !WatchingFinish()); }
     bool CrewCheck(APlayerController& PC);
 
     EPanel Page=EPanel::Home;
@@ -101,13 +108,14 @@ struct FPatrolRuntime
     int32 LocalPort=0;
     bool LocalAuthority() const { return Host && !Remote; }
     bool Online=false, Host=false, HasFrame=false, CursorVisible=false, ModeSet=false;
-    bool Ambushing=false, AmbushChecking=false, Exerted=false;
+    bool Ambushing=false, AmbushChecking=false, Exerted=false, Gripping=false;
     Patrol::Ambush::State Raid;
     Patrol::Ambush::Input FootInput;
     double StanceEye=0., AimBlend=0., Stride=0., StepsAt=0., KickTime=0., LostTime=0., TurnLag=0., LiftLag=0.;
     double SeatStart=0., SeatOffset=0.;
     int Footfalls=0;
-    double OtherSteps[Patrol::Ambush::DefenderCount]{};
+    double OtherSteps[Patrol::Ambush::Capacity]{};
+    double ToolBeat=0., ServiceYaw=0., ServicePitch=0.;
     int NearbySteps=0;
     bool Chart=false;
     int32 Slot=0;

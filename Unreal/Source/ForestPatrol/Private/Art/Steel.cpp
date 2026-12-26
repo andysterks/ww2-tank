@@ -297,6 +297,71 @@ Mesh Observer()
     return m;
 }
 
+Mesh FallenObserver(double time,int variation)
+{
+    // All joints live in the raised hatch frame, so the final pose stays
+    // with the turret through turns, hills and suspension movement.
+    Mesh body;
+    constexpr Color coat=0x857447, helmet=0x636139, trim=0x51412d, skin=0xab7850;
+    const double drop=Smooth(.07,.73,time), release=Smooth(.03,.43,time);
+    const double settle=Smooth(.64,1.02,time);
+    const double jolt=std::sin(Pi*Smooth(0.,.21,time));
+    const double bounce=.092*std::sin(Pi*settle);
+    const double yaw=(variation==1?-1.34:variation==2?.65:-.42)*drop;
+    const double bend=(variation==1?1.31:variation==2?1.46:1.22)*drop-.157*jolt-bounce;
+    const Vec forward=Direction(yaw,-bend), right=Direction(yaw).Right(), up=Cross(forward,right);
+    const Vec hips{.014*drop,0.,.158*drop-.022*settle+.026*jolt};
+    const auto joint=[&](double x,double y,double z){ return hips+forward*x+right*y+up*z; };
+    body.Tube(joint(0,0,-.11),joint(0,0,.163),.163,coat,12,.191);
+    body.Tube(joint(0,0,.14),joint(.014,0,.363),.173,coat,14,.218);
+    body.Ellipsoid(joint(.01,0,.351),{.144,.225,.112},coat,12,6,yaw);
+    const Vec neck=joint(.028,0,.47);
+    const double nod=std::min(1.96,bend+.44*release-.11*jolt);
+    const Vec face=Direction(yaw,nod*-1.), crown=Cross(face,right);
+    const Vec head=neck+crown*.117+face*.016;
+    body.Ellipsoid(neck,{.089,.084,.111},skin);
+    body.Ellipsoid(head,{.115,.104,.129},skin,12,7,yaw);
+    body.Ellipsoid(head+crown*.101-face*.021,{.15,.144,.126},helmet,15,8,yaw);
+    body.Tube(head+crown*.054-face*.019,head+crown*.095-face*.019,.179,helmet,16,.154);
+    const double slip=Smooth(.04,.38,time);
+    const Vec glasses=joint(.228,0,.598)*(1.-slip)+Vec{.457,-.264,-.044+.054*std::sin(15.*time)*(1.-settle)}*slip;
+    const Vec barrel=Direction(yaw-.38*slip,-.31*slip);
+    for (double s:{-1.,1.})
+    {
+        body.Ellipsoid(head+right*(s*.111),{.064,.047,.077},trim);
+        body.Beam(joint(-.068,.141*s,.192),joint(.066,.166*s,.411),.072,.052,trim);
+        const Vec shoulder=joint(.041,.188*s,.38);
+        const double loose=Smooth(s>0.?.115:.026,s>0.?.82:.67,time);
+        const Vec elbow=shoulder+forward*(.169*(1.-loose))+right*(.075*s)+
+            up*(-.162*(1.-loose))+Vec{.068,s*.123,-.114}*loose;
+        const Vec glove=joint(.25,.091*s,.551)*(1.-loose)+
+            (elbow+Vec{.224,s*.065,-.107+.042*std::sin(15.*time)*(1.-settle)})*loose;
+        body.Beam(shoulder,elbow,.139,.122,coat);
+        body.Beam(elbow,glove,.12,.115,coat);
+        body.Ellipsoid(elbow,{.074,.077,.077},coat);
+        body.Ellipsoid(glove,{.069,.049,.058},skin,8,5);
+        const Vec lens=glasses+right*(s*.058);
+        body.Tube(lens-barrel*.078,lens+barrel*.122,.038,Black,12,.053);
+        body.Tube(lens+barrel*.122,lens+barrel*.125,.046,Glass,12);
+        body.Tube(neck+right*(s*.091),lens,.0064,Leather,6);
+    }
+    body.Box(glasses,{.067,.114,.048},Black,yaw);
+    const double stain=Smooth(.03,.23,time);
+    if (stain>.001)
+    {
+        body.Ellipsoid(joint(-.156,-.08,.283),{.032*stain,.092*stain,.052*stain},0x651917,10,6,yaw);
+        Random scatter{uint32_t(4137+variation)};
+        for (int i=0;i<24;++i)
+        {
+            const double a=scatter.Range(-2.61,.62);
+            const double r=scatter.Range(.014,.038)*stain;
+            const Vec dot=Direction(a)*scatter.Range(.319,.386)+Vec{0,0,.099};
+            body.Ellipsoid(dot,{1.37*r,r,.006},i%3?0x561815:0x852620,7,3,a);
+        }
+    }
+    return body;
+}
+
 Mesh MantletMesh()
 {
     Mesh m;

@@ -9,6 +9,12 @@ int State::Count(bool defenders,bool living) const
         if (p.Present() && p.Defender()==defenders && (!living || p.Alive())) ++n;
     return n;
 }
+int State::Arrivals() const
+{
+    int n=0;
+    for (const Player& p:people) if (p.Alive() && !p.Defender() && p.reached) ++n;
+    return n;
+}
 int State::AtRole(int role) const
 {
     if (role<0 || role>=Capacity) return -1;
@@ -60,18 +66,23 @@ bool State::Valid(int slot) const
     {
         const Player& p=people[i];
         if (p.role<-1 || p.role>=Capacity || (p.Present() && AtRole(p.role)!=i)) return false;
-        if (p.next<-1 || p.next>2 || p.station<-1 || p.station>2 ||
-            (p.Present() && !p.Defender())!=(p.station>=0)) return false;
+        if (p.next<-1 || p.next>ExitSeat || p.station<-1 || p.station>2 ||
+            ((p.Defender() || !p.Present()) && (p.station>=0 || p.reached)) ||
+            (p.next==ExitSeat && p.station<0) || (!active && p.Present() && !p.Defender() && p.station<0)) return false;
         if (p.next>=0 && (!p.Alive() || p.Defender() || p.transfer<=0. || p.transfer>Duration(p)+.001)) return false;
-        if (p.Alive() && !p.Defender()) for (int station:{p.station,p.next}) if (station>=0)
+        if (p.Alive() && !p.Defender()) for (int station:{p.station,p.next}) if (station>=0 && station<3)
         {
             if ((claims&(1<<station)) || (station==p.station && Blocked(station))) return false;
             claims|=1<<station;
         }
     }
-    for (int i=0;i<DefenderCount;++i)
+    for (int i=0;i<Capacity;++i)
     {
         const auto& f=feet[i];
+        if (i>=DefenderCount && (f.gun>=0 || f.target>=0 || f.kit!=(i==5?Kit::Thompson:Kit::Pistol))) return false;
+        if (i<DefenderCount && (f.kit>Kit::Mine || f.task==Task::Repair)) return false;
+        if (f.rounds>FullMag(f.kit) || (f.task==Task::Mount)!=(f.target>=0) ||
+            (f.task==Task::Leave && f.gun<0) || f.remaining<0. || f.remaining>f.Duration()+.001) return false;
         if (f.gun<-1 || f.gun>=GunCount || f.target<-1 || f.target>=GunCount ||
             (f.gun>=0 && Gunner(f.gun)!=i) || (f.target>=0 && Gunner(f.target)!=i)) return false;
     }
@@ -121,7 +132,7 @@ void Match::ClearControls(int slot)
     c.tank.shell=tank.gun.round;
     c.tank.driver.brake=true;
     const Player& p=state.people[slot];
-    if (p.Defender())
+    if (p.OnFoot())
     {
         c.foot.yaw=state.feet[p.Man()].yaw;
         c.foot.pitch=state.feet[p.Man()].pitch;
@@ -134,6 +145,20 @@ void Match::Arrange()
     tank.gun.round=Shell::HE;
     tank.gun.elevation=-.015;
     war.count=FirstGun+GunCount;
+    // Each player keeps the same body, sidearm and ammunition across seat changes.
+    for (int i=DefenderCount;i<Capacity;++i)
+    {
+        auto& crew=war.units[i];
+        crew.kind=Unit::Rocket;
+        crew.player=crew.tanker=crew.rifle=true;
+        crew.captain=i==DefenderCount+2;
+        auto& body=state.feet[i];
+        body.kit=crew.captain?Kit::Thompson:Kit::Pistol;
+        body.rounds=FullMag(body.kit);
+        body.clips=3;
+        body.rockets=0;
+        body.loaded=false;
+    }
     // A clear collision capsule can still be inside a spruce bough.
     // Keep both optical exits and standing spawn points clear of foliage.
     const auto openView=[&](Vec eye) {
@@ -150,15 +175,16 @@ void Match::Arrange()
     for (int g=0;g<GunCount;++g)
     {
         auto& gun=war.units[FirstGun+g];
-        gun.kind=Unit::Gun88;
+        gun.kind=Unit::Pak38;
         gun.hp=Stats(gun.kind).hp;
         gun.members=0;
-        gun.road=g ? 254. : 116.;
+        gun.road=g ? 303. : 83.;
         gun.p=Route(gun.road,g ? 4.45 : -4.4);
         for (int n=0;n<512;++n)
         {
-            const double road=g ? dice.Range(221.,322.) : dice.Range(78.,149.);
+            const double road=g ? dice.Range(285.,328.) : dice.Range(67.,108.);
             const Vec p=Route(road,(dice.Unit()>.5 ? -1. : 1.)*dice.Range(4.04,5.18));
+            if (std::abs(p.x-TrailX)<2.88) continue;
             if (!ClearGround(land,p,1.53) || !openView(p)) continue;
             // A longitudinal road offset on a cambered bend is not a
             // perpendicular distance. Test the neighbouring centreline.
@@ -168,7 +194,7 @@ void Match::Arrange()
             if (!clear) continue;
             const Vec target=Route(road-29.)+Vec{0,0,1.39};
             const Vec delta=p-target;
-            if (std::abs(delta.z)>5. || land.Trace(p+Vec{0,0,1.24},target).hit) continue;
+            if (std::abs(delta.z)>5. || land.Trace(p+Vec{0,0,.94},target).hit) continue;
             const Vec dir=Direction(std::atan2(delta.y,delta.x));
             // Use the exact dismount position. Keep the optical path clear
             // of low branches as well as checking the actual shell sweep.
@@ -183,7 +209,7 @@ void Match::Arrange()
         }
         const Vec d=Route(gun.road-29.)-gun.p;
         gun.aim=gun.yaw=std::atan2(d.y,d.x);
-        gun.elevation=Clamp(std::atan2(d.z+.12,std::sqrt(d.FlatSq())),-.115,.22);
+        gun.elevation=Clamp(std::atan2(d.z+.45,std::sqrt(d.FlatSq())),-.115,.22);
     }
     for (int i=0;i<DefenderCount;++i)
     {
@@ -193,7 +219,7 @@ void Match::Arrange()
         e.hp=state.AtRole(i+3)<0 ? 0 : 13;
         e.members=e.Up() ? 1 : 0;
         const auto& gun=war.units[FirstGun+i%2];
-        const double road=i==2 ? 178. : gun.road;
+        const double road=i==2 ? 148. : gun.road;
         const Vec across=Route(road)-gun.p;
         const Vec inward=across*(1./std::max(.01,across.Length()));
         e.p=i==2?Route(road,-2.6):gun.p+inward*2.37;
@@ -233,9 +259,22 @@ void Match::Restart(bool launch)
 void Match::Transfer(int slot,int target)
 {
     Player& p=state.people[slot];
-    if (!p.Alive() || p.Defender() || p.next>=0 || state.Busy(target)) return;
+    if (!p.Alive() || p.Defender() || p.next>=0 || !war.health) return;
+    if (target==ExitSeat)
+    {
+        Vec landing;
+        if (p.OnFoot() || std::abs(tank.hull.speed)>GrabSpeed || (war.mg.Busy() && p.station==2) ||
+            !ExitPoint(p.station,landing)) return;
+    }
+    else if (state.Busy(target)) return;
+    else if (p.OnFoot())
+    {
+        const auto& body=state.feet[p.Man()];
+        if (body.Busy() || body.support==Support::Air || !AtHull(tank,war.units[p.Man()].p) ||
+            std::abs(tank.hull.speed)>GrabSpeed) return;
+    }
     // A commander has to get below the hatch before moving across the hull.
-    if (p.station==2 && (war.mg.Busy() || war.hatchOpen || war.hatch>.01))
+    if (p.station==2 && target!=ExitSeat && (war.mg.Busy() || war.hatchOpen || war.hatch>.01))
     {
         war.TakeCover(tank);
         return;
@@ -253,27 +292,32 @@ void Match::Kill(int slot)
     p.dead=true;
     p.next=-1;
     p.transfer=0.;
-    if (p.Defender())
+    if (p.OnFoot())
     {
         auto& man=war.units[p.Man()];
         if (man.Up()) man.CasualtyAt(0,man.p,Direction(man.aim),false);
         man.hp=man.members=0;
         man.drive=0.;
-        state.feet[p.Man()]={};
+        auto& body=state.feet[p.Man()];
+        body.gun=body.target=-1;
+        body.task=Task::None;
+        body.remaining=0.;
+        body.running=false;
     }
     else
     {
         state.bodies|=1<<p.station;
         if (p.station==2)
         {
-            war.commanderAlive=war.hatchOpen=false;
+            war.hatchOpen=war.hatch>.57;
+            war.commanderAlive=false;
             war.mark={};
             war.mg.state=MountState::Free;
             war.mg.remaining=war.mg.loading=0.;
             war.mg.closeAfter=false;
         }
-        if (state.Count(false,true)==0) Finish(Result::NoCrew);
     }
+    if (!p.Defender() && state.Count(false,true)==0) Finish(war.health?Result::NoCrew:Result::Destroyed);
     ClearControls(slot);
 }
 
@@ -281,9 +325,6 @@ void Match::Finish(Result why)
 {
     if (state.Finished()) return;
     state.result=why;
-    if (why==Result::Destroyed)
-        for (int i=0;i<Capacity;++i)
-            if (state.people[i].Alive() && !state.people[i].Defender()) Kill(i);
     war.outcome=why==Result::Reached ? Outcome::Won : Outcome::Lost;
     tank.hull.speed=tank.hull.yawRate=0.;
 }
@@ -311,9 +352,13 @@ bool Match::Command(int slot,uint16_t revision,Action action,Vec data)
         if (slot==state.host && action==Action::Lobby) { Restart(false); return true; }
         return false;
     }
-    if (!state.Fighting() || !p.Alive() || p.next>=0) return false;
-    if (p.Defender()) ControlFoot(slot,action,arg);
-    else if (action==Action::Transfer) Transfer(slot,arg);
+    if (!state.Mobile(p)) return false;
+    if (action==Action::Transfer && !p.Defender() && arg>=0 && arg<3) Transfer(slot,arg);
+    else if (action==Action::Dismount && !p.Defender()) Transfer(slot,ExitSeat);
+    else if (p.OnFoot())
+    {
+        if (state.Fighting() || action!=Action::FireFoot) ControlFoot(slot,action,arg);
+    }
     else if (p.station==1)
     {
         if (action==Action::Shoot && tank.gun.reload<=0.) controls[slot].tank.gunner.fire=true;
@@ -327,7 +372,7 @@ void Match::Sample(int slot,uint16_t revision,const Orders& orders)
 {
     if (!state.Fighting() || slot<0 || slot>=Capacity || revision!=state.revision) return;
     const auto& p=state.people[slot];
-    if (!p.Alive() || p.Defender() || p.next>=0) return;
+    if (!p.Alive() || p.OnFoot() || p.next>=0) return;
     auto& c=controls[slot];
     c.received=state.ticks;
     if (p.station==0) { c.tank.driver=orders.driver; c.tank.repair=orders.repair; }

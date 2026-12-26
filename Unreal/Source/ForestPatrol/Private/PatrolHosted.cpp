@@ -148,8 +148,8 @@ void FPatrolRuntime::RemoteMessage(const void* Data, SIZE_T Length, SIZE_T Remai
     {
         const int Count=In.Short();
         const int Extra=Complete.Num()-3-Count;
-        if (Count<2 || Count>(Ambushing?1600:1000) || Extra<0 || Extra%2 || (Type==Channel::State && Extra) ||
-            Complete[3]!=(Ambushing?1:Snapshot::Version)) { Reject(); return; }
+        if (Count<2 || Count>(Ambushing?Ambush::Frame::Limit:1000) || Extra<0 || Extra%2 || (Type==Channel::State && Extra) ||
+            Complete[3]!=(Ambushing?Ambush::Frame::Version:Snapshot::Version)) { Reject(); return; }
         TArray<uint8> Packet(Complete.GetData()+3,Count);
         In.pos+=Count;
         TArray<uint16> Broken;

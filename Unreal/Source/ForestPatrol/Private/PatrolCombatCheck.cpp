@@ -62,6 +62,7 @@ bool FPatrolRuntime::CheckCombat(APlayerController& PC)
     Tap(312,EKeys::RightMouseButton);
     Tap(342,EKeys::RightMouseButton);
     Tap(464,EKeys::F);
+    Tap(548,EKeys::R); // A stray reload key must leave the debrief intact.
     Tap(554,EKeys::Escape);
     Tap(562,EKeys::Enter);
     Tap(568,EKeys::Down);
@@ -194,6 +195,8 @@ bool FPatrolRuntime::CheckCombat(APlayerController& PC)
         case 543:
             Expect(War.outcome==Outcome::Won && Tank.gun.hits==2,TEXT("two AP hits won the mission"));
             Capture(TEXT("22-Debrief.png")); break;
+        case 552:
+            Expect(War.outcome==Outcome::Won && Tank.gun.hits==2,TEXT("R cannot restart a completed mission")); break;
         case 615:
             Expect(War.count==7 && War.mission==Mission::Patrol && Chart,TEXT("seven positions and map"));
             Expect(Tank.gun.round==Shell::HE && Tank.gun.reload>1.,TEXT("changing to HE takes time"));

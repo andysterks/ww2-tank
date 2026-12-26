@@ -124,7 +124,9 @@ export function serveRooms(bytes: Uint8Array<ArrayBuffer>) {
     const extended = data.length === 7 || data.length === 15
     if (data[0] !== hello || (!extended && data.length !== 6 && data.length !== 14))
       return reject(id, invalid)
-    if (extended && data[6] !== 32 && (data[6] !== 33 || data.length !== 7)) return reject(id, invalid)
+    if (extended && data[6] === 33) return reject(id, mismatch)
+    if (extended && data[6] !== 32 && data[6] !== 34 && (data[6] !== 35 || data.length !== 7))
+      return reject(id, invalid)
     const view = new DataView(data.buffer, data.byteOffset, data.length)
     if (data[1] !== version || view.getUint32(2, true) !== layout) return reject(id, mismatch)
     const now = performance.now()
@@ -133,7 +135,7 @@ export function serveRooms(bytes: Uint8Array<ArrayBuffer>) {
     if (code) {
       const found = rooms.get(code)
       if (!found) return reject(id, missing)
-      if (found.ambush && !extended) return reject(id, mismatch)
+      if (found.ambush && (!extended || data[6] !== 34)) return reject(id, mismatch)
       room = found
       const slot = room.sim.join()
       if (slot === -2) return reject(id, underway)
@@ -145,7 +147,7 @@ export function serveRooms(bytes: Uint8Array<ArrayBuffer>) {
         code = Array.from(randomBytes(8), (n) => alphabet[n & 31]).join('')
       } while (rooms.has(code))
       const sim = load(module)
-      const ambush = extended && data[6] === 33
+      const ambush = extended && data[6] === 35
       if (sim.init(Number(ambush), randomBytes(4).readUInt32LE()) >>> 0 !== layout)
         return reject(id, unavailable)
       room = {
@@ -162,7 +164,7 @@ export function serveRooms(bytes: Uint8Array<ArrayBuffer>) {
     }
     room.idle = now
     assigned.set(id, room)
-    reply({ id, bytes: Uint8Array.of(hello, version, ...Buffer.from(code), ...(room.ambush ? [33] : [])) })
+    reply({ id, bytes: Uint8Array.of(hello, version, ...Buffer.from(code), ...(room.ambush ? [35] : [])) })
     publish(room, true)
     effects(room)
   }

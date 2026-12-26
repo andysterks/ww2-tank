@@ -128,7 +128,7 @@ void Battle::Engage(Field& world, Sherman& tank, int index)
     Enemy& bot=units[index];
     const Profile& spec=Stats(bot.kind);
     const Chassis& h=tank.hull;
-    const bool launcher=bot.kind==Unit::Rocket, gun=bot.kind==Unit::Gun88;
+    const bool launcher=bot.kind==Unit::Rocket, gun=FieldGun(bot.kind);
     const bool moving=std::abs(bot.drive)>.38;
     // When the commander stands up, a visible turret invites a higher
     // shot. Keep the gun's ordinary slew, lock, dispersion and fire delay.
@@ -208,7 +208,7 @@ void Battle::Advance(Field& world, Sherman& tank)
     elapsed+=Step;
     sinceHit+=Step;
     mark.time=std::max(0.,mark.time-Step);
-    for (int i=0; i<count && health; ++i)
+    for (int i=0; i<count && (health || mission==Mission::Ambush); ++i)
     {
         Enemy& bot=units[i];
         bot.recoil=Approach(bot.recoil,0.,Step*.76);
@@ -223,7 +223,7 @@ void Battle::Advance(Field& world, Sherman& tank)
             if (bot.Up() && mission!=Mission::Ambush)
             {
                 Engage(world,tank,i);
-                if (Exposed() || bot.watch>0.) Suppress(world,tank,i);
+                if (Exposed() || WorkingOutside() || bot.watch>0.) Suppress(world,tank,i);
             }
         }
         Fly(world,tank,bot);

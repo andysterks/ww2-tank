@@ -13,6 +13,8 @@ bool FPatrolRuntime::ReceiveAmbush(const TArray<uint8>& Packet,const TArray<uint
         (!Broken && (!HasFrame || Next.state.round!=Raid.round || Who!=Slot))) return false;
     if (HasFrame && int32(Next.scene.serial-Latest.serial)<=0) return true;
     const bool StartRound=!HasFrame || Raid.round!=Next.state.round;
+    const bool Unlock=!StartRound && Raid.ready && !Next.state.ready;
+    const bool Deploy=!StartRound && Raid.Briefing() && Next.state.Deploying();
     const bool Leader=HasFrame && !Host && Next.state.host==Who;
     const int OldGun=OnFoot()?Soldier().gun:-1;
     const auto Before=Player();
@@ -28,6 +30,7 @@ bool FPatrolRuntime::ReceiveAmbush(const TArray<uint8>& Packet,const TArray<uint
     Team.view=TeamView::Stations;
     Team.mission=Mission::Ambush;
     Team.underway=Raid.active;
+    if (Deploy || Unlock) Chart=false;
     if (StartRound)
     {
         Open(Raid.active ? EPanel::Game : EPanel::Lobby);
@@ -57,7 +60,7 @@ bool FPatrolRuntime::ReceiveAmbush(const TArray<uint8>& Packet,const TArray<uint
         return true;
     }
     const bool Changed=StartRound || Before.next!=P.next || Before.station!=P.station || Before.dead!=P.dead;
-    if (Changed || (Raid.Finished() && !War.Finished()))
+    if (Changed || Unlock || (Raid.Finished() && !War.Finished()))
     {
         Order={};
         Latest.Present(Tank,War,0.,true);
@@ -111,9 +114,16 @@ bool FPatrolRuntime::AmbushInput(APlayerController& PC,double Dt)
     const auto Tap=[&](FKey K) { return PC.WasInputKeyJustPressed(K); };
     const auto Held=[&](FKey K) { return PC.IsInputKeyDown(K); };
     const auto Axis=[&](FKey A,FKey B) { return double(Held(A))-double(Held(B)); };
-    if (!Raid.Fighting() || MovingSeat() || Out()) return true;
+    if (!Raid.Mobile(Player())) return true;
     if (!OnFoot())
     {
+        if (Tap(EKeys::Y))
+        {
+            if (std::abs(Tank.hull.speed)>GrabSpeed) Notice(TEXT("Slow to a crawl to leave the Sherman"),1.6f);
+            else if (Player().station==2 && War.mg.Busy()) Notice(TEXT("E   Leave the .50 before climbing out"),1.6f);
+            else Submit(Action::Dismount);
+            return true;
+        }
         const int Target=Tap(EKeys::Two)?0:Tap(EKeys::Three)?1:Tap(EKeys::Four)?2:-1;
         if (Target>=0 && Target!=Player().station)
         {
@@ -129,12 +139,14 @@ bool FPatrolRuntime::AmbushInput(APlayerController& PC,double Dt)
     }
     if (Tap(EKeys::Tab)) HideUI=!HideUI;
     if (Tap(EKeys::N)) Chart=!Chart;
-    if (Drill && Tap(EKeys::V))
+    if (Drill && Player().Defender() && Tap(EKeys::V))
     {
         Drill->hold=!Drill->hold;
         Notice(Drill->hold ? TEXT("Sherman braking   /   V   Resume") : TEXT("Sherman moving"),1.4f);
     }
     const auto& Body=Soldier();
+    const auto& Actor=War.units[Player().Man()];
+    const bool Crew=!Player().Defender();
     const bool Gun=Body.gun>=0;
     const bool Shift=Held(EKeys::LeftShift)||Held(EKeys::RightShift);
     auto& Cmd=FootInput;
@@ -145,6 +157,7 @@ bool FPatrolRuntime::AmbushInput(APlayerController& PC,double Dt)
     Cmd.steady=Shift && Cmd.aiming;
     Cmd.sprint=Shift && !Cmd.aiming;
     Cmd.use=Held(EKeys::LeftMouseButton);
+    Cmd.tool=Crew && Held(EKeys::T);
     double DX=0.,DY=0.;
     PC.GetInputMouseDelta(DX,DY);
     const double Speed=(Gun?.00168:.00218)*(1.-(Gun?.71:.46)*AimBlend)*(Cmd.steady?.61:1.);
@@ -152,6 +165,15 @@ bool FPatrolRuntime::AmbushInput(APlayerController& PC,double Dt)
     const double Pitch=DY*Speed+Axis(EKeys::Up,EKeys::Down)*Dt*(Shift?.12:.78);
     Cmd.yaw=Wrap(Cmd.yaw+Yaw);
     Cmd.pitch=Clamp(Cmd.pitch+Pitch,Gun?-.14:-1.31,Gun?.32:1.31);
+    if (Body.task==Task::Repair && Cmd.tool)
+    {
+        // Settle the sight line onto the track as the crewman kneels.
+        // Letting go immediately gives the mouse back to the player.
+        const double Turn=1.-std::exp(-Dt*8.5);
+        const double Side=War.wear.TrackSide();
+        Cmd.yaw=Wrap(Cmd.yaw+Wrap(Tank.hull.yaw-Side*Pi*.5-Cmd.yaw)*Turn);
+        Cmd.pitch+=(-.51-Cmd.pitch)*Turn;
+    }
     TurnLag=Clamp(TurnLag*std::exp(-Dt*13.)+Yaw,-.15,.15);
     LiftLag=Clamp(LiftLag*std::exp(-Dt*13.)+Pitch,-.16,.16);
     if (Gun)
@@ -159,7 +181,29 @@ bool FPatrolRuntime::AmbushInput(APlayerController& PC,double Dt)
         const double Center=War.units[FirstGun+Body.gun].yaw;
         Cmd.yaw=Wrap(Center+Clamp(Wrap(Cmd.yaw-Center),-.89,.89));
     }
-    if (Tap(EKeys::F))
+    if (Tap(EKeys::SpaceBar) && !Gun)
+    {
+        if (FacingHull(Tank,Actor,Body) && !Body.Riding() && std::abs(Tank.hull.speed)>GrabSpeed)
+            Notice(TEXT("Sherman moving too fast to grab"),1.2f);
+        else
+        {
+            RemoteSample();
+            LastSend=NetTime;
+            Submit(Action::Jump);
+        }
+    }
+    if (Crew && War.health)
+    {
+        const int Station=Tap(EKeys::Two)?0:Tap(EKeys::Three)?1:Tap(EKeys::Four)?2:-1;
+        if (Station>=0)
+        {
+            if (Raid.Busy(Station)) Notice(TEXT("Station occupied"),1.25f);
+            else if (!AtHull(Tank,Actor.p)) Notice(TEXT("Move alongside the Sherman to board"),1.3f);
+            else if (std::abs(Tank.hull.speed)>GrabSpeed) Notice(TEXT("Wait for the Sherman to slow"),1.3f);
+            else Submit(Action::Transfer,{double(Station)});
+        }
+    }
+    if (!Crew && Tap(EKeys::F))
     {
         if (!Gun && Raid.NearGun(War,Player().Man())<0) Notice(TEXT("Move closer to an unmanned gun"),1.25f);
         else Submit(Action::UseGun);
@@ -168,14 +212,15 @@ bool FPatrolRuntime::AmbushInput(APlayerController& PC,double Dt)
     {
         if (Tap(EKeys::C)) Submit(Action::Posture,{Body.stance==Stance::Crouch?0.:1.});
         if (Tap(EKeys::Z)) Submit(Action::Posture,{Body.stance==Stance::Prone?0.:2.});
-        if (Tap(EKeys::One)) Submit(Action::Equip,{0.});
-        if (Tap(EKeys::Two)) Submit(Action::Equip,{1.});
-        if (Tap(EKeys::Three)) Submit(Action::Equip,{2.});
+        if (!Crew && Tap(EKeys::One)) Submit(Action::Equip,{0.});
+        if (!Crew && Tap(EKeys::Two)) Submit(Action::Equip,{1.});
+        if (!Crew && Tap(EKeys::Three)) Submit(Action::Equip,{2.});
         if (Tap(EKeys::R)) Submit(Action::Reload);
     }
     if (Tap(EKeys::LeftMouseButton) && !Body.Busy() && (Gun || Body.kit!=Kit::Mine))
     {
-        if (!Gun && Body.kit==Kit::Launcher && Body.stance==Stance::Prone)
+        if (!Raid.Fighting()) Notice(TEXT("Weapons unlock when the race starts"),1.2f);
+        else if (!Gun && Body.kit==Kit::Launcher && Body.stance==Stance::Prone)
             Notice(TEXT("Kneel or stand to shoulder the launcher"),1.35f);
         else if (!Gun && Body.kit==Kit::Launcher && Body.ads<.90)
             Notice(TEXT("Hold RMB to shoulder the launcher"),1.25f);
@@ -209,13 +254,14 @@ void FPatrolRuntime::AmbushCamera(Vec& Eye,Vec& Facing,double& Field,double& Rol
     const Enemy& Man=War.units[Player().Man()];
     const double K=1.-std::exp(-Dt*18.);
     StanceEye+=(Body.EyeHeight()-StanceEye)*K;
-    AimBlend+=(Smooth(0.,1.,Body.ads)-AimBlend)*(1.-std::exp(-Dt*32.));
+    const double Aim=WatchingFinish() && Body.gun<0 ? 1.-Smooth(.65,1.37,DeathTime) : 1.;
+    AimBlend+=(Smooth(0.,1.,Body.ads)*Aim-AimBlend)*(1.-std::exp(-Dt*32.));
     Stride+=(Body.travel-Stride)*K;
-    const double Speed=Clamp(Body.velocity.Length()/3.1);
+    const double Speed=Raid.Finished() || Body.support==Support::Air?0.:Clamp(Body.velocity.Length()/3.1);
     const double Sway=1.-.94*AimBlend;
     const double StepMotion=Stride*(Body.running?3.55:4.83);
     const double Kick=KickTime>0.?std::exp(-KickTime*10.)*std::sin(KickTime*32.):0.;
-    const double Jolt=.029*Body.shock*std::sin(Clock*48.);
+    const double Jolt=Raid.Finished()?0.:.029*Body.shock*std::sin(Clock*48.);
     if (Body.gun>=0)
     {
         const Enemy& Gun=War.units[FirstGun+Body.gun];
@@ -229,8 +275,10 @@ void FPatrolRuntime::AmbushCamera(Vec& Eye,Vec& Facing,double& Field,double& Rol
     const Vec Side=Direction(FootInput.yaw).Right();
     Eye=Man.p+Side*(Body.lean+.018*Speed*std::sin(StepMotion)*Sway)+
         Vec{0,0,StanceEye-.14*std::abs(Body.lean)+Speed*Sway*.024*std::sin(2.*StepMotion)};
-    const double Vertical=FootInput.pitch+WeaponSway(Body,War.elapsed,false)*AimBlend*Steady+.048*Kick+Jolt;
+    const double Pull=Body.task==Task::Climb ? std::sin(Pi*Clamp(1.-Body.remaining/ClimbSeconds)) : 0.;
+    const double Vertical=FootInput.pitch+WeaponSway(Body,War.elapsed,false)*AimBlend*Steady+
+        (Body.kit==Kit::Thompson?.022:.048)*Kick+Jolt-.19*Pull;
     Facing=Direction(FootInput.yaw+WeaponSway(Body,War.elapsed,true)*AimBlend*Steady,Vertical);
-    Roll=Body.lean*24.+Speed*Sway*.63*std::sin(StepMotion)+Jolt*57.+Kick;
-    Field=62.-AimBlend*(Body.kit==Kit::Rifle?26.:20.)+4.*Speed*Sway;
+    Roll=Body.lean*24.+Speed*Sway*.63*std::sin(StepMotion)+Jolt*57.+Kick+Pull*3.9;
+    Field=62.-AimBlend*(Body.kit==Kit::Rifle?26.:Body.kit==Kit::Pistol?13.:20.)+4.*Speed*Sway;
 }

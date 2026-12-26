@@ -165,6 +165,51 @@ void Mine(Mesh& m,bool covered)
         m.Box({.193,0,0},{.012,.104,.014},Edge);
     }
 }
+void USWeapon(Mesh& m,bool automatic)
+{
+    const double rear=automatic?.208:.442, front=automatic?.762:.653;
+    const double width=automatic?.058:.038;
+    const double tall=automatic?.061:.036;
+    const double end=automatic?.513:.662;
+    m.Box({(rear+end)*.5,0.,-.016-tall*.5},{end-rear,width,tall},Gunmetal);
+    m.Box({(rear+end)*.5,0.,-.015},{end-rear,.75*width,.009},Bolt);
+    for (double s:{-1.,1.})
+    {
+        m.Box({rear+.017,s*.011,-.0045},{.012,.01,.014},Black);
+        m.Box({rear+.014,s*.011,.002},{.014,.01,.002},Edge);
+        for (int i=0;i<8;++i)
+            m.Box({rear+.043+i*.004,s*(width*.5+.0004),-.032},{.002,.002,.024},Black);
+    }
+    SightPost(m,{front,0.,0.},automatic?.052:.019,automatic?.0036:.0027);
+    const double grip=automatic?.288:.492;
+    m.Beam({grip,0.,-.046},{grip-.043,0.,-.177},.043,.059,Walnut);
+    m.Box({grip+.041,0.,-.104},{.073,.014,.009},Gunmetal);
+    m.Beam({grip+.069,0.,-.105},{grip+.078,0.,-.046},.009,.013,Black);
+    m.Tube({grip+.043,0.,-.059},{grip+.036,0.,-.091},.0045,Bolt,8);
+    for (double s:{-1.,1.}) for (int i=0;i<2;++i)
+        m.Tube({grip-.026*i,s*.02,-.083-i*.069},{grip-.026*i,s*.023,-.083-i*.069},.0045,Black,8);
+    if (automatic)
+    {
+        m.Beam({.231,0.,-.074},{-.082,0.,-.165},.064,.083,Walnut);
+        m.Tube({.48,0.,-.044},{.791,0.,-.044},.016,Black,14);
+        m.Tube({.753,0.,-.044},{.815,0.,-.044},.021,Gunmetal,14);
+        m.Box({.586,0.,-.082},{.19,.053,.054},Walnut);
+        m.Box({.418,0.,-.168},{.056,.039,.228},Black);
+        m.Box({.417,0.,-.277},{.062,.044,.015},Bolt);
+        m.Tube({.294,.025,-.051},{.294,.064,-.051},.009,Bolt,8);
+        m.Box({.345,.029,-.035},{.084,.005,.027},Black);
+        for (int i=0;i<8;++i) m.Tube({.504+.011*i,0.,-.044},{.509+.011*i,0.,-.044},.023,Gunmetal,12);
+    }
+    else
+    {
+        m.Box({.56,0.,-.059},{.179,.032,.019},Black);
+        m.Box({.561,0.,-.018},{.052,.027,.012},Black);
+        m.Tube({.535,0.,-.018},{.589,0.,-.018},.009,Bolt,10);
+        m.Box({.455,0.,-.179},{.067,.041,.011},Black);
+        m.Box({.425,0.,-.049},{.025,.018,.022},Bolt);
+        m.Box({.487,-.022,-.054},{.059,.009,.008},Bolt);
+    }
+}
 Vec Rotate(Vec p,const Pose& pose)
 {
     const Vec f=Direction(pose.yaw,pose.pitch), r=Direction(pose.yaw).Right(), u=Cross(f,r);
@@ -178,6 +223,7 @@ Mesh Equipment(Ambush::Kit item)
     Mesh m;
     if (item==Ambush::Kit::Launcher) Arms::Launcher(m);
     else if (item==Ambush::Kit::Rifle) Arms::Rifle(m);
+    else if (Ambush::Firearm(item)) Arms::USWeapon(m,item==Ambush::Kit::Thompson);
     else Arms::Mine(m,false);
     return m;
 }
@@ -244,14 +290,14 @@ Pose Carry(const Ambush::Foot& b,const Handling& h)
     const double plant=b.task==Task::Plant ? Smooth(.05,.91,t) : 0.;
     const double reset=mine?Smooth(0.,.57,b.delay):0.;
     const double kick=h.kick<=0.?0.:std::exp(-h.kick*7.1)*std::sin(std::min(Pi,h.kick*20.));
-    const double x=(mine?.409:.021)-.041*lower-.093*kick-.063*reload+plant*.16;
+    const double x=(mine?.409:.021)-.041*lower-(b.kit==Kit::Thompson?.044:.093)*kick-.063*reload+plant*.16;
     const double y=(mine?.012:tube?.184:.167)+.016*motion*std::sin(phase)-.059*lower-h.yaw*.24;
     const double z=(mine?-.161:tube?-.151:-.139)+.013*motion*std::sin(phase*2.)+.004*std::sin(h.time*3.)-
         .027*lower-.099*reload-(.315*lowering+plant*.26+reset*.25)-h.pitch*.139;
     const double pitch=(mine?-.29:tube?-.085:.018)-lower*.42-.54*lowering-h.pitch*.56+reload*(tube?.12:.38);
     const double yaw=(mine?0.:-.165)+lower*(tube?-.36:-.68)+reload*(tube?-.64:.125)-h.yaw*.58;
     const double roll=(mine?.06:.084)+lower*.32-.089*b.lean+motion*.022*std::cos(phase)+reload*(tube?-.58:.67);
-    return {{x,y*blend,z*blend},yaw*blend,pitch*blend+.088*kick,roll*blend};
+    return {{x,y*blend,z*blend},yaw*blend,pitch*blend+(b.kit==Kit::Thompson?.041:.088)*kick,roll*blend};
 }
 
 Mesh Operate(const Ambush::Foot& b,const Handling& h,const Pose& gear)
@@ -262,6 +308,33 @@ Mesh Operate(const Ambush::Foot& b,const Handling& h,const Pose& gear)
     const bool tube=b.kit==Kit::Launcher, mine=b.kit==Kit::Mine;
     const bool reload=b.task==Task::Reload;
     const double t=b.Busy()?Clamp(1.-b.remaining/b.Duration()):0.;
+    if (b.task==Task::Climb)
+    {
+        for (double s:{-1.,1.})
+        {
+            const double f=Clamp(t+(s<0.?.037:-.045));
+            const double lift=Smooth(0.,.24,f)*(1.-Smooth(.54,.965,f));
+            const double reach=Smooth(0.,.32,f)*(1.-Smooth(.33,.84,f));
+            const Vec hand{.275+.265*reach,s*(.168+.069*lift),-.383+.362*lift};
+            Glove(m,{-.018,s*.276,-.374+.195*reach},hand,s,f>.17 && f<.78,0x676445);
+        }
+        return m;
+    }
+    if (b.task==Task::Repair)
+    {
+        // A track wrench rocks around the pin while the other hand braces.
+        const double stroke=(TrackSeconds-b.remaining)*2.*Pi/.77;
+        const double angle=.53+.51*std::cos(stroke);
+        const Vec pin{.557,.008,-.115};
+        const Vec end=pin+Vec{-.105,.271*std::cos(angle),-.271*std::sin(angle)};
+        m.Tube(pin,end,.016,Arms::Bolt,12);
+        m.Tube(pin+Vec{-.046,0,0},pin+Vec{.042,0,0},.046,Arms::Gunmetal,12);
+        m.Tube(pin+Vec{-.057,0,0},pin+Vec{-.046,0,0},.033,Arms::Edge,6);
+        m.Tube(end+(pin-end)*.27,end,.024,Arms::Black,10);
+        Glove(m,{.017,.273,-.38},end,1.,true,0x726843);
+        Glove(m,{.044,-.26,-.338},pin+Vec{-.026,-.072,-.054},-1.,true,0x726843);
+        return m;
+    }
     const double reach=reload ? Smooth(.14,.37,t)*(1.-Smooth(.69,.91,t)) : 0.;
     const double cycle=b.kit==Kit::Rifle && h.kick>0. ? Smooth(.18,.47,h.kick)*(1.-Smooth(.56,.97,h.kick)) : 0.;
     const double bolt=std::max(cycle,reach);
@@ -299,14 +372,27 @@ Mesh Operate(const Ambush::Foot& b,const Handling& h,const Pose& gear)
         Vec local=mine ? Vec{-.048,s*.154,-.012} : tube ? (right?Vec{.164,.143,-.184}:Vec{.472,.07,-.192}) :
             (right?Vec{.197,.034,-.108}:Vec{.539,-.031,-.082});
         if (!right && tube) local=local+(Vec{.37,-.279,-.107}-local)*reach;
-        if (right && !tube && !mine)
+        if (b.kit==Kit::Pistol || b.kit==Kit::Thompson)
+        {
+            const bool pistol=b.kit==Kit::Pistol;
+            local=pistol?Vec{right?.436:.454,right?.025:-.041,right?-.115:-.139}:
+                (right?Vec{.248,.027,-.124}:Vec{.59,-.033,-.11});
+            if (!right)
+            {
+                const Vec charger{pistol?.455:.42,-.036,(pistol?-.157:-.239)-.169*std::sin(Pi*reach)};
+                local=local+(charger-local)*reach;
+                if (reload && t>.16 && t<.81)
+                    m.Beam(point(local),point(local+Vec{0,0,.113}),.038,.044,Arms::Black);
+            }
+        }
+        if (right && b.kit==Kit::Rifle)
         {
             local=local+(Vec{.236-.077*cycle,.12,-.029}-local)*cycle;
             local=local+(Vec{.316,.061,.145-Smooth(.41,.71,t)*.14}-local)*reach;
         }
         const Vec hand=point(local);
         const Vec elbow{.036,s*.266+(mine?0.:.051),-.323};
-        Glove(m,elbow,hand,s,true,0x586051);
+        Glove(m,elbow,hand,s,true,b.kit>=Kit::Pistol?0x726843:0x586051);
     }
     return m;
 }

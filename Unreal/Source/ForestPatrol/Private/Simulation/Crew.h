@@ -9,7 +9,7 @@ enum class TeamView : uint8_t { Stations, Overhead };
 enum class Action : uint8_t
 {
     Choose, Decline, ToggleMission, ToggleView, Start, Lobby, Shoot, Change, Mark, Clear, Hatch, Mount,
-    Transfer, UseGun, Reload, Equip, Posture, FireFoot
+    Transfer, UseGun, Reload, Equip, Posture, FireFoot, Jump, Dismount
 };
 void CommanderOrder(Battle& war, Field& world, Sherman& tank, Action action, Vec data);
 
@@ -52,7 +52,7 @@ struct Controls
 // explicitly encoded state, never native object memory or procedural meshes.
 struct Snapshot
 {
-    static constexpr int Version=4;
+    static constexpr int Version=5;
     Crew team;
     uint32_t serial=0;
     Chassis hull;

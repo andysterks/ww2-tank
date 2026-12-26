@@ -73,11 +73,14 @@ void Battle::ToggleHatch(Sherman& tank)
 void Battle::LoseCommander(Sherman& tank, Vec point)
 {
     if (!Exposed()) return;
-    commanderAlive=hatchOpen=false;
+    const Vec eye=CommanderEye(tank);
+    const Vec offset=point-eye;
+    commanderAlive=false;
+    hatchOpen=true;
     mg.state=MountState::Free;
     mg.closeAfter=false;
     mg.remaining=mg.loading=0.;
     mark={};
-    tank.events.push_back({EventType::CommanderLost,point});
+    tank.events.push_back({EventType::CommanderLost,eye,-1,std::atan2(-offset.y,-offset.x),int(elapsed*100.)%3});
 }
 }

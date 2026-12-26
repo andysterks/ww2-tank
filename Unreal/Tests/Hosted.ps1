@@ -71,7 +71,7 @@ try {
             if ($Service.HasExited) { throw "Standalone server failed to start." }
             try {
                 $Status = Invoke-RestMethod -Uri "http://127.0.0.1:$Port/healthz" -TimeoutSec 2
-                $Ready = ($Status.windows -eq 4 -and (-not $AmbushPlayers -or $Status.ambush -eq 1))
+                $Ready = ($Status.windows -eq 5 -and (-not $AmbushPlayers -or $Status.ambush -eq 2))
             } catch { $Ready=$false }
         }
         if (-not $Ready -or $Service.HasExited) { throw "Wrong or unavailable Windows game service." }

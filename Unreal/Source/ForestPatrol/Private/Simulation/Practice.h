@@ -11,10 +11,10 @@ struct Practice
     Match match;
     uint32_t seed=0;
     bool hold=false;
-    int next=0;
+    int next=0, crewRole=-1;
 
     Practice(Field& land,Sherman& tank,Battle& war) : match(land,tank,war) {}
-    void Start(uint32_t layout);
-    void Advance(const Input& movement);
+    void Start(uint32_t layout,int role=-1);
+    void Advance(const Input& movement,const Orders& orders={});
 };
 }

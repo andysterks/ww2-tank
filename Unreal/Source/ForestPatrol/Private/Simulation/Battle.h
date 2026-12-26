@@ -4,9 +4,11 @@
 
 namespace Patrol
 {
-constexpr int MaxEnemies = 7;
+constexpr int PatrolSize = 7, MaxEnemies = 8; // Ambush has six dismounts and two field guns.
 constexpr int MaxHealth = 130;
 constexpr double RepairSeconds = 14.;
+constexpr double TrackSeconds = 20.;
+constexpr double DoorSeconds = 1.65;
 constexpr double MarkSeconds = 12.;
 constexpr double HatchSeconds = .62;
 constexpr double MountSeconds = 2.4, DismountSeconds = 1.65, BeltSeconds = 5.25;
@@ -30,7 +32,8 @@ struct RoofGun
 };
 enum class Mission : uint8_t { Range, Contact, Patrol, Ambush };
 enum class Outcome : uint8_t { Waiting, Fighting, Won, Lost };
-enum class Unit : uint8_t { Panzer, Rocket, Gun88, Luchs, Panther, Tiger, Sherman };
+enum class Unit : uint8_t { Panzer, Rocket, Gun88, Luchs, Panther, Tiger, Sherman, Pak38 };
+constexpr bool FieldGun(Unit type) { return type==Unit::Gun88 || type==Unit::Pak38; }
 enum Fault : uint8_t { TrackFault = 1, EngineFault = 2, TraverseFault = 4 };
 enum class Maneuver : uint8_t { Hold, Displacing, Crouched, Returning };
 enum class Plate : uint8_t { Front, Side, Rear };
@@ -103,11 +106,11 @@ struct Enemy
     uint8_t damage = 0;
     Maneuver intent = Maneuver::Hold;
     bool sees = false, inFlight = false;
-    bool player=false, prone=false, rifle=false;
+    bool player=false, prone=false, rifle=false, tanker=false, captain=false, working=false;
     double lean=0.;
     Vec projectile, velocity;
     double flight = 0., shotDistance=0.;
-    bool Tank() const { return kind!=Unit::Rocket && kind!=Unit::Gun88; }
+    bool Tank() const { return kind!=Unit::Rocket && !FieldGun(kind); }
     bool Up() const { return hp>0; }
     bool Low() const { return intent==Maneuver::Crouched; }
     Vec AimAt() const;
@@ -135,6 +138,16 @@ public:
     int health = MaxHealth;
     uint8_t damage = 0;
     double elapsed = 0., sinceHit = 30., repair = 0.;
+    // In regular patrols the driver can step out to the damaged track.
+    // Ambush represents each crew member as an independent foot soldier.
+    int mechanic=0;
+    double door=0.;
+    Vec servicePoint;
+    bool WorkingOutside() const { return mechanic && door==0.; }
+    void Service(const Field& world,const Sherman& tank);
+    void StopService() { mechanic=0; door=repair=0.; }
+    bool BesideTrack(const Sherman& tank,Vec position) const;
+    bool Refit(Sherman& tank,Vec position,double& remaining);
     Wear wear;
     bool commanderAlive = true, hatchOpen = false;
     int struckSeats=0;
@@ -154,7 +167,8 @@ public:
     int Remaining() const;
     int Closest(Vec p) const;
     void Start(Field& world, Sherman& tank, Mission choice);
-    Contact Trace(const Field& world, Vec from, Vec to, std::span<const int> ignored = {}, bool bullet=false) const;
+    Contact Trace(const Field& world, Vec from, Vec to, std::span<const int> ignored = {}, bool bullet=false,
+                  int shooter=-1) const;
     Contact Predict(const Field& world, const Sherman& tank) const;
     Contact Observe(const Field& world, Vec eye, Vec dir, std::span<const int> ignored = {}) const;
     void Designate(const Field& world, const Sherman& tank, Vec requested);

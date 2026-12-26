@@ -133,7 +133,62 @@ bool FPatrolRuntime::AmbushStudy()
         }
         if (FrameNumber==(Stage==23?9:11)) Capture(Stage==23?TEXT("A23-Tracer.png"):TEXT("A24-Burst.png"));
     }
-    if (Stage>24) { TestReport(true,TEXT("views complete")); return false; }
+    if (Stage==25 && !FrameNumber)
+    {
+        War.mg={};
+        War.hatchOpen=false;
+        War.hatch=0.;
+        Tank.Place(Route(StartRoad),RouteHeading(StartRoad));
+        Raid.ready=ReadyTicks-10;
+        Raid.ticks=0;
+        Slot=1;
+        ChooseCamera();
+    }
+    if (Stage==25 && FrameNumber==13) Capture(TEXT("A25-DefenderBrief.png"));
+    if (Stage==26 && !FrameNumber) { Slot=0; ChooseCamera(); }
+    if (Stage==26 && FrameNumber==13) Capture(TEXT("A26-CrewBrief.png"));
+    if (Stage==27 && !FrameNumber) { Raid.ready=DeployTicks-20; Slot=1; ChooseCamera(); }
+    if (Stage==27 && FrameNumber==13) Capture(TEXT("A27-Deploy.png"));
+    if (Stage==28 && !FrameNumber)
+    {
+        Raid.ready=0;
+        Tank.Place(Route(74.),RouteHeading(74.));
+        War.hatchOpen=true;
+        War.hatch=1.;
+        auto& B=Raid.feet[0];
+        auto& Man=War.units[0];
+        const Vec P=Tank.hull.Point({-4.,4.8,0.});
+        Man.p=Surface(P.x,P.y);
+        const Vec V=War.CommanderEye(Tank)-FootEye(Man,B);
+        FootInput={0.,0.,B.yaw=std::atan2(V.y,V.x),B.pitch=std::atan2(V.z-.6,std::sqrt(V.FlatSq()))};
+        B.kit=Kit::Rifle;
+        Chart=false;
+        ChooseCamera();
+    }
+    if (Stage==28 && FrameNumber==14) Capture(TEXT("A28-Exposed.png"));
+    if (Stage==29 && !FrameNumber)
+    {
+        Tank.events.clear();
+        const Vec Eye=FootEye(War.units[0],Raid.feet[0]);
+        const Vec Shot=War.CommanderEye(Tank)-Eye;
+        War.RifleShot(Land,Tank,0,Eye,Shot*(1./Shot.Length()));
+        Expect(!War.commanderAlive && War.hatchOpen,TEXT("observer stays visible after hit"));
+        for (const auto& E:Tank.events) ProcessEvent(E);
+    }
+    if (Stage==29 && FrameNumber==6) Capture(TEXT("A29-Impact.png"));
+    if (Stage==33 && FrameNumber==15) Capture(TEXT("A33-Fallen.png"));
+    if (Stage==34 && !FrameNumber)
+    {
+        Raid.result=Ambush::Result::Destroyed;
+        War.health=0;
+        War.outcome=Outcome::Lost;
+        DeathTime=0.;
+        ProcessEvent({EventType::CrewLost,Tank.hull.Point({0.,0.,1.2}),-1,0.,33});
+    }
+    if (Stage==35 && FrameNumber==13) Capture(TEXT("A35-Victory.png"));
+    if (Stage==36 && !FrameNumber) DeathTime=DebriefDelay;
+    if (Stage==36 && FrameNumber==13) Capture(TEXT("A36-Score.png"));
+    if (Stage>36) { TestReport(true,TEXT("views complete")); return false; }
     return true;
 }
 
@@ -205,6 +260,12 @@ bool FPatrolRuntime::AmbushCheck(APlayerController& PC)
     }
     if (TestStep==3 && Raid.ready)
     {
+        if (Raid.Briefing() && Raid.ready<4300 && !(TestFlags&4))
+        {
+            TestFlags|=4;
+            Expect(OnFoot()?Tank.hull.position.x<MinX:!War.units[FirstGun].Up(),TEXT("briefing omits opposing locations"));
+            Capture(TEXT("Ambush-Briefing.png"));
+        }
         if (Raid.ready<280 && !(TestFlags&2)) { TestFlags|=2; Capture(TEXT("Ambush-Ready.png")); }
         return true;
     }
@@ -216,6 +277,7 @@ bool FPatrolRuntime::AmbushCheck(APlayerController& PC)
     if (TestStep==4 && Raid.Finished())
     {
         Expect(Host==(Index==1) && Raid.result==Ambush::Result::NoCrew,TEXT("defenders win after last crew loss, host migrates"));
+        Expect(WatchingFinish(),TEXT("victory stays on the last battlefield view"));
         Capture(TEXT("Ambush-Win.png"));
         StepTo(5);
         return true;
@@ -227,7 +289,9 @@ bool FPatrolRuntime::AmbushCheck(APlayerController& PC)
             Expect(!Raid.active && Player().Alive() && Player().Defender() && !Raid.Ready(),TEXT("host can reopen a lobby after the round"));
             return Done(true,TEXT("lobby recovered"));
         }
-        if (Host && Now-TestStamp>1.4 && DeathTime>.6) { Activate(PC,0); TestStamp=Now; }
+        if (WatchingFinish() && Now-TestStamp>.8) TestKey(PC,EKeys::M,true);
+        if (!WatchingFinish() && PC.IsInputKeyDown(EKeys::M)) TestKey(PC,EKeys::M,false);
+        if (Host && Now-TestStamp>1.4 && DeathTime>=DebriefDelay) { Activate(PC,0); TestStamp=Now; }
         return true;
     }
     if (Page!=EPanel::Game || Mode==EPatrolView::Overhead || Paused || Out())
@@ -284,7 +348,7 @@ bool FPatrolRuntime::AmbushCheck(APlayerController& PC)
         {
             Expect((TestFlags&3564)==3564 && Tank.gun.shots>=(Duo?1:2),
                 TEXT("survivor takes over the 75 mm and fires"));
-            Expect(Raid.used==1,TEXT("mine replicated from the defenders"));
+            Expect(Raid.used==0,TEXT("defender mine positions stay private"));
             return Done(true,TEXT("driver left"));
         }
     }
@@ -311,7 +375,7 @@ bool FPatrolRuntime::AmbushCheck(APlayerController& PC)
         Image(16384,Chart && T>12.75,TEXT("Ambush-Chart.png"));
         if (T>13.9 && !(TestFlags&32768))
         {
-            Expect((TestFlags&8191)==8191,TEXT("man 88, aim, fire, leave, fire rifle and plant mine"));
+            Expect((TestFlags&8191)==8191,TEXT("man Pak 38, aim, fire, leave, fire rifle and plant mine"));
             Expect(Tank.hull.distance>2. && Tank.gun.shots>0,TEXT("shared Sherman movement and main gun"));
             TestFlags|=32768;
         }
@@ -406,7 +470,7 @@ bool FPatrolRuntime::PracticeCheck(APlayerController& PC)
     {
         CheckAim.bearing=Drill->seed;
         CheckAim.elevation=War.units[FirstGun].road;
-        Expect(Raid.Fighting() && Raid.NearGun(War,0)==0,TEXT("practice starts beside first 88"));
+        Expect(Raid.Fighting() && Raid.NearGun(War,0)==0,TEXT("practice starts beside first Pak 38"));
         Capture(TEXT("Practice-Spawn.png"));
     }
     Press(65,EKeys::V);
@@ -432,11 +496,11 @@ bool FPatrolRuntime::PracticeCheck(APlayerController& PC)
     Press(286,EKeys::RightMouseButton,69);
     if (T==322)
     {
-        Expect(Soldier().gun==0 && AimBlend>.95,TEXT("man the 88 and use the sight"));
+        Expect(Soldier().gun==0 && AimBlend>.95,TEXT("man the Pak 38 and use the sight"));
         Capture(TEXT("Practice-Gun.png"));
     }
     Press(330,EKeys::LeftMouseButton);
-    if (T==357) Expect(War.units[FirstGun].shots==1 && Tank.hull.distance>.1,TEXT("fire 88 on moving Sherman"));
+    if (T==357) Expect(War.units[FirstGun].shots==1 && Tank.hull.distance>.1,TEXT("fire Pak 38 on moving Sherman"));
     Press(365,EKeys::F6);
     if (T==378)
         Expect(Drill->seed!=CheckAim.bearing && War.units[FirstGun].road!=CheckAim.elevation && Soldier().gun<0,
@@ -461,10 +525,53 @@ bool FPatrolRuntime::PracticeCheck(APlayerController& PC)
         Capture(TEXT("Practice-Help.png"));
     }
     if (T==676) Expect(TestFlags==Raid.ticks,TEXT("pause stops clock and tank"));
-    Press(683,EKeys::Down);
-    Press(692,EKeys::Down);
-    Press(713,EKeys::Enter);
-    if (T==727)
+    Press(679,EKeys::R);
+    if (T==683) Expect(Paused && TestFlags==Raid.ticks,TEXT("R leaves practice paused on the same mission"));
+    Press(691,EKeys::H);
+    Press(716,EKeys::F7);
+    if (T==730)
+    {
+        Expect(Drill && Raid.Can(Slot,0) && (War.damage&TrackFault),TEXT("F7 enters driver recovery practice"));
+        Capture(TEXT("Practice-Disabled.png"));
+    }
+    Press(736,EKeys::Y);
+    if (T==787) Capture(TEXT("Practice-Bail.png"));
+    if (T==870)
+    {
+        Expect(OnFoot() && Soldier().kit==Kit::Pistol && War.BesideTrack(Tank,War.units[Player().Man()].p),
+            TEXT("driver exits alongside broken track with sidearm"));
+        Capture(TEXT("Practice-Pistol.png"));
+    }
+    Press(875,EKeys::LeftMouseButton);
+    Press(899,EKeys::R);
+    if (T==918) Expect(Soldier().task==Task::Reload && Soldier().rounds==6,TEXT("R reloads pistol without restart"));
+    Press(1030,EKeys::T,91);
+    if (T==1100)
+    {
+        Expect(Soldier().task==Task::Repair && Soldier().remaining<19.,TEXT("hold tool outside to begin repairs"));
+        Capture(TEXT("Practice-Wrench.png"));
+    }
+    if (T==1129) Expect(!Soldier().Busy() && (War.damage&TrackFault),TEXT("leaving repair early keeps track disabled"));
+    Press(1135,EKeys::Two);
+    if (T==1265) Expect(Raid.Can(Slot,0) && !OnFoot(),TEXT("driver can board again"));
+    Press(1271,EKeys::F7);
+    Press(1285,EKeys::Y);
+    if (T==1412)
+    {
+        Expect(OnFoot() && Soldier().kit==Kit::Thompson,TEXT("commander exits with Thompson"));
+        Capture(TEXT("Practice-Thompson.png"));
+    }
+    Press(1415,EKeys::RightMouseButton,69);
+    if (T==1452) Capture(TEXT("Practice-ThompsonSight.png"));
+    Press(1454,EKeys::LeftMouseButton,27);
+    if (T==1494) Expect(Soldier().rounds<28,TEXT("held trigger fires automatic burst"));
+    Press(1500,EKeys::F7);
+    if (T==1513) Expect(Player().Defender() && OnFoot() && !War.damage,TEXT("F7 returns to infantry"));
+    Press(1520,EKeys::H);
+    Press(1530,EKeys::Down);
+    Press(1540,EKeys::Down);
+    Press(1550,EKeys::Enter);
+    if (T==1564)
     {
         Expect(!Drill && !Ambushing && !Online && Page==EPanel::Home,TEXT("practice returns to main menu"));
         TestReport(true,TEXT("offline practice complete"));

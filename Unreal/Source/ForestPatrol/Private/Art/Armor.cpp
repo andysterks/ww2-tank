@@ -205,7 +205,7 @@ static Mesh Cannon(Model kind)
     b.kind=kind;
     const double l=b.Muzzle().x-b.Breech().x;
     const bool small=kind==Model::Luchs;
-    const double r=small ? .044 : kind==Model::Gun88 ? .087 : kind==Model::Tiger ? .091 : .078;
+    const double r=small ? .044 : kind==Model::Pak38 ? .051 : kind==Model::Gun88 ? .087 : kind==Model::Tiger ? .091 : .078;
     const Color color=Paint(kind);
     m.Tube({-.13,0,0},{.337,0,0},r*2.76,Drab,18,r*2.42);
     m.Tube({.295,0,0},{l*.395,0,0},r*1.51,color,16,r*1.33);
@@ -223,6 +223,59 @@ static Mesh Cannon(Model kind)
     return m;
 }
 
+static Mesh LightCarriage(bool shield)
+{
+    Mesh m;
+    if (shield)
+    {
+        m.Box({-.26,0.,.934},{.86,.296,.249},Bare);
+        m.Box({-.674,0.,.921},{.137,.318,.243},Drab);
+        m.Tube({-.34,.19,.894},{-.34,.247,.894},.127,Carbon,16);
+        m.Tube({-.34,.235,.894},{-.34,.287,.894},.047,Bare,10);
+        m.Box({-.244,-.251,1.124},{.257,.089,.086},Carbon);
+        m.Tube({-.442,-.251,1.124},{-.36,-.251,1.124},.059,Carbon,10);
+        // Two spaced shields with swept outer edges and an opening at the trunnions.
+        for (double x:{.239,.312})
+        {
+            m.Box({x,0.,.535},{.023,1.68,.257},Sand);
+            m.Box({x,0.,1.264},{.023,1.356,.178},Sand);
+            for (double s:{-1.,1.})
+            {
+                m.Box({x,s*.423,.928},{.023,.516,.557},Sand);
+                m.Box({x-.048,s*.787,.89},{.023,.252,.64},Drab,-s*.427);
+            }
+        }
+        for (double s:{-1.,1.})
+        {
+            m.Beam({-.387,s*.24,.541},{.239,s*.64,1.173},.044,.043,Drab);
+            m.Beam({.333,s*.652,.512},{.333,s*.652,1.291},.036,.035,Trim);
+            for (int j=0;j<5;++j) m.Box({.355,s*.651,.577+.166*j},{.019,.04,.034},Bare);
+        }
+        m.Tube({-.145,0.,.78},{.946,0.,.78},.075,Drab,12);
+        return m;
+    }
+    m.Tube({0.,-.832,.413},{0.,.832,.413},.085,Bare,12);
+    m.Tube({0.,0.,.371},{0.,0.,.759},.286,Drab,14,.176);
+    for (double s:{-1.,1.})
+    {
+        const Vec end{-2.385,s*1.053,.13};
+        m.Tube({0.,s*.266,.475},end,.111,Drab,12,.088);
+        m.Beam({-.207,s*.323,.548},{-1.347,s*.712,.376},.068,.043,Sand);
+        m.Box(end,{.297,.314,.227},Bare,-s*.337);
+        const Vec c{.058,s*.789,.406};
+        m.Tube(c-Vec{0,.102,0},c+Vec{0,.102,0},.406,Rubber,24);
+        m.Tube(c,c+Vec{0,s*.116,0},.313,Sand,22,.276);
+        m.Tube(c,c+Vec{0,s*.142,0},.228,Drab,18,.166);
+        m.Tube(c,c+Vec{0,s*.175,0},.081,Bare,12);
+        for (int k=0;k<8;++k)
+        {
+            const double phi=Pi*k*.25;
+            const Vec stud=c+Vec{.136*std::cos(phi),s*.143,.136*std::sin(phi)};
+            m.Tube(stud,stud+Vec{0,s*.021,0},.016,Trim,6);
+        }
+    }
+    return m;
+}
 static Mesh Carriage()
 {
     Mesh m;
@@ -294,14 +347,19 @@ static Mesh Wheel(Model type)
 Mesh InfantryPart(Layer piece);
 Mesh EnemyShape(Model kind, Layer piece)
 {
+    if (piece>=Layer::Tanker) return kind==Model::Rocket?TankerPart(piece):Mesh{};
     if (piece==Layer::Commander || piece==Layer::Loader || piece==Layer::Leg)
         return kind==Model::Rocket || (kind==Model::Gun88 && piece!=Layer::Commander) ? InfantryPart(piece) : Mesh{};
     if (kind==Model::Rocket) return {};
-    const bool gun=kind==Model::Gun88;
+    const bool gun=FieldGun(kind);
+    const auto part=[&](bool body) {
+        if (kind==Model::Pak38) return LightCarriage(!body);
+        return body ? (gun ? Carriage() : Vehicle(kind)) : (gun ? Shield() : Cupola(kind));
+    };
     if (piece==Layer::BurntHull || piece==Layer::BurntTurret)
     {
         const bool body=piece==Layer::BurntHull;
-        Mesh remnant=body ? (gun ? Carriage() : Vehicle(kind)) : (gun ? Shield() : Cupola(kind));
+        Mesh remnant=part(body);
         for (auto& v : remnant.vertices)
         {
             const double patch=.5+.24*std::sin(v.x*8.3+v.y*4.4)+.18*std::cos(v.z*7.5-v.x*5.12);
@@ -322,8 +380,8 @@ Mesh EnemyShape(Model kind, Layer piece)
         }
         return remnant;
     }
-    if (piece==Layer::Hull) return gun ? Carriage() : Vehicle(kind);
-    if (piece==Layer::Turret) return gun ? Shield() : Cupola(kind);
+    if (piece==Layer::Hull) return part(true);
+    if (piece==Layer::Turret) return part(false);
     if (piece==Layer::Barrel) return Cannon(kind);
     if (gun) return {};
     if (piece==Layer::Disc) return Wheel(kind);

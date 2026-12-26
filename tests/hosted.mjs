@@ -8,7 +8,7 @@ import { createServer } from 'node:net'
 import { setTimeout as delay } from 'node:timers/promises'
 import { WebSocket } from 'ws'
 
-const version = 4
+const version = 5
 const layout = 2307142139
 const hello = (code = '', protocol = version, forest = layout) => {
   const packet = Buffer.alloc(6)

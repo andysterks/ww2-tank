@@ -89,7 +89,7 @@ private:
     UProceduralMeshComponent* Flashes = nullptr;
     UProceduralMeshComponent* FallenMesh = nullptr;
     UProceduralMeshComponent* Shards = nullptr;
-    UProceduralMeshComponent* Equipment[3]{};
+    UProceduralMeshComponent* Equipment[5]{};
     UProceduralMeshComponent* Sleeves=nullptr;
     UProceduralMeshComponent* Bulkhead=nullptr;
     UProceduralMeshComponent* Crewman=nullptr;
@@ -99,6 +99,10 @@ private:
     int SeatShown=-1, ItemShown=-1;
     UInstancedStaticMeshComponent* Lid = nullptr;
     UInstancedStaticMeshComponent* Lookout = nullptr;
+    UProceduralMeshComponent* FallenLookout = nullptr;
+    UProceduralMeshComponent* Repairman = nullptr;
+    double Collapse=-1., Afterblast=0.;
+    int FallStyle=0;
     UInstancedStaticMeshComponent* Receiver = nullptr;
     UInstancedStaticMeshComponent* Pedestal = nullptr;
     double RoofRecoil=0.;

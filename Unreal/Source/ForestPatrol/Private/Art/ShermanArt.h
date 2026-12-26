@@ -19,5 +19,6 @@ Mesh CommanderHatch();
 Mesh RoofReceiver();
 Mesh Pintle();
 Mesh Observer();
+Mesh FallenObserver(double time,int variation);
 void Animate(const Sherman& tank, Rig& rig);
 }

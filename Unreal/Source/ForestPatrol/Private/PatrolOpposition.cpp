@@ -1,5 +1,6 @@
 #include "PatrolScene.h"
 #include "Components/InstancedStaticMeshComponent.h"
+#include "Components/PointLightComponent.h"
 #include "ProceduralMeshComponent.h"
 
 namespace Patrol::View
@@ -44,7 +45,7 @@ void Scene::Armor(DamageView& State,Unit Kind,const Wear& Hits,int Health,uint8 
         }
     }
     if (State.SmokeTime<=0.) State.SmokeTime=.067;
-    if (Kind==Unit::Gun88 || (Wreck && !ShermanHull)) return;
+    if (FieldGun(Kind) || (Wreck && !ShermanHull)) return;
     const auto& Spec=Stats(Kind);
     const double Severity=1.-double(Health)/Spec.hp;
     const bool Engine=Faults&EngineFault;
@@ -69,6 +70,19 @@ void Scene::Opposition(const Field& Land, const Battle& War, const Sherman& Tank
     const FTransform Top=Transform({{RingX,0,TurretBase},Tank.gun.bearing})*Hull;
     BrokenSide=(War.damage&TrackFault) ? War.wear.TrackSide() : 0;
     Armor(Damage[0],Unit::Sherman,War.wear,War.health,War.damage,Hull,Top,Dt);
+    if (Afterblast>0. && (Afterblast-=Dt)<=0.)
+    {
+        const Vec Deck=H.Point({-1.63,0.,1.79});
+        Light->SetWorldLocation(Cm(Deck));
+        FlashTime=.204;
+        Scatter(Deck,H.yaw+Pi,Burst::Armor,true);
+        for (int I=0; I<18; ++I)
+        {
+            const Vec Rise=Direction(Seed.Range(-Pi,Pi),Seed.Range(.76,1.54))*Seed.Range(3.,8.6);
+            Puff(Deck,Rise,Seed.Range(1.1,2.76),Seed.Range(.23,.68),I%2?0xff7517:0xffdc4d,true);
+            Puff(Deck,Rise*.64,Seed.Range(1.35,2.6),Seed.Range(1.3,3.16),0x272521);
+        }
+    }
     // The hinged door is mounted on the turret. Look through the glass
     // without drawing the observer's own face or visor in front of the lens.
     const FTransform Ring=Transform({{RingX,0,TurretBase},Tank.gun.bearing});
@@ -89,6 +103,37 @@ void Scene::Opposition(const Field& Land, const Battle& War, const Sherman& Tank
     RoofRecoil=std::max(0.,RoofRecoil-Dt*.28);
     const bool Up=War.commanderAlive && War.hatch>.47 && !ObserverView;
     Lookout->SetVisibility(Up);
+    const bool Down=!War.commanderAlive && War.hatch>.57;
+    if (Down)
+    {
+        if (!FallenLookout) FallenLookout=Procedural(Art::SurfaceType::Paint,false);
+        if (Collapse<1.04)
+        {
+            Collapse=std::max(0.,Collapse)+Dt;
+            DrawMesh(FallenLookout,Art::FallenObserver(Collapse,FallStyle));
+        }
+        const Vec Pivot{CupolaPivot.x,CupolaPivot.y,CupolaHeight-TurretBase-.028};
+        FallenLookout->SetWorldTransform(Transform({Pivot})*Top);
+    }
+    else Collapse=-1.;
+    if (FallenLookout) FallenLookout->SetVisibility(Down && !ObserverView);
+    const bool Fix=War.mechanic && Operator!=-2;
+    if (Fix)
+    {
+        if (!Repairman)
+        {
+            Repairman=Procedural(Art::SurfaceType::Paint,false);
+            auto Mesh=Art::TankerPart(Art::Layer::Mechanic);
+            const auto Leg=Art::EnemyShape(Unit::Rocket,Art::Layer::Leg);
+            for (double S:{-1.,1.}) Mesh.Append(Leg,{0.,S*.115,0.},S*.34,.59);
+            DrawMesh(Repairman,Mesh);
+        }
+        const double D=Smooth(0.,DoorSeconds,std::abs(War.door));
+        const Vec Pos=War.servicePoint*(1.-D)+H.Point({1.62,-.56,1.56})*D;
+        Repairman->SetWorldTransform(Transform({Pos+Vec{0.,0.,.503+1.09*std::sin(D*Pi)},
+            H.yaw-War.mechanic*Pi*.5,-.217+.075*std::sin(War.repair*8.16)}));
+    }
+    if (Repairman) Repairman->SetVisibility(Fix);
     if (Up)
     {
         const Vec Eyes=H.Inverse(War.CommanderEye(Tank)-H.position);
@@ -137,14 +182,14 @@ void Scene::Opposition(const Field& Land, const Battle& War, const Sherman& Tank
         if (!D.Visible)
             for (auto* Mesh : D.Pieces) if (Mesh) Mesh->SetVisibility(true);
         const bool Burning=E.kind!=Unit::Rocket && !E.Up();
-        const bool Abandoned=E.kind==Unit::Gun88 && E.fallen[0].cause==Fall::Shot &&
+        const bool Abandoned=FieldGun(E.kind) && E.fallen[0].cause==Fall::Shot &&
             E.fallen[1].cause==Fall::Shot && !E.wear.count;
         if (Burning && !Abandoned && (D.Embers-=Dt)<0.)
         {
             D.Embers=Seed.Range(.095,.155);
             const auto& Spec=Stats(E.kind);
             const Vec P=E.p-Direction(E.yaw)*(Spec.length*.34)
-                +Vec{0.,0.,E.kind==Unit::Gun88 ? .83 : Spec.bodyHeight+.21};
+                +Vec{0.,0.,FieldGun(E.kind) ? .83 : Spec.bodyHeight+.21};
             Puff(P,{.22,.46,Seed.Range(4.8,7.4)},Seed.Range(1.2,1.82),Seed.Range(2.6,4.8),
                 Seed.Unit()>.5?0x252522:0x403934);
             Puff(P+Vec{Seed.Range(-.21,.21),Seed.Range(-.21,.21),.092},{.09,.17,Seed.Range(1.4,3.3)},
@@ -155,9 +200,9 @@ void Scene::Opposition(const Field& Land, const Battle& War, const Sherman& Tank
                  {0.,.16,.52},.821,.72,0x96785a);
         const Enemy& Last=D.Last;
         const bool BaseChanged=!D.Visible || E.hp!=Last.hp || E.members!=Last.members || E.damage!=Last.damage || E.wear!=Last.wear || E.travelled!=Last.travelled ||
-            (E.p-Last.p).FlatSq()>.00001 || Last.yaw!=E.yaw || E.intent!=Last.intent;
+            (E.p-Last.p).Length()>.003 || Last.yaw!=E.yaw || E.intent!=Last.intent;
         const bool Changed=BaseChanged || Last.aim!=E.aim || Last.elevation!=E.elevation || Last.recoil!=E.recoil ||
-            Last.rifle!=E.rifle || Last.prone!=E.prone || Last.lean!=E.lean;
+            Last.rifle!=E.rifle || Last.prone!=E.prone || Last.lean!=E.lean || Last.working!=E.working;
         if (Changed) Art::Assemble(E,D.Rig);
         if (E.kind!=Unit::Rocket)
         {

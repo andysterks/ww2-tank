@@ -149,7 +149,7 @@ void APatrolController::ServerOrder_Implementation(uint16 Revision, uint8 Comman
     // reliable orders arrive on the same server tick. Closing is idempotent.
     const bool Closing=Command==uint8(Action::Hatch) && Point.X<0.;
     if (!Game || !Receiving || (!Closing && Game->NetTime-LastAction<.025) || Point.ContainsNaN() ||
-        Command>uint8(Action::Mount) || Point.GetAbsMax()>1024.) return;
+        (Command>uint8(Action::Mount) && Command!=uint8(Action::Dismount)) || Point.GetAbsMax()>1024.) return;
     if (!Closing) LastAction=Game->NetTime;
     Game->HostAction(CrewSlot,Revision,Action(Command),{Point.X,Point.Y,Point.Z});
 }

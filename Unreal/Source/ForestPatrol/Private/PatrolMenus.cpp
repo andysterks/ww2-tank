@@ -247,12 +247,6 @@ void FPatrolRuntime::FrontInput(APlayerController& PC)
             }
             if (Tap(EKeys::V) && Host) Submit(Action::ToggleView);
         }
-        if (Page==EPanel::Game && !Ambushing && Tap(EKeys::R) && DeathTime>.48)
-        {
-            if (Host) Submit(Action::Start);
-            if (!Online) Reset();
-            return;
-        }
     }
 
     const TArray<FPatrolButton> Items=Buttons();

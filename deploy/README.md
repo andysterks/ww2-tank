@@ -8,7 +8,7 @@ The deployment job consumes that tested archive. It has no checkout and uses the
 
 The existing HTTPS virtual host forwards `/patrol` upgrades to the same process as `/ws`. Windows rooms run in a separate worker inside the server bundle. CI compiles the game rules to WebAssembly with a checksum-pinned wasi-sdk download. The host needs no Unreal installation, new ports or compiler. `npm run test:hosted` starts its own loopback service and checks the real compiled binary protocol.
 
-Check `/healthz` for the deployed revision, Windows protocol 4 and Ambush capability 1. The service supports two to six players in a private Ambush room. Older 0.3 clients can still form co-op rooms. Restarting the service ends active sessions. Games and room codes are held only in memory.
+Check `/healthz` for the deployed revision, Windows protocol 5 and Ambush capability 2. The service supports two to six players in a private Ambush room. Windows clients need 0.5.0 for the new repair and player state in both online modes. Restarting the service ends active sessions. Games and room codes are held only in memory.
 
 The Windows [download page](https://tanks.sterkowitz.com/download) and screenshot ship inside `server.cjs`. The button follows the latest public GitHub Release. Use the [Windows release instructions](../Unreal/Launcher/README.md) to publish the matching Windows build after a successful deployment. No executable is stored on the web server.
 

@@ -1,6 +1,6 @@
 # Ardennes · Forest Patrol
 
-This Windows 64-bit Unreal Engine 5.9 playtest includes solo tank missions, offline infantry practice, online co-op and first-person Ambush for two to six players. Regular co-op also supports direct LAN sessions. The browser game has separate rooms.
+This Windows 64-bit Unreal Engine 5.9 playtest includes solo tank missions, offline infantry and crew practice, online co-op and first-person Ambush for two to six players. Regular co-op also supports direct LAN sessions. The browser game has separate rooms.
 
 ## Play
 
@@ -14,11 +14,11 @@ The default window is 1600 × 900. **Alt + Enter** switches fullscreen. The rend
 
 ## Ambush
 
-**Play on your own** by choosing **Solo mission → Ambush practice**. Try the launcher, rifle, mines and nearby 88 against a moving Sherman. Press **V** to park or release it, **F5** to retry the same encounter and **F6** for a fresh layout. The tank opens its hatch and can run you over. It does not shoot back in practice.
+**Play on your own** by choosing **Solo mission → Ambush practice**. Try the launcher, rifle, mines and nearby 50 mm Pak 38 against a moving Sherman. Press **V** to park or release it, **F5** to retry the same encounter and **F6** for a fresh layout. The tank opens its hatch and can run you over. It does not shoot back in practice. Press **F7** to switch to a driver or commander recovery drill. Try repairing a broken track or finishing on foot.
 
-**Play with friends** by choosing **Create Ambush**. Press **C** to copy the code. Everyone else chooses **Join crew** and pastes it with **Ctrl + V**. Pick a lobby position from 1–3 for the Sherman or 4–6 for infantry, with at least one player per side. Select **Start Ambush**. The crew has three minutes to reach the checkpoint, while infantry try to stop them with rockets, a rifle, three shared mines and two randomly positioned 88s.
+**Play with friends** by choosing **Create Ambush**. Press **C** to copy the code. Everyone else chooses **Join crew** and pastes it with **Ctrl + V**. Pick a lobby position from 1–3 for the Sherman or 4–6 for infantry, with at least one player per side. Select **Start Ambush**. Both sides get 30 seconds to study their own map. Defenders see their spawn points and two randomly placed, fixed Pak 38s. The crew sees the route, with the opposing positions hidden. Defenders then have 15 seconds to take cover, set mines or man a gun. Only then does the three-minute race begin. Press **N** to see the route and your current position.
 
-Both sides play in first person with one life each. During a round the crew can use **2**, **3** and **4** to change stations. Clearing a fallen crew member takes 5.4 seconds, including the change. A vacant seat takes 1.8 seconds. Only the survivor moves. [Read the full infantry controls and match rules](Design/Ambush.md).
+Both sides play in first person with one life each. Every surviving crew member must reach the checkpoint, riding or on foot. Press **Y** to get out when the tank is stopped or barely moving. The driver and gunner carry pistols and the commander carries a Thompson. If the Sherman blows up, crew still aboard die. Survivors outside can keep going. Use **2**, **3** and **4** to board from beside the tank or change stations. Clearing a fallen crew member takes 5.4 seconds, including the change. A vacant seat takes 1.8 seconds. Survivors can watch the aftermath for 30 seconds or press **M** for results. [Read the full infantry controls and match rules](Design/Ambush.md).
 
 ## Form a co-op crew
 
@@ -54,11 +54,13 @@ For a **LAN** session, use **Host LAN game** and **Copy invite**. **A** cycles l
 | B | Switch AP and HE |
 | J / X | Mark the sighted position / clear the mark |
 | G | Lay the gun on the current mark |
-| T | Driver holds to repair a module while stopped |
+| Y | Exit to repair a broken track in solo or regular co-op. Press 2 to board. In Ambush any crew member can get out. |
+| T | Hold outside beside the broken track, or repair the engine or turret while stopped inside |
+| R | Reload on foot in Ambush. Never restarts a mission. |
 | C | Center view and gun |
 | N | Toggle the field map. The battle continues. |
 | M / Tab | Mute audio / hide instruments |
-| R | Restart as solo player or host |
+| Esc | Open the mission menu. Choose Restart in solo or Crew lobby as host. |
 | Esc or H | Controls and menu. Pauses solo play. Crew battles continue. |
 
 The gun reloads in 4.8 seconds. Switching to a different round takes at least 2.4 seconds. Tap to make small corrections. Holding the key accelerates from 1.35 to 11.5 degrees per second at 1×. Zooming and holding Shift reduce the rate. The turret dial shows the actual direction relative to the hull. In overhead view, check the impact ring before firing. In the gun sight, use the etched markings. A mark lasts 12 seconds and stays at the position that was sighted, so check for movement before firing.
@@ -81,7 +83,7 @@ The model distinguishes hull and turret facings, plate slope, incoming direction
 
 AP needs to strike an infantryman directly. HE fragmentation reaches around shrubs and thin fencing, while solid cover can shield a target. Foliage stops a shell even when the overhead camera hides branches. A direct hit knocks an individual down. Nearby blasts can throw men, limbs, helmets and equipment. Fallen infantry and gun crews stay on the ground until a reset. The remains are visual and do not stop a shot.
 
-A damaged track stops the tank. Engine damage limits power and a traverse fault slows the turret. Wait five seconds after a penetrating hit, then stop and hold **T** for 14 seconds per damaged module. Movement or firing interrupts the repair. Hull points do not regenerate.
+A broken track stops the tank in every Windows mode. Wait five seconds after the hit. Press **Y** to get out and hold **T** beside the damaged track for 20 uninterrupted seconds. Regular solo and co-op place the driver beside the damaged track. In Ambush any crew member can do the work. Releasing the tool, moving away or taking a hit interrupts repairs. Press **2** to board as driver. Engine damage limits power and a traverse fault slows the turret. The driver can fix these from inside while stopped by holding **T** for 14 seconds per module. Repairs never restore hull points.
 
 ## Build and check
 

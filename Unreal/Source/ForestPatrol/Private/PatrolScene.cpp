@@ -197,6 +197,11 @@ void Scene::Reset(const Field& Land)
     DrawMesh(Shards,{});
     BrokenSide=0;
     RoofRecoil=0.;
+    Collapse=-1.;
+    Afterblast=0.;
+    FallStyle=0;
+    if (FallenLookout) FallenLookout->SetVisibility(false);
+    if (Repairman) Repairman->SetVisibility(false);
     for (auto& Shell:Shots) Shell={};
     for (auto& Bullet:Bullets) Bullet={};
     for (auto& Tracer:Belt) Tracer={};

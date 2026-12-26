@@ -4,9 +4,11 @@
 
 namespace Patrol::Art
 {
-enum class Layer { Hull, Turret, Barrel, Disc, Link, Commander, Loader, Leg, BurntHull, BurntTurret, Count };
+enum class Layer { Hull, Turret, Barrel, Disc, Link, Commander, Loader, Leg, BurntHull, BurntTurret,
+    Tanker, Captain, Mechanic, Count };
 constexpr int EnemyParts=int(Layer::Count);
 using Formation=std::array<std::vector<Pose>,EnemyParts>;
 Mesh EnemyShape(Patrol::Unit kind, Layer piece);
+Mesh TankerPart(Layer piece);
 void Assemble(const Enemy& unit, Formation& parts);
 }

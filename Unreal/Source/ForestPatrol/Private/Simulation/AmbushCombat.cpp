@@ -4,14 +4,14 @@ namespace Patrol::Ambush
 {
 void Match::Move(int slot,uint16_t revision,const Input& input)
 {
-    if (!state.Fighting() || slot<0 || slot>=Capacity || revision!=state.revision) return;
+    if (slot<0 || slot>=Capacity || revision!=state.revision) return;
     const auto& p=state.people[slot];
-    if (!p.Alive() || !p.Defender()) return;
+    if (!p.OnFoot() || !state.Mobile(p)) return;
     for (double n:{input.forward,input.side,input.lean,input.yaw,input.pitch}) if (!std::isfinite(n)) return;
     if (std::abs(input.lean)>1. || std::abs(input.side)>1. || std::abs(input.forward)>1. ||
         std::abs(input.yaw)>3.15 || std::abs(input.pitch)>1.32) return;
     controls[slot].foot=input;
-    controls[slot].received=state.ticks;
+    controls[slot].received=state.Clock();
 }
 
 void Match::ControlFoot(int slot,Action action,int option)
@@ -19,7 +19,7 @@ void Match::ControlFoot(int slot,Action action,int option)
     const int i=state.people[slot].Man();
     auto& f=state.feet[i];
     auto& man=war.units[i];
-    if (action==Action::Equip && option>=0 && option<=2 && f.kit!=Kit(option) && f.gun<0 &&
+    if (action==Action::Equip && !man.tanker && option>=0 && option<=2 && f.kit!=Kit(option) && f.gun<0 &&
         (f.task==Task::None || f.task==Task::Plant || f.task==Task::Reload))
     {
         f.kit=Kit(option);
@@ -29,7 +29,12 @@ void Match::ControlFoot(int slot,Action action,int option)
         return;
     }
     if (f.Busy()) return;
-    if (action==Action::UseGun)
+    if (action==Action::Jump && f.gun<0)
+    {
+        if (state.Clock()-controls[slot].received<44) f.yaw=controls[slot].foot.yaw;
+        Jump(land,tank,man,f);
+    }
+    else if (action==Action::UseGun && !man.tanker && f.support==Support::Ground)
     {
         if (f.gun>=0) f.task=Task::Leave;
         else
@@ -45,12 +50,12 @@ void Match::ControlFoot(int slot,Action action,int option)
         f.lean=f.ads=0.;
         f.remaining=f.Duration();
     }
-    else if (action==Action::FireFoot && !f.running && f.delay<=0.) Shoot(slot);
+    else if (action==Action::FireFoot && !f.running && f.delay<=0. && f.support!=Support::Air) Shoot(slot);
     else if (f.gun<0)
     {
-        if (action==Action::Posture && option>=0 && option<=2) f.stance=Stance(option);
+        if (action==Action::Posture && f.support!=Support::Air && option>=0 && option<=2) f.stance=Stance(option);
         if (action==Action::Reload && ((f.kit==Kit::Launcher && !f.loaded && f.rockets) ||
-           (f.kit==Kit::Rifle && f.rounds<Magazine && f.clips)))
+           (Firearm(f.kit) && f.rounds<FullMag(f.kit) && f.clips)))
         {
             f.task=Task::Reload;
             f.remaining=f.Duration();
@@ -71,26 +76,27 @@ void Match::Shoot(int slot)
     double yaw=source.aim, pitch=source.elevation;
     if (!cannon)
     {
-        if (f.kit==Kit::Mine || (f.kit==Kit::Rifle && !f.rounds) ||
+        if (f.kit==Kit::Mine || (Firearm(f.kit) && !f.rounds) ||
             (f.kit==Kit::Launcher && (!f.loaded || f.ads<.9 || f.stance==Stance::Prone))) return;
         // A look sample and the trigger can arrive in one server tick.
         // Use the new direction immediately, but leave movement, stance,
-        // the 88's mechanical traverse and time to shoulder authoritative.
+        // the carriage's mechanical traverse and time to shoulder authoritative.
         const auto& aim=controls[slot];
-        const bool fresh=state.ticks-aim.received<44;
+        const bool fresh=state.Clock()-aim.received<44;
         if (fresh)
         {
             yaw=f.yaw=source.yaw=source.aim=Wrap(aim.foot.yaw);
             pitch=f.pitch=source.elevation=Clamp(aim.foot.pitch,-1.31,1.31);
         }
         const double steady=fresh && aim.foot.steady && !f.winded && f.ads>.95 ? .32 : 1.;
-        const double spread=(1.-f.ads)*.054+.00066+.008*f.shock+.0015*f.velocity.Length();
+        const double spread=(1.-f.ads)*.054+.00066+.008*f.shock+.0015*f.velocity.Length()+
+            (f.kit==Kit::Thompson?.005:f.kit==Kit::Pistol?.003:0.);
         yaw+=steady*WeaponSway(f,war.elapsed,true)+dice.Range(-spread,spread);
         pitch+=steady*WeaponSway(f,war.elapsed,false)+dice.Range(-spread,spread);
-        if (f.kit==Kit::Rifle)
+        if (Firearm(f.kit))
         {
             --f.rounds;
-            f.delay=1.18;
+            f.delay=f.kit==Kit::Thompson?.105:f.kit==Kit::Pistol?.235:1.18;
             source.flash=.085;
             ++source.shots;
             war.RifleShot(land,tank,i,FootEye(man,f),Direction(yaw,pitch));
@@ -102,10 +108,10 @@ void Match::Shoot(int slot)
     }
     else
     {
-        source.reload=Stats(Unit::Gun88).loading;
+        source.reload=Stats(source.kind).loading;
         source.recoil=.33;
     }
-    source.velocity=Direction(yaw,pitch)*(cannon ? 805. : 98.);
+    source.velocity=Direction(yaw,pitch)*(cannon ? 800. : 98.);
     source.projectile=cannon ? source.Muzzle() : FootEye(man,f)+Direction(yaw,pitch)*.88;
     source.inFlight=true;
     source.flight=0.;
@@ -121,7 +127,8 @@ void Match::StepFoot(int slot)
     auto& man=war.units[i];
     if (!man.Up()) { Kill(slot); return; }
     const Vec local=tank.hull.Inverse(man.p-tank.hull.position);
-    if (std::abs(local.x)<2.85 && std::abs(local.y)<1.43 && std::abs(tank.hull.speed)>.27)
+    if (!f.Riding() && f.task!=Task::Climb && local.z<1.21 && std::abs(local.x)<2.85 &&
+        std::abs(local.y)<1.43 && std::abs(tank.hull.speed)>.27)
     {
         man.CasualtyAt(0,tank.hull.position,tank.hull.Forward(),false,true);
         man.hp=0;
@@ -129,7 +136,21 @@ void Match::StepFoot(int slot)
         return;
     }
     const auto& c=controls[slot];
-    const auto input=state.ticks-c.received<44 ? c.foot : Input{0.,0.,f.yaw,f.pitch};
+    const auto input=state.Clock()-c.received<44 && state.people[slot].next<0 ? c.foot : Input{0.,0.,f.yaw,f.pitch};
+    const bool repair=man.tanker && input.tool && !input.use && !input.aiming &&
+        std::abs(input.forward)+std::abs(input.side)<.04 && f.support==Support::Ground &&
+        f.condition==man.hp && war.sinceHit>=5. && war.BesideTrack(tank,man.p);
+    f.condition=man.hp;
+    if (f.task==Task::Repair && !repair) { f.task=Task::None; f.remaining=0.; }
+    if (repair && !f.Busy())
+    {
+        f.task=Task::Repair;
+        f.stance=Stance::Crouch;
+        f.remaining=TrackSeconds;
+        f.running=false;
+        f.ads=f.lean=0.;
+    }
+    man.working=f.task==Task::Repair;
     f.delay=std::max(0.,f.delay-Step);
     f.shock=std::max(0.,f.shock-Step*1.23);
     if ((f.gun>=0 && !war.units[FirstGun+f.gun].Up()) ||
@@ -163,7 +184,9 @@ void Match::StepFoot(int slot)
         f.task=Task::None;
         f.remaining=0.;
     }
-    if (f.kit==Kit::Mine && !f.Busy() && f.gun<0 && input.use && f.delay<=0. &&
+    if (f.kit==Kit::Thompson && input.use && state.Fighting() && !f.Busy() && !f.running &&
+        f.support!=Support::Air && f.delay<=0.) Shoot(slot);
+    if (f.kit==Kit::Mine && !f.Busy() && f.support==Support::Ground && f.gun<0 && input.use && f.delay<=0. &&
         f.stance!=Stance::Stand && std::abs(input.forward)+std::abs(input.side)<.04)
     {
         const Vec mine=MinePoint(man);
@@ -175,6 +198,15 @@ void Match::StepFoot(int slot)
         }
     }
     if (!f.Busy()) return;
+    if (f.task==Task::Repair)
+    {
+        double progress=TrackSeconds-f.remaining;
+        if (!war.Refit(tank,man.p,progress)) { f.remaining=TrackSeconds-progress; return; }
+        f.task=Task::None;
+        f.remaining=0.;
+        man.working=false;
+        return;
+    }
     f.remaining=std::max(0.,f.remaining-Step);
     if (f.remaining>1.e-7) return;
     switch (f.task)
@@ -199,7 +231,7 @@ void Match::StepFoot(int slot)
             controls[slot].foot.pitch=f.pitch;
             break;
         case Task::Reload:
-            if (f.kit==Kit::Rifle) { f.rounds=Magazine; --f.clips; }
+            if (Firearm(f.kit)) { f.rounds=FullMag(f.kit); --f.clips; }
             if (f.kit==Kit::Launcher) f.loaded=true;
             break;
         default: break;
@@ -233,10 +265,10 @@ void Match::StepMines()
             tank.events.push_back({war.health ? EventType::Wounded : EventType::CrewLost,
                 mine.p,-1,tank.hull.yaw+(q.y>0. ? Pi*.5 : -Pi*.5),33});
         }
-        for (int i=0;i<DefenderCount;++i)
+        for (int i=0;i<Capacity;++i)
         {
             Enemy& e=war.units[i];
-            const int who=state.AtRole(3+i);
+            const int who=state.AtRole((3+i)%Capacity);
             if (who>=0 && e.Up() && (mine.p-e.p).Length()<3.6 &&
                 !land.Trace(mine.p+Vec{0,0,.22},e.p+Vec{0,0,.95}).hit)
             {
@@ -253,6 +285,13 @@ void Match::Advance()
     if (!state.active || state.Finished()) return;
     if (state.ready>0)
     {
+        tank.events.clear();
+        if (state.Deploying())
+        {
+            for (int i=0;i<Capacity;++i)
+                if (state.people[i].Alive() && state.people[i].Defender()) StepFoot(i);
+            for (auto& mine:state.mines) if (mine.active) mine.arming=std::max(0.,mine.arming-Step);
+        }
         if (!--state.ready) war.outcome=Outcome::Fighting;
         return;
     }
@@ -267,19 +306,10 @@ void Match::Advance()
         if (!p.Alive() || p.Defender()) continue;
         if (p.next>=0)
         {
-            p.transfer=std::max(0.,p.transfer-Step);
-            if (p.transfer<=1.e-7)
-            {
-                state.bodies&=~(1<<p.next);
-                p.station=p.next;
-                p.next=-1;
-                p.transfer=0.;
-                if (p.station==2) war.commanderAlive=true;
-                ClearControls(i);
-                ++state.revision;
-            }
+            ChangeSeat(i);
             continue;
         }
+        if (p.OnFoot()) continue;
         auto& c=controls[i];
         const bool fresh=state.ticks-c.received<44;
         if (p.station==0 && fresh) { order.driver=c.tank.driver; order.repair=c.tank.repair; }
@@ -292,19 +322,29 @@ void Match::Advance()
         }
         if (p.station==2 && fresh) order.spotter=c.tank.spotter;
     }
-    tank.Tick(land,order,&war);
+    const bool intact=war.health>0;
+    if (intact) tank.Tick(land,order,&war);
+    else
+    {
+        tank.events.clear();
+        war.Advance(land,tank);
+    }
     ++state.ticks;
-    if (!war.health) { Finish(Result::Destroyed); return; }
+    if (!war.health) Wreck();
     if (!war.commanderAlive) war.struckSeats|=4;
     for (int s=0;s<3;++s) if (war.struckSeats&(1<<s)) Kill(state.AtStation(s));
     war.struckSeats=0;
     if (state.Finished()) return;
-    for (int i=0;i<Capacity;++i) if (state.people[i].Alive() && state.people[i].Defender()) StepFoot(i);
-    StepMines();
+    for (int i=0;i<Capacity;++i) if (state.people[i].Alive() && state.people[i].OnFoot()) StepFoot(i);
+    if (war.health)
+    {
+        StepMines();
+        if (!war.health) Wreck();
+    }
     for (const auto& e:tank.events)
     {
         if (e.type!=EventType::Blast && e.type!=EventType::MachineGun) continue;
-        for (int i=0;i<DefenderCount;++i)
+        for (int i=0;i<Capacity;++i)
         {
             const double d=(war.units[i].p-e.point).Length();
             auto& shock=state.feet[i].shock;
@@ -313,8 +353,6 @@ void Match::Advance()
     }
     // A last defender may leave armed mines behind. The Sherman still has
     // to cross the finish on its own tracks before the clock runs down.
-    if (!war.health) Finish(Result::Destroyed);
-    else if ((tank.hull.position-Route(FinishRoad)).FlatSq()<=Square(FinishRadius)) Finish(Result::Reached);
-    else if (state.ticks>=RoundTicks) Finish(Result::Time);
+    CheckFinish();
 }
 }

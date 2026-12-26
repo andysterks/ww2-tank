@@ -8,9 +8,9 @@ void FOverlay::AmbushResult() const
     using OutcomeType=Ambush::Result;
     const auto& S=Sim.Raid;
     const bool Through=S.result==OutcomeType::Reached;
-    const bool Win=Through!=Sim.OnFoot();
+    const bool Win=Through!=Sim.Player().Defender();
     const double X=W*.5,Y=H*.5;
-    const TCHAR* Explanation=Through?TEXT("The Sherman crossed the checkpoint."):
+    const TCHAR* Explanation=Through?TEXT("Every surviving crew member reached the checkpoint."):
         S.result==OutcomeType::Time?TEXT("The road held for three minutes."):
         S.result==OutcomeType::NoCrew?TEXT("The Sherman has no surviving crew."):TEXT("The Sherman was destroyed.");
     Rect(0,0,W,H,Color(.002f,.006f,.005f,.75f));
@@ -22,7 +22,7 @@ void FOverlay::AmbushResult() const
     const int Elapsed=S.ticks/100;
     Label(FString::Printf(TEXT("%d:%02d ELAPSED      %d CREW ALIVE      %d DEFENDERS ALIVE"),
         Elapsed/60,Elapsed%60,S.Count(false,true),S.Count(true,true)),X,Y+8,12,Pale,true,true);
-    Label(Sim.Drill?TEXT("F5   Repeat this position      F6   Try a new position"):
+    Label(Sim.Drill?TEXT("F5   Repeat this position      F6   New layout"):
         Sim.Host?TEXT("Return to the lobby to change sides or play again."):
         TEXT("Stay here to rejoin the lobby with your host."),X,Y+68,14,Gold,true);
     Buttons();
@@ -35,34 +35,46 @@ void FOverlay::AmbushGuide() const
     Rect(0,0,W,H,Color(.003f,.006f,.005f,.63f));
     Rect(X-379,Y-318,758,620,Panel);
     Rect(X-379,Y-318,758,4,Gold);
-    Label(Sim.OnFoot()?TEXT("DEFEND THE ROAD"):TEXT("SHERMAN CREW"),X,Y-266,27,Ivory,true);
-    Label(Sim.Drill?TEXT("Practice paused. The Sherman drives but does not fire back."):
+    Label(Sim.Player().Defender()?TEXT("DEFEND THE ROAD"):TEXT("SHERMAN CREW"),X,Y-266,27,Ivory,true);
+    Label(Sim.Drill?(Sim.Player().Defender()?TEXT("Practice paused. The Sherman drives but does not fire back."):
+        TEXT("Recovery drill paused. Refit the track or reach the flags on foot.")):
         TEXT("The clock keeps running. Leaving costs your life for this round."),X,Y-222,14,Gold,true);
     const TCHAR* FootKeys[]={TEXT("WASD  /  MOUSE"),TEXT("SHIFT  /  Q  E"),TEXT("C  /  Z"),TEXT("1  /  2  /  3"),
-        TEXT("HOLD RMB"),TEXT("LMB  /  R"),TEXT("RMB + SHIFT"),TEXT("HOLD LMB  /  MINE"),TEXT("F  /  NEAR 88"),
-        TEXT("N  /  TAB  /  M"),TEXT("H  /  ESC")};
+        TEXT("HOLD RMB"),TEXT("LMB  /  R"),TEXT("RMB + SHIFT"),TEXT("HOLD LMB  /  MINE"),TEXT("F  /  NEAR PAK 38"),
+        TEXT("N  /  TAB  /  M"),TEXT("SPACE")};
     const TCHAR* FootText[]={TEXT("Move   /   look and aim"),TEXT("Sprint   /   lean left or right"),
         TEXT("Toggle crouch   /   toggle prone"),TEXT("Panzerschreck   /   rifle   /   shared mines"),
         TEXT("Aim down sights. Kneel or stand for rockets."),TEXT("Fire   /   reload"),
         TEXT("Steady your aim until you run out of breath"),TEXT("Crouch and keep still. Release to cancel."),
-        TEXT("Man or leave the gun. Mouse aims and RMB zooms."),TEXT("Paper map   /   instruments   /   sound"),TEXT("Resume")};
+        TEXT("Man or leave the gun. Mouse aims and RMB zooms."),TEXT("Paper map   /   instruments   /   sound"),TEXT("Jump or pull up onto a slow Sherman")};
+    if (Sim.OnFoot() && !Sim.Player().Defender())
+    {
+        FootKeys[3]=TEXT("2  /  3  /  4");
+        FootText[3]=TEXT("Board as driver, gunner or commander nearby");
+        FootText[4]=TEXT("Aim down sights");
+        const bool Captain=Sim.Soldier().kit==Ambush::Kit::Thompson;
+        FootKeys[7]=Captain?TEXT("THOMPSON"):TEXT("M1911A1");
+        FootText[7]=Captain?TEXT("Hold to fire automatic bursts"):TEXT("Press once for each pistol shot");
+        FootKeys[8]=TEXT("HOLD T");
+        FootText[8]=TEXT("Refit a damaged track from that side, 20 s");
+    }
     const TCHAR* TankKeys[]={TEXT("2  /  3  /  4"),TEXT("WASD  /  SPACE"),TEXT("HOLD T"),TEXT("WASD  /  SHIFT"),
         TEXT("LMB  /  B  /  G"),TEXT("O  /  RMB"),TEXT("F  /  X"),TEXT("E  /  HOLD LMB"),TEXT("J  /  MOUNTED"),
-        TEXT("N  /  TAB  /  M"),TEXT("H  /  ESC")};
+        TEXT("N  /  TAB  /  M"),TEXT("Y")};
     const TCHAR* TankText[]={TEXT("Driver   /   gunner   /   commander"),
-        TEXT("Drive   /   brake. Vision is fixed to the hull."),TEXT("Repair at rest, five seconds after the last hit"),
+        TEXT("Drive   /   brake. Vision is fixed to the hull."),TEXT("Track out? Y to exit, T at the broken track"),
         TEXT("Traverse and elevate   /   fine aim. RMB zooms."),TEXT("Fire   /   change shell   /   aim at crew mark"),
         TEXT("Open or close hatch   /   binoculars when exposed"),TEXT("Mark a position   /   clear the mark"),
         TEXT("Mount or leave the .50 cal   /   fire"),TEXT("Mark   /   hold Shift for fine .50 aim"),
-        TEXT("Paper map   /   instruments   /   sound"),TEXT("Resume")};
+        TEXT("Paper map   /   instruments   /   sound"),TEXT("Climb out when stopped or barely moving")};
     for (int I=0;I<11;++I)
     {
         Label(Sim.OnFoot()?FootKeys[I]:TankKeys[I],X-330,Y-172+I*28.,12,Gold,false,true);
         Label(Sim.OnFoot()?FootText[I]:TankText[I],X-92,Y-172+I*28.,13,Ivory);
     }
-    Label(Sim.Drill?TEXT("V   Park or resume the tank     F5   Retry     F6   Relocate"):
-        Sim.OnFoot()?TEXT("Use cover. The three mines are shared by all defenders."):
-        TEXT("Switch seats in 1.8 s. Clearing a fallen crew member takes 5.4 s."),X,Y+149,13,Pale,true);
+    Label(Sim.Drill?TEXT("F5   Retry     F6   New layout     F7   Infantry / driver / commander"):
+        Sim.Player().Defender()?TEXT("Use cover. The three mines are shared by all defenders."):
+        TEXT("Every survivor must cross. Bail out before destruction to continue on foot."),X,Y+149,13,Pale,true);
     const TCHAR* Actions[]={TEXT("Resume"),Sim.Drill?TEXT("Retry"):Sim.Chart?TEXT("Close map"):TEXT("Field map"),
         Sim.Drill?TEXT("Main menu"):TEXT("Leave match")};
     for (int I=0;I<3;++I)
@@ -76,75 +88,141 @@ void FOverlay::AmbushGuide() const
 
 void FOverlay::AmbushChart() const
 {
-    // Only surveyed terrain, the player's own side and its emplacements.
-    // No live tank position for infantry, enemy icons or free camera.
     using namespace Ambush;
     const auto& R=Sim.Raid;
-    const double X=W*.5,Y=H*.5;
-    const Color Paper(.596f,.529f,.354f,.985f), Lines(.19f,.226f,.117f,.52f), Track(.127f,.089f,.034f);
+    const auto& Me=Sim.Player();
+    const bool Defense=Me.Defender();
+    const bool Brief=R.Briefing();
+    const bool Orders=Brief || (R.Deploying() && !Defense);
+    const double X=W*.5-(Orders?161.:0.),Y=H*.5;
+    const Color Paper(.62f,.562f,.38f), Lines(.12f,.187f,.087f,.46f), Track(.127f,.089f,.034f);
+    const Color RedInk(.393f,.069f,.024f), BlueInk(.012f,.166f,.235f);
+    const int Left=Brief?(R.ready-DeployTicks+99)/100:(R.ready+99)/100;
+    if (Orders)
+    {
+        Rect(0,0,W,H,Color(.008f,.017f,.014f));
+        const double U=X+464.;
+        Rect(U,Y-312,301,624,Panel);
+        Rect(U,Y-312,301,4,Gold);
+        Label(Defense?TEXT("GERMAN DEFENCE"):TEXT("US ARMOR"),U+23,Y-272,13,Gold,false,true);
+        Label(Brief?TEXT("Study the map"):TEXT("Stand by"),U+22,Y-226,26,Ivory);
+        Label(FString::Printf(TEXT("0:%02d"),Left),U+21,Y-156,44,Gold,false,true);
+        Rect(U+23,Y-103,255,4,Dark);
+        Rect(U+23,Y-103,255.*(Brief?(R.ready-DeployTicks)/double(BriefTicks):R.ready/double(DeployTicks)),4,Gold);
+        Label(Defense?TEXT("01    TAKE POSITION"):TEXT("01    ROUTE"),U+23,Y-60,12,Pale,false,true);
+        Label(Defense?TEXT("Find cover near the road."):TEXT("Follow the yellow signs."),U+23,Y-30,15,Ivory);
+        Label(Defense?TEXT("Move for 15 s before the race."):TEXT("Slow for the timber barriers."),U+23,Y-4,14,Ivory);
+        Label(Defense?TEXT("02    HOLD FOR 3 MIN"):TEXT("02    CROSS IN 3 MIN"),U+23,Y+52,12,Pale,false,true);
+        Label(Defense?TEXT("Stop the crew, even on foot."):TEXT("Every survivor must cross."),U+23,Y+82,15,Ivory);
+        Label(Defense?TEXT("The guns stay where they are."):TEXT("Ride together or go on foot."),U+23,Y+108,14,Ivory);
+        Rect(U+23,Y+160,255,1,Lines);
+        Label(Defense?TEXT("1  Launcher    2  Rifle    3  Mine"):TEXT("2  Driver     3  Gun     4  Spotter"),U+23,Y+199,13,Pale);
+        Label(Defense?TEXT("F  Man a Pak 38"):TEXT("Y  Leave the Sherman"),U+23,Y+225,13,Pale);
+        Label(TEXT("ONE LIFE     /     H   HELP"),U+23,Y+274,12,Gold,false,true);
+    }
     Rect(X-448,Y-312,896,624,Ink);
+    Rect(X-448,Y-312,896,4,Gold);
     Rect(X-431,Y-244,862,478,Paper);
     Label(TEXT("ARDENNES    /    CONVOY ROAD"),X-410,Y-277,16,Ivory);
-    Label(TEXT("N   FOLD MAP"),X+265,Y-277,12,Gold,false,true);
-    const auto project=[&](Vec p) { return FVector2D(X+(p.x-70.)*3.44,Y+(p.y-46.)*3.44); };
-    for (int i=-5;i<6;++i)
-        Line(X+i*78,Y-244,X+i*78,Y+233,Lines,1.);
-    for (int i=-3;i<4;++i)
-        Line(X-431,Y+i*70,X+431,Y+i*70,Lines,1.);
+    Label(Orders?TEXT("FIELD ORDERS"):TEXT("N   FOLD MAP"),X+264,Y-277,12,Gold,false,true);
+    const auto project=[&](Vec p) { return FVector2D(X+(p.x-70.)*3.44,Y+(p.y-55.)*3.44); };
+    for (int i=-5;i<6;++i) Line(X+i*78,Y-244,X+i*78,Y+233,Lines,1.);
+    for (int i=-3;i<4;++i) Line(X-431,Y+i*70,X+431,Y+i*70,Lines,1.);
     for (const auto& Obj:Sim.Land.objects)
     {
-        if (!Obj.Tree() && Obj.kind!=Kind::Cottage) continue;
+        if (Obj.broken || (!Obj.Tree() && Obj.kind!=Kind::Cottage && Obj.kind!=Kind::Logs)) continue;
         const FVector2D Dot=project(Obj.base);
         if (std::abs(Dot.X-X)>411. || std::abs(Dot.Y-Y)>220.) continue;
         if (Obj.Tree()) Rect(Dot.X-2,Dot.Y-2,5,5,Lines);
-        else Rect(Dot.X-8,Dot.Y-7,16,14,Track);
-    }
-    for (int pass=0;pass<2;++pass)
-        for (double s=StartRoad;s<=FinishRoad;s+=2.)
+        else if (Obj.kind==Kind::Cottage) Rect(Dot.X-8,Dot.Y-7,16,14,Track);
+        else
         {
-            const auto A=project(Route(s)),B=project(Route(s+2.));
+            const Vec d=Direction(Obj.yaw)*7.;
+            Line(Dot.X-d.x,Dot.Y-d.y,Dot.X+d.x,Dot.Y+d.y,Track,4.);
+        }
+    }
+    // Show the whole road on the defence sheet with no origin or direction.
+    const double From=Defense?-49.:StartRoad;
+    for (int pass=0;pass<2;++pass)
+        for (double s=From;s<=FinishRoad+(Defense?9.:0.);s+=2.)
+        {
+            const auto A=project(Lane(s)),B=project(Lane(s+2.));
             Line(A.X,A.Y,B.X,B.Y,pass?Ivory:Track,pass?8.:12.);
         }
-    for (double s=11.;s<FinishRoad;s+=47.)
+    for (int i=0;i<23;++i)
     {
-        const auto A=project(Route(s));
-        for (double sign:{-1.,1.})
-        {
-            const Vec D=Direction(RouteHeading(s)+Pi+.67*sign);
-            Line(A.X,A.Y,A.X+D.x*12.,A.Y+D.y*12.,Track,2.7);
-        }
+        const auto A=project({TrailX,Bend(TrailX)+i*4.});
+        Line(A.X,A.Y,A.X,A.Y+7.,Track,2.);
     }
-    const auto Start=project(Route(StartRoad)),Goal=project(Route(FinishRoad));
-    Ring(Start.X,Start.Y,10.,Track,2.);
-    Ring(Goal.X,Goal.Y,FinishRadius*3.44,Track,3.);
-    Label(TEXT("START"),Start.X,Start.Y-31.,12,Track,true,true);
-    Label(TEXT("CHECKPOINT"),Goal.X+4.,Goal.Y+43.,13,Track,true,true);
-    if (Sim.OnFoot())
+    if (!Defense)
+    {
+        for (double s=11.;s<FinishRoad;s+=47.)
+        {
+            const auto A=project(Lane(s));
+            const Vec v=Lane(s+2.)-Lane(s);
+            for (double sign:{-1.,1.})
+            {
+                const Vec D=Direction(std::atan2(v.y,v.x)+Pi+.67*sign);
+                Line(A.X,A.Y,A.X+D.x*12.,A.Y+D.y*12.,Track,2.7);
+            }
+        }
+        const auto Start=project(Route(StartRoad));
+        Ring(Start.X,Start.Y,10.,Track,2.);
+        Label(TEXT("START"),Start.X,Start.Y+32.,12,Track,true,true);
+    }
+    const auto Goal=project(Route(FinishRoad));
+    Ring(Goal.X,Goal.Y,FinishRadius*3.44,RedInk,3.);
+    Rect(Goal.X-59.,Goal.Y+29.,118.,26.,Dark);
+    Label(TEXT("CHECKPOINT"),Goal.X,Goal.Y+41.,12,Ivory,true,true);
+    if (Defense)
     {
         for (int i=0;i<GunCount;++i)
         {
             const auto& Gun=Sim.War.units[FirstGun+i];
             if (!Gun.Up()) continue;
             const auto A=project(Gun.p);
-            Rect(A.X-6,A.Y-6,12,12,Dark);
-            Label(TEXT("88"),A.X,A.Y-17,12,Track,true,true);
+            const double Off=i==0?-77.:77.;
+            Line(A.X,A.Y,A.X+Off,A.Y+15.,RedInk,2.);
+            Rect(A.X-6,A.Y-6,12,12,RedInk);
+            Rect(A.X+Off-36,A.Y+4,72,23,RedInk);
+            Label(TEXT("PAK 38"),A.X+Off,A.Y+15,11,Ivory,true,true);
         }
         for (const auto& Item:R.mines) if (Item.active)
         {
             const auto A=project(Item.p);
-            Ring(A.X,A.Y,5.,Red,3.);
+            Ring(A.X,A.Y,5.,RedInk,3.);
         }
     }
-    const Vec Pos=Sim.OnFoot()?Sim.War.units[Sim.Player().Man()].p:Sim.Tank.hull.position;
-    const auto Self=project(Pos);
-    const double U=Clamp(Self.X,X-413,X+413), V=Clamp(Self.Y,Y-222,Y+222);
-    const Vec Look=Direction(Sim.Lens.Rotation.Yaw*Deg);
-    Ring(U,V,9.,Dark,5.);
-    Ring(U,V,8.,Cyan,3.);
-    Line(U,V,U+Look.x*25.,V+Look.y*25.,Dark,5.);
-    Line(U,V,U+Look.x*25.,V+Look.y*25.,Cyan,3.);
-    Label(TEXT("YOU"),U,V-20,11,Dark,true,true);
-    Label(Sim.OnFoot()?TEXT("88   Field gun     /     Red rings   Planted mines     /     Blue   Your position"):
-        TEXT("Follow the arrows past the logging cut. The checkpoint is on the return road."),X,Y+268,14,Ivory,true);
+    // Only this team's actual spawns or current positions are annotated.
+    for (int i=0;i<Capacity;++i)
+    {
+        const auto& Person=R.people[i];
+        if (!Person.Alive() || Person.Defender()!=Defense || (!Person.OnFoot() && i!=Sim.Slot)) continue;
+        const bool Self=i==Sim.Slot;
+        const Vec Pos=Person.OnFoot()?Sim.War.units[Person.Man()].p:Sim.Tank.hull.position;
+        const auto Point=project(Pos);
+        const double U=Clamp(Point.X,X-413,X+413), V=Clamp(Point.Y,Y-222,Y+222);
+        Ring(U,V,Self?8.:6.,Dark,5.);
+        Ring(U,V,Self?8.:6.,Self?Cyan:Ivory,3.);
+        if (Self && !Orders)
+        {
+            const Vec Look=Direction(Sim.Lens.Rotation.Yaw*Deg);
+            Line(U,V,U+Look.x*25.,V+Look.y*25.,Dark,5.);
+            Line(U,V,U+Look.x*25.,V+Look.y*25.,Cyan,3.);
+        }
+        const double dy=V<Y-190. || (V>=Y && V<Y+190.)?33.:-33.;
+        const TCHAR* Tag=Self?(Orders && Defense?TEXT("YOUR SPAWN"):TEXT("YOU")):Orders?TEXT("SPAWN"):TEXT("ALLY");
+        Line(U,V+dy*.25,U,V+dy,BlueInk,2.);
+        const double width=Self && Orders && Defense?104.:60.;
+        Rect(U-width*.5,V+dy-11,width,22,Self?BlueInk:Dark);
+        Label(Tag,U,V+dy,11,Ivory,true,true);
+    }
+    if (!Defense && Me.OnFoot() && Sim.War.health)
+    {
+        const auto Hull=project(Sim.Tank.hull.position);
+        if (std::abs(Hull.X-X)<409. && std::abs(Hull.Y-Y)<212.) Rect(Hull.X-7,Hull.Y-5,14,10,BlueInk);
+    }
+    Label(Defense?TEXT("Red squares   Pak 38       /       Dashes   Forest trail       /       Blue   Your position"):
+        TEXT("Arrows   Sherman route       /       Dashes   Forest trail       /       Red circle   Checkpoint"),X,Y+271,14,Ivory,true);
 }
 }

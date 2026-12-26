@@ -290,11 +290,11 @@ struct FOverlay
         Label(TEXT("ARDENNES    /    FOREST PATROL"),X,Y-222,12,Gold,true,true);
         Label(TEXT("RANGE PAUSED"),X,Y-174,30,Ivory,true);
         const TCHAR* Key[] = {TEXT("WASD   /   SPACE"),TEXT("1   /   2   /   3"),TEXT("WASD   /   ARROWS"),TEXT("RMB   /   WHEEL"),
-             TEXT("LMB   /   F"),TEXT("SHIFT   /   C"),TEXT("TAB   /   M"),TEXT("R   /   ESC")};
+             TEXT("LMB   /   F"),TEXT("SHIFT   /   C"),TEXT("TAB   /   M"),TEXT("ESC")};
         const TCHAR* Action[] = {TEXT("Drive and steer   /   brake"),TEXT("Overhead   /   driver   /   gunner"),
             TEXT("Aim in sight   /   aim overhead"),TEXT("Orbit or change magnification   /   zoom"),
             TEXT("Fire in overhead or gunner view"),TEXT("Fine control   /   centre view and gun"),
-            TEXT("Toggle instruments   /   mute sound"),TEXT("Reset the range   /   resume")};
+            TEXT("Toggle instruments   /   mute sound"),TEXT("Resume")};
         for (int I=0; I<8; ++I)
         {
             const double V=Y-109+I*32.;

@@ -22,7 +22,7 @@ export function createApp({ root, origin, hosted, download, revision = 'developm
     protocol,
     revision,
     windows: hosted?.version,
-    ambush: hosted ? 1 : undefined,
+    ambush: hosted ? 2 : undefined,
   })
   const server = createServer({ requestTimeout: 10_000, headersTimeout: 8_000 }, (req, res) => {
     const url = req.url?.split('?')[0]

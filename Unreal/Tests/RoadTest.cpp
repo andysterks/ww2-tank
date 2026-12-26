@@ -420,16 +420,25 @@ static void DamageModel()
     CHECK(tank.hull.distance==0. && war.repair==0.);
     cmd.driver={};
     cmd.repair=true;
+    for (int i=0;i<2100;++i) tank.Tick(land,cmd,&war);
+    CHECK(war.repair==0. && (war.damage&TrackFault));
+    war.Service(land,tank);
+    CHECK(war.mechanic==1 && war.door>0.);
+    for (int i=0;i<166;++i) tank.Tick(land,cmd,&war);
+    CHECK(war.WorkingOutside() && war.BesideTrack(tank,war.servicePoint));
     for (int i=0;i<1200;++i) tank.Tick(land,cmd,&war);
     CHECK(war.repair>11.9 && (war.damage&TrackFault));
     war.Incoming(tank,shooter,tank.hull.Point({1.,0.,2.2}),{-91.,0.,0.});
     CHECK(war.repair==0. && (war.damage&TraverseFault));
-    for (int i=0;i<1810;++i) tank.Tick(land,cmd,&war);
+    for (int i=0;i<2460;++i) tank.Tick(land,cmd,&war);
     CHECK(war.damage&TrackFault);
-    for (int i=0;i<140;++i) tank.Tick(land,cmd,&war);
+    for (int i=0;i<60;++i) tank.Tick(land,cmd,&war);
     CHECK(war.damage==(EngineFault|TraverseFault));
     CHECK(war.health==MaxHealth-74);
     cmd.repair=false;
+    war.Service(land,tank);
+    for (int i=0;i<167;++i) tank.Tick(land,cmd,&war);
+    CHECK(!war.mechanic);
     cmd.shell=Shell::HE;
     cmd.gunner.fire=true;
     tank.Tick(land,cmd,&war);
@@ -496,7 +505,7 @@ static void RoofGunChecks()
         if (manned) { tick(240); b.ToggleMount(tank); }
         CHECK(b.mg.Busy() && !b.mg.Manned() && b.Exposed());
         b.Incoming(tank,b.units[0],b.CommanderEye(tank)-Vec{0,0,.39},{-640.,0.,0.});
-        CHECK(!b.commanderAlive && !b.mg.Busy() && !b.hatchOpen && b.health>0);
+        CHECK(!b.commanderAlive && !b.mg.Busy() && b.hatchOpen && b.health>0);
     }
     open();
     tick(240);
@@ -632,12 +641,12 @@ static void CrewProtection()
         for (const Event& e:tank.events) rounds+=e.type==EventType::SmallArms;
     }
     std::printf("Spotter under fire: %d small arms rounds, %.2fs, %d hp.\n",rounds,b.elapsed,b.health);
-    CHECK(rounds>0 && !b.commanderAlive && !b.hatchOpen && !b.mark.time);
+    CHECK(rounds>0 && !b.commanderAlive && b.hatchOpen && !b.mark.time);
     CHECK(b.health==MaxHealth && !b.Finished());
     b.ToggleHatch(tank);
     b.Designate(land,tank,b.units[0].AimAt());
     run(90);
-    CHECK(!b.commanderAlive && !b.hatch && !b.mark.time);
+    CHECK(!b.commanderAlive && b.hatch==1. && !b.mark.time);
     hold.gunner.fire=true;
     run(23);
     CHECK(tank.gun.shots==1);
@@ -1144,6 +1153,7 @@ static void FullPatrol()
         const bool wait=shot || (next.sees && distance<51. && next.kind!=Unit::Rocket);
         orders.driver=wait ? Driver{0.,0.,true}:Driver{.85,steer};
         orders.repair=(war.damage&TrackFault)!=0;
+        if (orders.repair!=bool(war.mechanic)) war.Service(world,tank);
         if (orders.repair) orders.driver={};
         orders.shell=next.Tank()?Shell::AP:Shell::HE;
         orders.gunner=tank.Lay(point);

@@ -65,13 +65,58 @@ Mesh InfantryPart(Layer piece)
     return m;
 }
 
+Mesh TankerPart(Layer piece)
+{
+    Mesh m;
+    constexpr Color khaki=0x948256, brown=0x60452e, canvas=0x756340;
+    const bool wrench=piece==Layer::Mechanic, smg=piece==Layer::Captain;
+    m.Cast({{0.,.123,.183,-.05},{0.,.167,.192,.093},{0.,.139,.191,.224},
+        {.031,.15,.215,.458},{.052,.098,.165,.545}},khaki,12);
+    m.Tube({0,0,.102},{0,0,.157},.193,brown,12);
+    m.Ellipsoid({.056,0.,.557},{.083,.087,.116},canvas);
+    m.Ellipsoid({.103,0.,.679},{.123,.104,.149},Skin);
+    m.Ellipsoid({.067,0.,.764},{.144,.142,.134},brown,14,7);
+    m.Beam({.182,-.097,.736},{.182,.097,.736},.042,.065,Boot);
+    for (double s:{-1.,1.})
+    {
+        m.Ellipsoid({.074,s*.116,.664},{.069,.048,.107},brown);
+        m.Box({.216,s*.05,.737},{.017,.068,.04},0x565b52);
+        m.Box({.103,s*.156,.148},{.132,.078,.134},canvas);
+        const Vec start{.036,s*.193,.449};
+        const Vec hand=wrench?Vec{.409,s*.117,.182}:Vec{smg && s<0.?.512:.388,s*.047,.403};
+        const Vec elbow{.167,s*.238,.234};
+        m.Ellipsoid(start,{.089,.079,.093},khaki);
+        m.Beam(start,elbow,.143,.14,khaki);
+        m.Beam(elbow,hand,.129,.132,khaki);
+        m.Ellipsoid(hand,{.058,.054,.061},brown);
+    }
+    if (wrench)
+    {
+        m.Tube({.419,-.17,.173},{.419,.21,.173},.026,Iron);
+        m.Tube({.359,-.113,.173},{.49,-.113,.173},.059,Iron);
+    }
+    else
+    {
+        m.Box({.445,0.,.493},{smg?.363:.217,.055,.065},Iron);
+        m.Beam({.405,0.,.493},{.371,0.,.382},.051,.043,brown);
+        if (smg)
+        {
+            m.Beam({.105,.157,.475},{.281,0.,.493},.054,.082,brown);
+            m.Box({.493,0.,.368},{.06,.041,.223},Boot);
+            m.Tube({.59,0.,.493},{.854,0.,.493},.021,Iron,10);
+            m.Box({.616,0.,.441},{.165,.061,.048},brown);
+        }
+    }
+    return m;
+}
+
 void Wheels(const Enemy& e, Formation& rig, Pose root);
 
 void Assemble(const Enemy& e, Formation& rig)
 {
     for (auto& part:rig) part.clear();
     auto add=[&](Layer id,Pose p) { rig[int(id)].push_back(p); };
-    const bool gun=e.kind==Patrol::Unit::Gun88;
+    const bool gun=FieldGun(e.kind);
     const bool squad=e.kind==Patrol::Unit::Rocket;
     const bool wreck=!e.Up();
     const auto& spec=Stats(e.kind);
@@ -97,22 +142,23 @@ void Assemble(const Enemy& e, Formation& rig)
         if (squad && !(e.members&(1<<i))) continue;
         if (gun && e.fallen[i].cause!=Fall::None) continue;
         const Vec pos=e.Soldier(i);
+        const auto coat=e.tanker?(e.working?Layer::Mechanic:e.captain?Layer::Captain:Layer::Tanker):
+            squad && !e.rifle && (i==0 || !(e.members&1))?Layer::Commander:Layer::Loader;
         const bool crouch=gun || e.Low();
         const bool moving=std::abs(e.drive)>.13;
         const double cycle=e.travelled*4.85+1.79*i;
         if (e.player && e.prone)
         {
             const Vec waist=pos-f*.51+Vec{0,0,.236};
-            add(e.rifle ? Layer::Loader : Layer::Commander,{waist,e.aim,-1.338,0.});
+            add(coat,{waist,e.aim,-1.338,0.});
             for (double s:{-1.,1.})
                 add(Layer::Leg,{waist+f.Right()*(s*.105),e.aim-.195*s,-1.392+s*.05*std::sin(cycle),0.});
             continue;
         }
         const double hop=moving ? std::abs(std::sin(cycle))*.116 : 0.;
-        const Vec hip=Surface(pos.x,pos.y)+Vec{0,0,(crouch?.453:.866)+hop};
+        const Vec hip=(e.player?pos:Surface(pos.x,pos.y))+Vec{0,0,(crouch?.453:.866)+hop};
         const double lean=crouch ? -.283 : moving ? -.182 : -.026;
-        add(squad && !e.rifle && (i==0 || !(e.members&1)) ? Layer::Commander : Layer::Loader,
-            {hip,e.aim,lean,e.lean*1.38});
+        add(coat,{hip,e.aim,lean,e.lean*1.38});
         for (double s : {-1.,1.})
         {
             const double swing=crouch ? .61*s : moving ? .688*std::sin(cycle)*s : .099*s;

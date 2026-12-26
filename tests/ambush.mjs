@@ -18,6 +18,8 @@ const actions = {
   equip: 15,
   crouch: 16,
   fire: 17,
+  jump: 18,
+  dismount: 19,
 }
 function command(rev, action, n = 0) {
   const msg = Buffer.alloc(16)
@@ -36,28 +38,31 @@ function motion(rev, type, forward = 0) {
 }
 function read(packet) {
   const size = packet.readUInt16LE(1)
-  assert.ok(size > 400 && size <= 1600 && size + 3 <= packet.length)
+  assert.ok(size > 400 && size <= 2304 && size + 3 <= packet.length)
   const b = packet.subarray(3, 3 + size)
-  assert.equal(b[0], 1)
+  assert.equal(b[0], 2)
   let offset = 19
   const people = Array.from({ length: 6 }, () => {
     const role = b[offset] - 1,
       dead = b[offset + 1],
       seat = b[offset + 2] - 1,
       next = b[offset + 3] - 1
-    const transfer = next < 0 ? 0 : b.readFloatLE(offset + 4)
-    offset += next < 0 ? 4 : 8
-    return { role, dead, seat, next, transfer }
+    const reached = b[offset + 4]
+    const transfer = next < 0 ? 0 : b.readFloatLE(offset + 5)
+    offset += next < 0 ? 5 : 9
+    return { role, dead, seat, next, reached, transfer }
   })
-  const feet = Array.from({ length: 3 }, () => {
+  const feet = Array.from({ length: 6 }, () => {
     const f = {
       stance: b[offset],
       kit: b[offset + 1],
       task: b[offset + 2],
-      gun: b[offset + 3] - 1,
-      travel: b.readFloatLE(offset + 30),
+      support: b[offset + 3],
+      gun: b[offset + 4] - 1,
+      rounds: b[offset + 7],
+      travel: b.readFloatLE(offset + 31),
     }
-    offset += 62 + (f.task === 3 ? 12 : 0)
+    offset += 63 + (f.task === 3 ? 12 : 0)
     return f
   })
   for (let i = 0; i < 3; i++) offset += b[offset] ? 17 : 1
@@ -74,11 +79,12 @@ function read(packet) {
     mines: b[18],
     people,
     feet,
+    tankX: b.readFloatLE(offset),
     distance: b.readFloatLE(offset + 24),
     shots: b.readUInt16LE(offset + 117),
   }
 }
-test('one life Ambush over real private rooms', { timeout: 36000 }, async (t) => {
+test('one life Ambush over real private rooms', { timeout: 94000 }, async (t) => {
   const reserve = createServer().listen(0, '127.0.0.1')
   await once(reserve, 'listening')
   const port = reserve.address().port
@@ -105,7 +111,7 @@ test('one life Ambush over real private rooms', { timeout: 36000 }, async (t) =>
   })
   await once(app.stdout, 'data', { signal: AbortSignal.timeout(7000) })
   const health = await fetch('http://127.0.0.1:' + port + '/healthz').then((r) => r.json())
-  assert.equal(health.ambush, 1)
+  assert.equal(health.ambush, 2)
   const open = async (code = '', legacy = false, reject = 0) => {
     const socket = new WebSocket('ws://127.0.0.1:' + port + '/patrol', {
       headers: { 'X-Forest-Patrol': 'windows' },
@@ -115,7 +121,7 @@ test('one life Ambush over real private rooms', { timeout: 36000 }, async (t) =>
     socket.on('message', (b) => {
       if (b[0] === 8) user.error = b[1]
       if (b[0] === 1) {
-        assert.equal(b[10], 33)
+        assert.equal(b[10], 35)
         user.code = b.subarray(2, 10).toString()
       }
       if (b[0] === 7) user.events.push(b[3])
@@ -127,7 +133,7 @@ test('one life Ambush over real private rooms', { timeout: 36000 }, async (t) =>
     hello[0] = 1
     hello[1] = health.windows
     hello.writeUInt32LE(2307142139, 2)
-    if (!legacy) hello[6] = code ? 32 : 33
+    if (!legacy) hello[6] = code ? 34 : 35
     socket.send(Buffer.concat([hello, Buffer.from(code)]))
     user.wait = async (check, timeout = 3500) => {
       const until = performance.now() + timeout
@@ -175,10 +181,34 @@ test('one life Ambush over real private rooms', { timeout: 36000 }, async (t) =>
   a.act('start')
   await c.wait((s) => s.active && s.ready)
   await open(a.code, false, 8)
-  await b.wait((s) => s.active && !s.ready, 5200)
+  await b.wait((s) => s.active && s.ready > 4300)
+  assert.equal(b.latest.tankX, -512)
+  assert.equal(a.latest.tankX, -26)
+  b.socket.send(motion(b.latest.rev, 9, 1))
+  b.act('use')
+  await delay(275)
+  assert.equal(b.latest.feet[0].travel, 0)
+  assert.equal(b.latest.feet[0].task, 0)
+  await b.wait((s) => s.ready > 0 && s.ready <= 1500, 33500)
+  a.socket.send(motion(a.latest.rev, 3, 1))
+  a.act('dismount')
+  d.socket.send(motion(d.latest.rev, 9, 1))
+  b.act('use')
+  await b.wait((s) => s.feet[0].gun === 0)
+  b.act('fire')
+  await delay(200)
+  assert.equal(a.latest.tick, 0)
+  assert.equal(a.latest.people[0].next, -1)
+  assert.equal(a.latest.distance, 0)
+  assert.equal(a.latest.feet[0].gun, -1)
+  assert.ok(b.latest.feet[1].travel > 0)
+  assert.equal(b.latest.tankX, -512)
+  assert.ok(!g.events.includes(8))
+  await b.wait((s) => s.active && !s.ready, 17000)
+  assert.ok(b.latest.tick < 40)
+  assert.equal(b.latest.tankX, -26)
   b.act('shoot')
   b.socket.send(motion(b.latest.rev, 3, 1))
-  b.act('use')
   await a.wait((s) => s.feet[0].gun === 0)
   assert.equal(a.latest.distance, 0)
   assert.equal(a.latest.shots, 0)
@@ -197,6 +227,20 @@ test('one life Ambush over real private rooms', { timeout: 36000 }, async (t) =>
   assert.equal(c.latest.people[4].next, -1)
   await open(a.code, false, 8)
   await a.wait((s) => s.people[0].seat === 1 && !s.bodies, 6200)
+  a.act('dismount')
+  await c.wait((s) => s.people[0].seat === -1)
+  assert.equal(a.latest.feet[3].kit, 3)
+  assert.equal(a.latest.feet[5].kit, 4)
+  await a.wait((s) => s.people[0].seat === -1)
+  await delay(335)
+  a.act('fire')
+  await b.wait((s) => s.feet[3].rounds === 6)
+  a.act('jump')
+  await a.wait((s) => s.feet[3].support === 1)
+  await a.wait((s) => s.feet[3].support === 0)
+  a.act('transfer', 0)
+  await a.wait((s) => s.people[0].seat === 0)
+  assert.equal(a.latest.feet[3].rounds, 6)
   a.act('lobby')
   await delay(155)
   assert.equal(b.latest.active, 1)

@@ -125,12 +125,12 @@ void FOverlay::Front() const
     else if (Raid)
     {
         Label(TEXT("Three minutes. One life each. No reinforcements."),U,Y-190,15,Ivory);
-        Label(TEXT("Drive the Sherman to the checkpoint or stop it on the forest road."),U,Y-158,12,Pale);
+        Label(TEXT("30 s on the map. 15 s for defenders to move. Then the race starts."),U,Y-158,12,Pale);
         Label(FString::Printf(TEXT("US   /   SHERMAN    %d/3"),Sim.Raid.Count(false)),U,Y-99,12,Gold,false,true);
         Label(FString::Printf(TEXT("DE   /   DEFENCE    %d/3"),Sim.Raid.Count(true)),U+261,Y-99,12,Gold,false,true);
         Label(!Sim.Raid.Ready()?TEXT("At least one player on each side is needed to start."):
-            Sim.OnFoot()?TEXT("Use a launcher, a rifle, three shared mines or one of two 88s."):
-            TEXT("Change to an empty station during play with 2, 3 or 4."),U,Y+196,13,Sim.Raid.Ready()?Ivory:Gold);
+            Sim.Player().Defender()?TEXT("Launcher, rifle, three shared mines and two 50 mm Pak 38s."):
+            TEXT("Every survivor must cross, aboard the Sherman or on foot."),U,Y+196,13,Sim.Raid.Ready()?Ivory:Gold);
     }
     else if (Lobby)
     {
@@ -186,7 +186,7 @@ void FOverlay::Result() const
         Label(Names[I],X+(I-1)*178,Y+18,11,Pale,true,true);
     }
     const TCHAR* Prompt=Sim.Online && !Sim.Host ? TEXT("Waiting for the host to restart or return to the lobby.") :
-        Win ? TEXT("R   Restart this mission") : TEXT("Try HE against gun crews and AP against armor.");
+        Win ? TEXT("Choose an option below.") : TEXT("Try HE against gun crews and AP against armor.");
     Label(Prompt,X,Y+71,13,Gold,true);
     Buttons();
 }
@@ -202,14 +202,14 @@ void FOverlay::Briefing() const
     Label(Sim.Online?TEXT("The battle continues while this menu is open."):TEXT("Use AP for armor. HE reaches infantry behind soft cover."),
         X,Y-218,13,Gold,true);
     const TCHAR* Keys[]={TEXT("WASD   /   SPACE"),TEXT("SHIFT   /   C"),TEXT("1   2   3   4"),TEXT("WASD   /   ARROWS"),
-        TEXT("RMB   /   WHEEL"),TEXT("LMB   /   F"),TEXT("B   /   G"),TEXT("J   /   X"),TEXT("O   /   RMB"),TEXT("HOLD  T"),TEXT("N   /   TAB   /   M"),TEXT("R   /   ESC")};
+        TEXT("RMB   /   WHEEL"),TEXT("LMB   /   F"),TEXT("B   /   G"),TEXT("J   /   X"),TEXT("O   /   RMB"),TEXT("HOLD  T"),TEXT("N   /   TAB   /   M"),TEXT("ESC")};
     const TCHAR* Lines[]={TEXT("Drive and steer   /   brake"),TEXT("Slow or fine control   /   centre"),
         Sim.Online && Sim.Team.Count()>1 ? TEXT("V cycles your available stations in station view") : TEXT("Overhead   /   driver   /   gunner   /   commander"),
         TEXT("Aim in gunner view   /   aim overhead"),TEXT("Orbit in overhead   /   adjust zoom"),TEXT("Fire, or mark through binoculars"),
         TEXT("Switch AP and HE   /   aim at mark"),TEXT("Mark the sighted point   /   clear mark"),
         TEXT("Hatch   /   binoculars      E   Mount or leave .50"),
-        TEXT("Driver repairs one part in 14 s while stopped"),TEXT("Field map   /   instruments   /   sound"),
-        Sim.Online ? TEXT("Host restarts the mission   /   resume"):TEXT("Restart mission   /   resume")};
+        TEXT("Track out? Y to exit, T to refit, 2 to return"),TEXT("Field map   /   instruments   /   sound"),
+        TEXT("Resume")};
     for (int I=0;I<UE_ARRAY_COUNT(Keys);++I)
     {
         Label(Keys[I],X-320,Y-172+I*28.,12,Gold,false,true);

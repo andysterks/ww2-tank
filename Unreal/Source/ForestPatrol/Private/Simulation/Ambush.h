@@ -7,22 +7,28 @@
 namespace Patrol::Ambush
 {
 constexpr int Capacity=6, DefenderCount=3, GunCount=2, MineCount=3;
-constexpr int RoundTicks=18000, ReadyTicks=400;
-constexpr int FirstGun=DefenderCount;
+constexpr int RoundTicks=18000, BriefTicks=3000, DeployTicks=1500, ReadyTicks=BriefTicks+DeployTicks;
+constexpr int FirstGun=Capacity, ExitSeat=3;
+static_assert(FirstGun+GunCount<=MaxEnemies);
 constexpr double StartRoad=-26., FinishRoad=396., FinishRadius=8.25;
+constexpr double TrailX=86., FirstGate=176., SecondGate=196.;
 constexpr double ChangeSeconds=1.8, ClearSeconds=5.4, PlantSeconds=2.65;
+constexpr double BailSeconds=DoorSeconds, ClimbSeconds=1.18, GrabSpeed=1.2;
 constexpr double MountFieldGun=1.3, LeaveFieldGun=.95, RocketLoad=4.8, RifleLoad=3.15;
 constexpr int RocketCount=3, Magazine=5;
 constexpr double EyeStand=1.595, EyeCrouch=1.014, EyeProne=.405;
 enum class Stance : uint8_t { Stand, Crouch, Prone };
-enum class Kit : uint8_t { Launcher, Rifle, Mine };
+enum class Kit : uint8_t { Launcher, Rifle, Mine, Pistol, Thompson };
+constexpr bool Firearm(Kit kit) { return kit==Kit::Rifle || kit==Kit::Pistol || kit==Kit::Thompson; }
+constexpr int FullMag(Kit kit) { return kit==Kit::Thompson?30:kit==Kit::Pistol?7:Magazine; }
 enum class Result : uint8_t { Playing, Reached, Destroyed, NoCrew, Time };
-enum class Task : uint8_t { None, Equip, Reload, Plant, Mount, Leave };
+enum class Task : uint8_t { None, Equip, Reload, Plant, Mount, Leave, Climb, Repair };
+enum class Support : uint8_t { Ground, Air, Deck, Roof };
 
 struct Input
 {
     double forward=0., side=0., yaw=0., pitch=0., lean=0.;
-    bool sprint=false, aiming=false, use=false, steady=false;
+    bool sprint=false, aiming=false, use=false, steady=false, tool=false;
 };
 
 struct Foot
@@ -31,11 +37,17 @@ struct Foot
     Kit kit=Kit::Launcher;
     Task task=Task::None;
     int gun=-1, target=-1;
-    int rockets=RocketCount, rounds=Magazine, clips=2;
+    int rockets=RocketCount, rounds=Magazine, clips=2, condition=13;
     bool loaded=true, running=false;
     double remaining=0., delay=0., ads=0., lean=0., breath=1., travel=0.;
     double yaw=0., pitch=0., winded=0., shock=0.;
     Vec velocity, plant;
+    Support support=Support::Ground;
+    // Only the authority needs the attachment and ballistic state. The
+    // replicated world position is the source of truth for rendering.
+    Vec anchor, reach;
+    double vertical=0., jumpWait=0.;
+    bool Riding() const { return support==Support::Deck || support==Support::Roof; }
     double EyeHeight() const;
     double Duration() const;
     bool Busy() const { return task!=Task::None; }
@@ -53,16 +65,17 @@ struct Player
     // an unoccupied station never spawns another crewman.
     int role=-1, station=-1, next=-1;
     double transfer=0.;
-    bool dead=false;
+    bool dead=false, reached=false;
     bool Present() const { return role>=0; }
     bool Alive() const { return Present() && !dead; }
     bool Defender() const { return role>=3; }
-    int Man() const { return role-3; }
+    bool OnFoot() const { return Present() && station<0; }
+    int Man() const { return Defender() ? role-3 : role+DefenderCount; }
 };
 struct State
 {
     std::array<Player,Capacity> people{};
-    std::array<Foot,DefenderCount> feet{};
+    std::array<Foot,Capacity> feet{};
     std::array<Mine,MineCount> mines{};
     int host=0, bodies=0, used=0, ticks=0, ready=0;
     uint16_t round=1, revision=1;
@@ -71,13 +84,18 @@ struct State
     Result result=Result::Playing;
     bool Finished() const { return result!=Result::Playing; }
     bool Fighting() const { return active && !ready && !Finished(); }
+    bool Briefing() const { return active && ready>DeployTicks && !Finished(); }
+    bool Deploying() const { return active && ready>0 && ready<=DeployTicks && !Finished(); }
+    bool Mobile(const Player& p) const { return p.Alive() && p.next<0 && (Fighting() || (Deploying() && p.Defender())); }
+    int Clock() const { return ticks-ready; }
+    int Arrivals() const;
     int Count(bool defenders,bool living=false) const;
     bool Ready() const { return !active && Count(true)>0 && Count(false)>0; }
     int AtRole(int role) const;
     int AtStation(int station) const;
     bool Can(int slot,int station) const;
     bool Blocked(int station) const { return station>=0 && station<3 && (bodies&(1<<station)); }
-    double Duration(const Player& p) const { return Blocked(p.next) ? ClearSeconds : ChangeSeconds; }
+    double Duration(const Player& p) const { return p.next==ExitSeat ? BailSeconds : Blocked(p.next) ? ClearSeconds : ChangeSeconds; }
     bool Busy(int station) const;
     int Gunner(int gun) const;
     int NearGun(const Battle& war,int id) const;
@@ -90,6 +108,10 @@ struct State
 // layout ID and scenery indices unchanged for existing players.
 void AddBarricades(Field& world);
 double RoadAt(Vec p);
+Vec Lane(double road);
+bool AtHull(const Sherman& tank,Vec p);
+bool FacingHull(const Sherman& tank,const Enemy& man,const Foot& body);
+bool Jump(const Field& world,const Sherman& tank,Enemy& man,Foot& body);
 Vec FootEye(const Enemy& man,const Foot& body);
 Vec GunEye(const Enemy& gun);
 Vec MinePoint(const Enemy& man);
@@ -105,7 +127,7 @@ struct Control
 {
     Orders tank;
     Input foot;
-    int received=-100;
+    int received=-100000;
 };
 struct Match
 {
@@ -129,6 +151,10 @@ private:
     void Arrange();
     void ClearControls(int slot);
     void Transfer(int slot,int target);
+    void ChangeSeat(int slot);
+    bool ExitPoint(int station,Vec& point) const;
+    void Wreck();
+    void CheckFinish();
     void ControlFoot(int slot,Action action,int option);
     void StepFoot(int slot);
     void Shoot(int slot);
@@ -140,6 +166,7 @@ private:
 // and timed infantry state followed by the existing vehicle/impact data.
 struct Frame
 {
+    static constexpr int Version=2, Limit=2304;
     State state;
     Snapshot scene;
     std::vector<uint8_t> Encode(int slot) const;

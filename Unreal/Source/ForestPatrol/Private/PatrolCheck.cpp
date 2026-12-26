@@ -90,6 +90,8 @@ bool FPatrolRuntime::CheckDrive(APlayerController& PC)
         case 145:
             Verify(Flash>0. && Tank.gun.shots==1,TEXT("fire and flash"));
             Capture(TEXT("05-Fire.png")); break;
+        case 151: Key(EKeys::R,true); break;
+        case 152: Key(EKeys::R,false); break;
         case 173:
             Verify(Tank.gun.hits==1 && Tank.gun.reload>4.,TEXT("hit and reload"));
             Capture(TEXT("06-Smoke.png")); break;
@@ -110,8 +112,10 @@ bool FPatrolRuntime::CheckDrive(APlayerController& PC)
             Capture(TEXT("08-Stopped.png")); break;
         case 570: Key(EKeys::H,true); break;
         case 571: Key(EKeys::H,false); break;
+        case 572: Key(EKeys::R,true); break;
+        case 573: Key(EKeys::R,false); break;
         case 575:
-            Verify(Paused,TEXT("pause"));
+            Verify(Paused && Tank.hull.distance>=BrakeStart && Tank.gun.shots>0,TEXT("R leaves paused range intact"));
             for (int32 I=0; I<3; ++I)
             {
                 const FVector2D Position = FVector2D(Width*.5,Height*.5)

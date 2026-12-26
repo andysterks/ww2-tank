@@ -131,13 +131,15 @@ if ($Task -eq "Assets" -or -not (Test-Path -LiteralPath "$PSScriptRoot\Content\P
     -not (Test-Path -LiteralPath "$PSScriptRoot\Content\Patrol\S_crash.uasset") -or
     -not (Test-Path -LiteralPath "$PSScriptRoot\Content\Patrol\S_ring.uasset") -or
     -not (Test-Path -LiteralPath "$PSScriptRoot\Content\Patrol\S_pull.uasset") -or
+    -not (Test-Path -LiteralPath "$PSScriptRoot\Content\Patrol\S_report.uasset") -or
+    -not (Test-Path -LiteralPath "$PSScriptRoot\Content\Patrol\S_vault.uasset") -or
     -not (Test-Path -LiteralPath "$PSScriptRoot\Content\Patrol\T_Cupola.uasset") -or
     -not (Test-Path -LiteralPath "$PSScriptRoot\Content\Patrol\T_Periscopic.uasset")) {
     & $Python "$PSScriptRoot\Tools\Prepare.py"
     Confirm-PatrolCommand "Texture and audio preparation"
     & "$Bin\UnrealEditor-Cmd.exe" $Project -run=pythonscript "-script=$PSScriptRoot\Tools\Bake.py" -unattended -nop4 -nosplash -nullrhi -corelimit=4 -nosound -stdout -FullStdOutLogOutput
     Confirm-PatrolCommand "Asset import"
-    foreach ($RequiredAsset in 'M_Solid','S_crash','S_ring','S_pull','S_step1','S_step2','S_step3','S_bolt','T_Cupola','T_Periscopic') {
+    foreach ($RequiredAsset in 'M_Solid','S_crash','S_ring','S_pull','S_step1','S_step2','S_step3','S_bolt','S_report','S_vault','T_Cupola','T_Periscopic') {
         if (-not (Test-Path -LiteralPath "$PSScriptRoot\Content\Patrol\$RequiredAsset.uasset")) {
             throw "Asset import is missing $RequiredAsset."
         }

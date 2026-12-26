@@ -80,6 +80,19 @@ void Scene::Tracers(Art::Mesh& Flames,Vec Camera,double Delta)
 
 void Scene::OnEvent(const Field& Land, const Sherman& Tank, const Battle& War, const Event& What)
 {
+    if (What.type==EventType::CommanderLost || (What.type==EventType::SmallArms && What.amount>0))
+    {
+        const bool Commander=What.type==EventType::CommanderLost;
+        if (Commander) FallStyle=What.amount;
+        const Vec Axis=Direction(What.direction);
+        for (int I=0; I<(Commander?26:7); ++I)
+        {
+            const Vec V=Direction(Seed.Range(-Pi,Pi),Seed.Range(-.42,1.32))*Seed.Range(.72,3.25);
+            Puff(What.point,V+Axis*Seed.Range(.44,2.42),Seed.Range(.066,Commander?.32:.22),
+                Seed.Range(.16,Commander?.51:.39),Art::Tint(0xa71b11,Seed.Range(.54,1.24)));
+        }
+        if (Commander) return;
+    }
     if (What.type==EventType::MachineGun)
     {
         const Vec Source=War.mg.Muzzle(Tank);
@@ -121,6 +134,7 @@ void Scene::OnEvent(const Field& Land, const Sherman& Tank, const Battle& War, c
     const bool Shot=What.type==EventType::Shot || EnemyFire;
     if (What.type==EventType::Destroyed || What.type==EventType::CrewLost)
     {
+        if (What.type==EventType::CrewLost) Afterblast=.71;
         Scatter(What.point+Vec{0,0,1.14},What.direction,Burst::Armor,true);
         for (int I=0; I<31; ++I)
         {

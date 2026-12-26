@@ -10,6 +10,7 @@ static const TCHAR* DesignationFor(Unit Kind)
     {
         case Unit::Panzer: return TEXT("PANZER IV");
         case Unit::Gun88: return TEXT("88 MM   /   PAK 43");
+        case Unit::Pak38: return TEXT("50 MM   /   PAK 38");
         case Unit::Luchs: return TEXT("LUCHS");
         case Unit::Panther: return TEXT("PANTHER");
         case Unit::Tiger: return TEXT("TIGER I");
@@ -247,7 +248,8 @@ void FOverlay::MissionHUD() const
         if (War.damage&TraverseFault) Faults+=TEXT("TURRET  ");
         Rect(28,B-72,295,64,Ink);
         Label(Faults,46,B-54,12,Red,false,true);
-        const auto Repair=War.repair>0. ? FString::Printf(TEXT("Repairing    %.1f s"),RepairSeconds-War.repair) :
+        const auto Repair=(War.damage&TrackFault)?FString::Printf(TEXT("Y   Exit     T   Refit %s track"),War.wear.TrackSide()<0?TEXT("left"):TEXT("right")):
+            War.repair>0. ? FString::Printf(TEXT("Repairing    %.1f s"),RepairSeconds-War.repair) :
             War.sinceHit<5. ? FString::Printf(TEXT("Wait %.1f s to repair"),5.-War.sinceHit) :
             Sim.Can(Seat::Driver) ? FString(TEXT("Stop and hold T to repair")) : FString(TEXT("Driver can repair while stopped"));
         Label(Repair,46,B-30,13,Ivory);

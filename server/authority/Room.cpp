@@ -103,7 +103,7 @@ ROOM(receive) int receive(int slot, int length)
         {
             const Action action=Action(in.Byte());
             const Vec data=in.Point();
-            if (type!=Channel::Order || !in.Done() || action>Action::FireFoot) return -1;
+            if (type!=Channel::Order || !in.Done() || action>Action::Dismount) return -1;
             const bool publish=match.Command(slot,revision,action,data);
             collect();
             return publish;
@@ -121,7 +121,7 @@ ROOM(receive) int receive(int slot, int length)
     }
     const Action action=Action(in.Byte());
     const Vec data=in.Point();
-    if (type!=Channel::Order || !in.Done() || action>Action::Mount) return -1;
+    if (type!=Channel::Order || !in.Done() || (action>Action::Mount && action!=Action::Dismount)) return -1;
     const int before=commander();
     const uint16_t round=team.round;
     if (team.LobbyAction(slot,action,int(data.x)))
@@ -131,6 +131,11 @@ ROOM(receive) int receive(int slot, int length)
         return 1;
     }
     if (!team.underway || war.Finished()) return 0;
+    if (action==Action::Dismount && revision==team.revision && team.Can(slot,Seat::Driver))
+    {
+        war.Service(land,tank);
+        return 0;
+    }
     if (!controls.Trigger(team,slot,revision,action,tank) && team.Can(slot,Seat::Commander))
     {
         CommanderOrder(war,land,tank,action,data);

@@ -52,7 +52,7 @@ void Scene::Hands(const Ambush::Foot* Body,const FTransform& Camera,const Art::H
         DrawMesh(Weapon,Art::Equipment(Body->kit));
     }
     if (!Sleeves) Sleeves=Procedural(Art::SurfaceType::Paint,false);
-    Weapon->SetVisibility(true);
+    Weapon->SetVisibility(Body->task!=Ambush::Task::Climb && Body->task!=Ambush::Task::Repair);
     Sleeves->SetVisibility(true);
     const Art::Pose Pose=Art::Carry(*Body,Motion);
     FTransform Arms=Camera;
@@ -108,13 +108,25 @@ void FPatrolRuntime::AmbushVisuals(double Dt)
     using namespace Patrol;
     const bool Active=Ambushing && Page==EPanel::Game;
     Scenery.Roadblock(Active?&Raid:nullptr);
-    const bool Held=Active && OnFoot() && !Out() && !Raid.Finished();
+    const bool Held=Active && OnFoot() && !Out() && !Raid.Finished() && !MovingSeat() && !Raid.Briefing();
+    const bool Pull=Held && Soldier().task==Ambush::Task::Climb;
+    if (Pull && !Gripping) Sound.Vault();
+    Gripping=Pull;
     if (KickTime>0. && (KickTime+=Dt)>1.23) KickTime=0.;
-    Scenery.Hands(Held?&Soldier():nullptr,FTransform(Lens.Rotation,Lens.Location),
+    Ambush::Foot Driver;
+    const bool Service=Page==EPanel::Game && Servicing() && !War.Finished() && War.WorkingOutside();
+    Driver.kit=Ambush::Kit::Pistol;
+    Driver.task=Ambush::Task::Repair;
+    Driver.remaining=TrackSeconds-War.repair;
+    const auto* Hands=Service?&Driver:Held?&Soldier():nullptr;
+    const bool Working=Hands && Hands->task==Ambush::Task::Repair && Hands->remaining<TrackSeconds;
+    if (!Working) ToolBeat=0.;
+    else if ((ToolBeat-=Dt)<=0.) { Sound.Rustle(); ToolBeat=.77; }
+    Scenery.Hands(Hands,FTransform(Lens.Rotation,Lens.Location),
         {AimBlend,Stride,TurnLag,LiftLag,KickTime,Clock});
     const bool InCabin=Active && MovingSeat() && !Raid.Finished();
     const double Progress=InCabin?SeatProgress():0.;
-    Scenery.EnterSeat(InCabin?Player().next:-1,Clearing(),Progress);
+    Scenery.EnterSeat(InCabin?(Player().next==Ambush::ExitSeat?Player().station:Player().next):-1,Clearing(),Progress);
     if (!Active || Raid.Finished()) return;
     if (Out()) { LostTime+=Dt; return; }
     if (InCabin && Progress>.135 && !Exerted)
@@ -123,9 +135,9 @@ void FPatrolRuntime::AmbushVisuals(double Dt)
         if (Clearing()) Sound.Exert();
         else Sound.Rustle();
     }
-    if (InCabin || !Raid.Fighting()) return;
+    if (InCabin || (!Raid.Fighting() && !Raid.Deploying())) return;
     const Vec Ear=Patrol::View::Metres(Lens.Location);
-    for (int I=0;I<Ambush::DefenderCount;++I)
+    for (int I=0;I<Ambush::Capacity;++I)
     {
         const auto& Body=Raid.feet[I];
         const bool Local=Held && Player().Man()==I;

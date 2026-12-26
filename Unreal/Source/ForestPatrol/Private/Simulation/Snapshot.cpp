@@ -94,6 +94,14 @@ struct Packet
         Flag(c.underway);
         if (!c.Valid() || c.seats[slot]<0) { ok=false; return; }
         Vehicle(s,c.mission);
+        auto& b=s.battle;
+        Number(b.mechanic,-1,1);
+        if (b.mechanic)
+        {
+            Point(b.servicePoint);
+            Float(b.door,DoorSeconds+.01);
+            if ((b.servicePoint-s.hull.position).Length()>5.) ok=false;
+        }
     }
     void Vehicle(Snapshot& s,Mission mission)
     {
@@ -115,8 +123,12 @@ struct Packet
         b.mission=mission;
         Number(b.outcome,0,3); Number(b.count,1,MaxEnemies);
         Number(b.health,0,MaxHealth); Number(b.damage,0,7);
-        Flag(b.commanderAlive); Flag(b.hatchOpen); Float(b.hatch,1.);
-        if (b.hatch<0. || (b.hatchOpen && !b.commanderAlive)) ok=false;
+        // The older co-op format reserves the open command for a living
+        // commander. The hinge position still records a raised, empty hatch.
+        bool lifting=b.hatchOpen && b.commanderAlive;
+        Flag(b.commanderAlive); Flag(lifting); Float(b.hatch,1.);
+        if (b.hatch<0. || (lifting && !b.commanderAlive)) ok=false;
+        if (reading) b.hatchOpen=lifting || (!b.commanderAlive && b.hatch>.57);
         RoofGun& mg=b.mg;
         Number(mg.state,0,3); Flag(mg.closeAfter);
         Number(mg.rounds,0,RoofGun::BeltSize); Number(mg.spare,0,2);
@@ -129,13 +141,13 @@ struct Packet
         }
         else if (mg.closeAfter) ok=false;
         Marks(b.wear);
-        Float(b.elapsed); Float(b.sinceHit); Float(b.repair,15.);
+        Float(b.elapsed); Float(b.sinceHit); Float(b.repair,TrackSeconds+.01);
         Float(b.mark.time,13.);
         if (b.mark.time>0.) { Point(b.mark.point); Number(b.mark.id,-1,b.count-1); }
         for (int i=0; i<b.count; ++i)
         {
             Enemy& e=b.units[i];
-            Number(e.kind,0,5); Point(e.p);
+            Number(e.kind,0,mission==Mission::Ambush?int(Unit::Pak38):int(Unit::Tiger)); Point(e.p);
             Float(e.yaw); Float(e.aim); Float(e.elevation); Float(e.drive); Float(e.travelled);
             Float(e.reload); Float(e.lock,1.01); Float(e.flash); Float(e.recoil);
             Float(e.spotted); Float(e.gunDisabled);
@@ -143,20 +155,20 @@ struct Packet
             Number(e.intent,0,3); Flag(e.sees); Flag(e.inFlight);
             if (e.inFlight) Point(e.projectile);
             if (e.kind!=Unit::Rocket) Marks(e.wear);
-            if (e.kind==Unit::Rocket || e.kind==Unit::Gun88)
+            if (e.kind==Unit::Rocket || FieldGun(e.kind))
                 for (auto& f:e.fallen) Fallen(f);
         }
         const int expected=mission==Mission::Contact ? 1 : mission==Mission::Ambush ?
-            Ambush::FirstGun+Ambush::GunCount : MaxEnemies;
+            Ambush::FirstGun+Ambush::GunCount : PatrolSize;
         if (b.count!=expected) ok=false;
     }
     void Skirmish(Ambush::Frame& frame,int& slot)
     {
         using namespace Ambush;
-        int format=1;
+        int format=Ambush::Frame::Version;
         Number(format);
         Number(slot,0,Capacity-1);
-        if (format!=1 || !ok) { ok=false; return; }
+        if (format!=Ambush::Frame::Version || !ok) { ok=false; return; }
         U(frame.scene.serial,4);
         auto& s=frame.state;
         Number(s.revision,0,65535); Number(s.round,0,65535);
@@ -165,16 +177,17 @@ struct Packet
         Number(s.bodies,0,7); Number(s.used,0,MineCount);
         for (auto& p:s.people)
         {
-            Number(p.role,-1,Capacity-1); Flag(p.dead); Number(p.station,-1,2); Number(p.next,-1,2);
+            Number(p.role,-1,Capacity-1); Flag(p.dead); Number(p.station,-1,2); Number(p.next,-1,ExitSeat);
+            Flag(p.reached);
             if (p.next>=0) Float(p.transfer,ClearSeconds+.01);
         }
         for (auto& f:s.feet)
         {
-            Number(f.stance,0,2); Number(f.kit,0,2); Number(f.task,0,5);
+            Number(f.stance,0,2); Number(f.kit,0,4); Number(f.task,0,7); Number(f.support,0,3);
             Number(f.gun,-1,GunCount-1); Number(f.target,-1,GunCount-1);
-            Number(f.rockets,0,RocketCount); Number(f.rounds,0,Magazine); Number(f.clips,0,2);
+            Number(f.rockets,0,RocketCount); Number(f.rounds,0,30); Number(f.clips,0,3);
             Flag(f.loaded); Flag(f.running);
-            Float(f.remaining,5.); Float(f.delay,1.3); Float(f.ads,1.); Float(f.lean,.31);
+            Float(f.remaining,TrackSeconds+.01); Float(f.delay,1.3); Float(f.ads,1.); Float(f.lean,.31);
             Float(f.breath,1.); Float(f.travel); Float(f.yaw,3.16); Float(f.pitch,1.32);
             Float(f.winded,3.); Float(f.shock,1.);
             Point(f.velocity);
@@ -197,11 +210,14 @@ struct Packet
                 const auto& f=s.feet[i];
                 if (actor.kind!=Unit::Rocket) ok=false;
                 actor.player=true;
+                actor.tanker=i>=DefenderCount;
+                actor.captain=i==DefenderCount+2;
+                actor.working=f.task==Task::Repair;
                 actor.rifle=f.kit!=Kit::Launcher || f.gun>=0;
                 actor.lean=f.lean;
                 actor.prone=f.stance==Stance::Prone;
             }
-            else if (actor.kind!=Unit::Gun88) ok=false;
+            else if (actor.kind!=Unit::Pak38) ok=false;
         }
     }
 };
@@ -209,15 +225,41 @@ struct Packet
 
 std::vector<uint8_t> Ambush::Frame::Encode(int slot) const
 {
+    if (slot<0 || slot>=Capacity || !state.Valid(slot)) return {};
     Wire::Packet w;
     Frame copy=*this;
+    // Send a private briefing. Excluding the other side here also keeps
+    // their markers out of the world behind the paper map and pause menu.
+    const bool defend=state.people[slot].Defender();
+    if (!defend)
+    {
+        copy.state.mines={};
+        copy.state.used=0;
+        if (!state.active || state.ready)
+        {
+            for (int i=0;i<DefenderCount;++i) copy.state.feet[i]={};
+            for (int i=0;i<FirstGun+GunCount;++i)
+            {
+                auto& actor=copy.scene.battle.units[i];
+                actor={};
+                actor.kind=i<FirstGun?Unit::Rocket:Unit::Pak38;
+                actor.p={-512.,-512.,-99.};
+            }
+        }
+    }
+    else if (!state.active || state.ready)
+    {
+        copy.scene.hull={};
+        copy.scene.hull.position={-512.,-512.,-99.};
+        copy.scene.gun={};
+    }
     w.Skirmish(copy,slot);
-    if (!w.ok || w.out.size()>1600) return {};
+    if (!w.ok || w.out.size()>Limit) return {};
     return std::move(w.out);
 }
 bool Ambush::Frame::Decode(std::span<const uint8_t> bytes,int& slot)
 {
-    if (bytes.empty() || bytes.size()>1600) return false;
+    if (bytes.empty() || bytes.size()>Limit) return false;
     Wire::Packet w(bytes);
     int who=0;
     Frame copy;
@@ -283,6 +325,7 @@ void Snapshot::Present(Sherman& tank, Battle& war, double dt, bool snap) const
     {
         const Enemy& a=last.units[i];
         Enemy& b=war.units[i];
+        if (a.Up()!=b.Up() || (a.p-b.p).FlatSq()>Square(3.)) continue;
         b.p=move(a.p,b.p);
         b.yaw=turn(a.yaw,b.yaw);
         b.aim=turn(a.aim,b.aim);

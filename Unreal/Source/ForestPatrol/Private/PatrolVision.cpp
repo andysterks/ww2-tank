@@ -98,7 +98,8 @@ void FOverlay::Station() const
         if (War.damage)
         {
             const TCHAR* Part=(War.damage&TrackFault)?TEXT("Track"):(War.damage&EngineFault)?TEXT("Engine"):TEXT("Turret");
-            const FString Prompt=War.repair>0.?FString::Printf(TEXT("Repair   %.1f s"),RepairSeconds-War.repair):
+            const FString Prompt=(War.damage&TrackFault)?FString::Printf(TEXT("Y   Exit     Hold T at %s track"),War.wear.TrackSide()<0?TEXT("left"):TEXT("right")):
+                War.repair>0.?FString::Printf(TEXT("Repair   %.1f s"),RepairSeconds-War.repair):
                 War.sinceHit<5.?FString::Printf(TEXT("Wait   %.1f s"),5.-War.sinceHit):TEXT("Stop and hold T");
             Label(FString::Printf(TEXT("%s damaged   /   %s"),Part,*Prompt),X,Y+K*374.,12,Warn,true);
         }

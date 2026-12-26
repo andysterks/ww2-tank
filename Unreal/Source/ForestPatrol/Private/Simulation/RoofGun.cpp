@@ -143,8 +143,8 @@ void Battle::OperateMG(const Field& world, Sherman& tank, Gunner request)
     const Contact hit=SightMG(world,tank,drift,lift);
     // This stream never changes the main gun reload, shell or hit counter.
     Enemy* target=hit.actor>=0 ? &units[hit.actor] : nullptr;
-    const bool crew=target && target->Up() && (target->kind==Unit::Rocket ||
-        (target->kind==Unit::Gun88 && hit.part>=2));
+    const bool crew=target && !target->tanker && target->Up() && (target->kind==Unit::Rocket ||
+        (FieldGun(target->kind) && hit.part>=2));
     tank.events.push_back({EventType::MachineGun,hit.point,hit.actor,tank.hull.yaw+mg.bearing,
         !hit.hit ? 0 : crew ? 3 : target ? 2 : 1});
     if (!crew) return;

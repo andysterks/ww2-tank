@@ -11,7 +11,8 @@ void Soundscape::Start(APatrolTank& Owner)
     const TCHAR* Names[] = {TEXT("medium"),TEXT("tracks"),TEXT("servo"),TEXT("birds"),TEXT("wind"),
         TEXT("gun"),TEXT("impact"),TEXT("explosion"),TEXT("wood"),TEXT("case"),TEXT("reload"),TEXT("bounce"),
         TEXT("crash"),TEXT("ring"),TEXT("impact"),TEXT("gun"),TEXT("pull"),TEXT("step1"),TEXT("step2"),
-        TEXT("step3"),TEXT("medium"),TEXT("tracks"),TEXT("bolt"),TEXT("step1"),TEXT("step2"),TEXT("step3"),TEXT("gun")};
+        TEXT("step3"),TEXT("report"),TEXT("bolt"),TEXT("gun"),TEXT("vault"),TEXT("explosion"),
+        TEXT("medium"),TEXT("tracks"),TEXT("report"),TEXT("step1"),TEXT("step2"),TEXT("step3"),TEXT("gun")};
     static_assert(UE_ARRAY_COUNT(Names)==int(Cue::Count));
     for (int Id=0; Id<int(Cue::Count); ++Id)
     {
@@ -60,6 +61,7 @@ void Soundscape::Mute(bool Value)
 void Soundscape::Reset()
 {
     CaseDelay = BurstDelay = ImpactGain = CrackDelay = RingTime = 0.;
+    DuckTime=Secondary=BurnGain=0.;
     Outside=false;
     for (int Id=int(Cue::Cannon); Id<int(Cue::Count); ++Id)
         if (Clips[Id]) Clips[Id]->Stop();
@@ -162,12 +164,32 @@ void Soundscape::OnFootEvent(const Sherman& Tank,const Event& What,Vec Ear,Vec S
     const float Falloff=float(1./(1.+.019*Range));
     if (What.type==EventType::SmallArms)
     {
-        Clips[int(Cue::Bolt)]->SetWorldLocation(Cm(Source));
-        Play(Cue::Bolt,OwnShot?.91f:.58f*Falloff);
+        const bool Rifle=What.index<3;
+        const float Pitch=float((Rifle?1.:What.index==5?1.33:1.21)+.021*std::sin(What.direction*43.));
+        if (OwnShot)
+        {
+            // Keep the immediate report centred even if the replicated
+            // muzzle trails a fast head turn. The bolt cycles underneath.
+            Play(Cue::RifleNear,Rifle?.98f:.78f,Pitch);
+            if (Rifle) Play(Cue::Cycle,.34f);
+            DuckTime=Rifle?.32:.17;
+        }
+        else
+        {
+            Clips[int(Cue::RifleFar)]->SetWorldLocation(Cm(Source));
+            Play(Cue::RifleFar,.76f*Falloff,Pitch*.966f);
+        }
     }
     else if (What.type==EventType::EnemyShot || What.type==EventType::Shot || What.type==EventType::MachineGun)
     {
         const bool MG=What.type==EventType::MachineGun;
+        if (OwnShot)
+        {
+            Play(Cue::GunNear,1.f,What.index<3?1.19f:1.07f);
+            Play(Cue::RifleNear,.61f,What.index<3?.83f:.73f);
+            DuckTime=.42;
+            return;
+        }
         Clips[int(Cue::Report)]->SetWorldLocation(Cm(Source));
         Play(Cue::Report,(MG?.54f:.98f)*Falloff,MG?1.86f:What.type==EventType::Shot?.86f:What.index<3?1.32f:.96f);
     }
@@ -181,25 +203,34 @@ void Soundscape::OnFootEvent(const Sherman& Tank,const Event& What,Vec Ear,Vec S
         Play(Cue::Wood,.42f,.89f);
         CrackDelay=.38;
     }
-    else if ((What.type==EventType::Deflect || What.type==EventType::Wounded || What.type==EventType::CrewLost) &&
+    else if (What.type==EventType::CrewLost)
+    {
+        Secondary=.71+Range/343.;
+        BurnGain=Clamp(1.-Range/186.,.06,.87);
+        Play(Cue::Crash,.71f*Falloff,.73f);
+    }
+    else if ((What.type==EventType::Deflect || What.type==EventType::Wounded) &&
         (Tank.hull.position-Ear).Length()<71.) Play(Cue::Clank,.62f*Falloff,.66f);
 }
 
-void Soundscape::Update(const Sherman& Tank, bool Inside, double Delta)
+void Soundscape::Update(const Sherman& Tank, bool Inside, double Delta,bool Wreck)
 {
     if (Quiet)
     {
         // Muting during a shot must not queue the casing or impact indefinitely.
-        CaseDelay = BurstDelay = RingTime = 0.;
+        CaseDelay = BurstDelay = RingTime = Secondary = DuckTime = 0.;
         return;
     }
     RingTime=std::max(0.,RingTime-Delta);
+    DuckTime=std::max(0.,DuckTime-Delta);
+    if (Secondary>0. && (Secondary-=Delta)<=0.) Play(Cue::Cookoff,float(BurnGain),.71f);
     const auto& H = Tank.hull;
     const double Power = Clamp((H.rpm-620.)/1780.);
     const double Motion = Clamp(std::abs(H.speed)/6.+std::abs(H.yawRate)*.48);
     const auto Layer = [&](Cue Name, double Gain, double Pitch, float Cutoff) {
         auto* Channel = Clips[int(Name)];
-        const double Duck=Inside ? 1.-.61*Smooth(0.,.73,RingTime) : 1.;
+        const double Duck=Inside ? 1.-.61*Smooth(0.,.73,RingTime) : 1.-.61*Smooth(0.,.24,DuckTime);
+        if (Wreck && Name!=Cue::Birds && Name!=Cue::Breeze) Gain=0.;
         Channel->SetVolumeMultiplier(float(std::max(.001,Gain*Duck)));
         Channel->SetPitchMultiplier(float(Pitch));
         Channel->SetLowPassFilterEnabled(Inside);
