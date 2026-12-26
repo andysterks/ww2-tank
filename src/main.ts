@@ -506,6 +506,17 @@ document.addEventListener('visibilitychange', () => {
   if (document.hidden) clear()
 })
 canvas.addEventListener('contextmenu', (e) => e.preventDefault())
+// Steering and looking already use pointer events. Letting the browser
+// process the same swipe as a fling can swallow the next tap on a button.
+for (const surface of [canvas, el('stick')]) {
+  surface.addEventListener(
+    'touchstart',
+    (e) => {
+      if (e.cancelable) e.preventDefault()
+    },
+    { passive: false }
+  )
+}
 canvas.addEventListener(
   'wheel',
   (e) => {

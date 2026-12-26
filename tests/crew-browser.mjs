@@ -45,6 +45,27 @@ async function touchDrive(p) {
   }
   await p.waitForFunction(() => document.getElementById('speed').textContent === '0')
 }
+async function glanceAndCenter(p) {
+  // Touch Center immediately after a fast swipe. The browser can discard
+  // this click if it treats the previous gesture as scrolling.
+  const session = await p.context().newCDPSession(p)
+  const { width, height } = p.viewportSize()
+  const x = width / 2,
+    y = height / 2
+  const center = await p.locator('#center-sight').boundingBox()
+  const touch = (type, points) => session.send('Input.dispatchTouchEvent', { type, touchPoints: points })
+  try {
+    await touch('touchStart', [{ x, y }])
+    for (let i = 1; i <= 6; i++) await touch('touchMove', [{ x: x + 20 * i, y }])
+    await p.waitForFunction(() => parseInt(document.getElementById('crew-heading').textContent, 10) > 15)
+    await touch('touchEnd', [])
+    await touch('touchStart', [{ x: center.x + center.width / 2, y: center.y + center.height / 2 }])
+    await touch('touchEnd', [])
+    await p.waitForSelector('#crew-heading:has-text("000°")')
+  } finally {
+    await session.detach()
+  }
+}
 async function turn(p) {
   await p.keyboard.down('ArrowRight')
   try {
@@ -103,6 +124,8 @@ try {
   await selectView(a, 'first')
   console.log('All three crew members joined by QR link or code. Only the host controls the camera.')
   await start(a, 'first', roles)
+  await glanceAndCenter(a)
+  assert.ok(trace.every((f) => !f.allies[0].speed && !f.allies[0].yaw && !f.allies[0].gun))
   await c.waitForSelector('#crew-contact:has-text("Luchs")')
   await b.waitForSelector('#crew-contact:has-text("On target")')
   await a.keyboard.press('Space')
