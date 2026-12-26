@@ -88,8 +88,7 @@ export function createApp({ root, origin, revision = 'development' }: Options = 
     ws.on('error', () => ws.terminate())
     ws.on('pong', () => heartbeat.delete(ws))
     let allowance = 64,
-      previous = Date.now(),
-      menu = 0
+      previous = Date.now()
     ws.on('message', (raw, binary) => {
       if (closing) return
       const now = Date.now()
@@ -116,10 +115,9 @@ export function createApp({ root, origin, revision = 'development' }: Options = 
         rooms.disconnect(peer, now, true)
         return peer.close()
       }
-      if (message?.type !== 'input' && message?.type !== 'stop') {
-        if (now < menu && peer.seat) return
-        menu = now + 50
-      }
+      // Lobby updates broadcast to everyone. Charge them more against the same
+      // budget, but allow legitimate actions arriving in a single network burst.
+      if (message?.type !== 'input' && message?.type !== 'stop') allowance -= 4
       rooms.handle(peer, message, now)
       if (!peer.seat) peer.close()
     })

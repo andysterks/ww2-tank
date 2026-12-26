@@ -47,7 +47,10 @@ test('bad messages cannot crash another crew or change its session', async (t) =
   const { endpoint } = await instance(t)
   const good = await client(endpoint)
   good.sendJson({ type: 'create', tank: 'jumbo' })
+  good.sendJson({ type: 'select', tank: 'sherman' })
+  good.sendJson({ type: 'conditions', winter: true, tactical: true })
   await good.take('welcome')
+  assert.equal((await good.take('room', (r) => r.room.winter)).room.members[0].tank, 'sherman')
   for (const bad of ['{', 'a'.repeat(1300), Buffer.from([1, 2])]) {
     const trouble = await client(endpoint)
     const closed = once(trouble, 'close', { signal: AbortSignal.timeout(3000) })
@@ -77,7 +80,6 @@ test('four actual WebSockets see identical combat while a separate room remains 
     await p.take('welcome')
   }
   await host.take('room', (m) => m.room.members.length === 4)
-  await new Promise((resolve) => setTimeout(resolve, 65))
   host.sendJson({ type: 'start' })
   for (const p of players) assert.equal((await p.take('frame')).enemies.length, 14)
   host.sendJson({
