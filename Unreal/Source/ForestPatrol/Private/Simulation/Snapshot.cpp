@@ -1,0 +1,211 @@
+#include "Crew.h"
+#include <bit>
+
+namespace Patrol
+{
+namespace Wire
+{
+struct Packet
+{
+    std::vector<uint8_t> out;
+    std::span<const uint8_t> in;
+    size_t pos=0;
+    bool reading, ok=true;
+    Packet() : reading(false) { out.reserve(800); }
+    explicit Packet(std::span<const uint8_t> bytes) : in(bytes), reading(true) {}
+    void U(uint32_t& value, int size)
+    {
+        if (reading)
+        {
+            if (pos+size>in.size()) { ok=false; value=0; return; }
+            value=0;
+            for (int i=0;i<size;++i) value|=uint32_t(in[pos++])<<(i*8);
+        }
+        else for (int i=0;i<size;++i) out.push_back(uint8_t(value>>(i*8)));
+    }
+    template<class T> void Number(T& v, int low=0, int high=255)
+    {
+        const int bytes=high-low>255 ? 2 : 1;
+        uint32_t u=uint32_t(int(v)-low);
+        U(u,bytes);
+        if (int(u)>high-low) { ok=false; u=0; }
+        if (reading) v=static_cast<T>(int(u)+low);
+    }
+    void Float(double& d, double limit=100000.)
+    {
+        uint32_t bits=std::bit_cast<uint32_t>(float(d));
+        U(bits,4);
+        if (reading)
+        {
+            d=std::bit_cast<float>(bits);
+            if (!std::isfinite(d) || std::abs(d)>limit) { d=0.; ok=false; }
+        }
+    }
+    void Point(Vec& p) { Float(p.x,1024.); Float(p.y,1024.); Float(p.z,1024.); }
+    void Flag(bool& b) { Number(b,0,1); }
+    void Fallen(Casualty& f)
+    {
+        int flags=int(f.cause)+(f.tube?8:0)+(f.crouching?16:0);
+        Number(flags,0,28);
+        if ((flags&7)>4 || (flags && !(flags&7))) { ok=false; return; }
+        f.cause=Fall(flags&7);
+        if (f.cause==Fall::None) return;
+        int age=int(std::round(f.age*50.));
+        Number(age,0,int(Casualty::Duration*50.));
+        int x=int(std::round(f.p.x*100.)), y=int(std::round(f.p.y*100.));
+        int heading=int(std::round(Wrap(f.heading)/Deg)), impulse=int(std::round(Wrap(f.impulse)/Deg));
+        Number(x,-30000,30000); Number(y,-30000,30000);
+        Number(heading,-180,180); Number(impulse,-180,180);
+        if (reading) f={Surface(x*.01,y*.01),heading*Deg,impulse*Deg,f.cause,age*.02,bool(flags&8),bool(flags&16)};
+    }
+    void Marks(Wear& w)
+    {
+        Number(w.count,0,Wear::Capacity);
+        if (!ok) return;
+        for (int j=0;j<w.count;++j)
+        {
+            Scar& s=w.spots[j];
+            for (double* d : {&s.p.x,&s.p.y,&s.p.z})
+            {
+                int cm=int(std::round(*d*100.));
+                Number(cm,-400,400);
+                if (reading) *d=cm*.01;
+            }
+            Number(s.type,0,3);
+            Flag(s.turret);
+        }
+    }
+
+    void Transfer(Snapshot& s, int& slot)
+    {
+        int version=Snapshot::Version;
+        Number(version);
+        Number(slot,0,2);
+        if (version!=Snapshot::Version) { ok=false; return; }
+        U(s.serial,4);
+        Crew& c=s.team;
+        for (int& seat : c.seats) Number(seat,-1,2);
+        for (int& who : c.requests) Number(who,-1,2);
+        Number(c.revision,0,65535);
+        Number(c.round,0,65535);
+        Number(c.mission,1,2);
+        Number(c.view,0,1);
+        Flag(c.underway);
+        if (!c.Valid() || c.seats[slot]<0) { ok=false; return; }
+        Chassis& h=s.hull;
+        Point(h.position); Float(h.yaw); Float(h.yawRate); Float(h.speed,12.);
+        Float(h.distance); Float(h.rpm); Number(h.gear,-1,3);
+        Float(h.pitch.value); Float(h.roll.value);
+        h.ride.value=h.position.z;
+        for (double& d : h.tracks) Float(d);
+        for (double& d : h.wheels) Float(d,.25);
+        Weapon& g=s.gun;
+        Float(g.bearing); Float(g.elevation); Float(g.traverse);
+        Float(g.reload,6.); Float(g.recoil,1.);
+        Number(g.shots,0,65535); Number(g.hits,0,65535);
+        Number(g.round,0,1); Number(g.projectileRound,0,1);
+        Flag(g.inFlight);
+        if (g.inFlight) Point(g.projectile);
+        Battle& b=s.battle;
+        b.mission=c.mission;
+        Number(b.outcome,0,3); Number(b.count,1,MaxEnemies);
+        Number(b.health,0,MaxHealth); Number(b.damage,0,7);
+        Flag(b.commanderAlive); Flag(b.hatchOpen); Float(b.hatch,1.);
+        if (b.hatch<0. || (b.hatchOpen && !b.commanderAlive)) ok=false;
+        RoofGun& mg=b.mg;
+        Number(mg.state,0,3); Flag(mg.closeAfter);
+        Number(mg.rounds,0,RoofGun::BeltSize); Number(mg.spare,0,2);
+        if (mg.Busy())
+        {
+            Float(mg.bearing,3.15); Float(mg.elevation,.7);
+            Float(mg.remaining,2.41); Float(mg.loading,5.26);
+            if (!b.Outside() || mg.remaining<0. || mg.loading<0. ||
+                (mg.Manned() && mg.remaining>0.) || (mg.loading>0. && (mg.rounds || !mg.Manned()))) ok=false;
+        }
+        else if (mg.closeAfter) ok=false;
+        Marks(b.wear);
+        Float(b.elapsed); Float(b.sinceHit); Float(b.repair,15.);
+        Float(b.mark.time,13.);
+        if (b.mark.time>0.) { Point(b.mark.point); Number(b.mark.id,-1,b.count-1); }
+        for (int i=0; i<b.count; ++i)
+        {
+            Enemy& e=b.units[i];
+            Number(e.kind,0,5); Point(e.p);
+            Float(e.yaw); Float(e.aim); Float(e.elevation); Float(e.drive); Float(e.travelled);
+            Float(e.reload); Float(e.lock,1.01); Float(e.flash); Float(e.recoil);
+            Float(e.spotted); Float(e.gunDisabled);
+            Number(e.hp,0,Stats(e.kind).hp); Number(e.members,0,3); Number(e.damage,0,7);
+            Number(e.intent,0,3); Flag(e.sees); Flag(e.inFlight);
+            if (e.inFlight) Point(e.projectile);
+            if (e.kind!=Unit::Rocket) Marks(e.wear);
+            if (e.kind==Unit::Rocket || e.kind==Unit::Gun88)
+                for (auto& f:e.fallen) Fallen(f);
+        }
+        if (b.count!=(c.mission==Mission::Contact ? 1 : MaxEnemies)) ok=false;
+    }
+};
+}
+
+std::vector<uint8_t> Snapshot::Encode(int slot) const
+{
+    Wire::Packet w;
+    Snapshot temp=*this;
+    w.Transfer(temp,slot);
+    if (!w.ok || w.out.size()>1000) return {};
+    return std::move(w.out);
+}
+
+bool Snapshot::Decode(std::span<const uint8_t> bytes, int& slot)
+{
+    if (bytes.empty() || bytes.size()>1000) return false;
+    Snapshot state;
+    int who=0;
+    Wire::Packet w(bytes);
+    w.Transfer(state,who);
+    if (!w.ok || w.pos!=bytes.size()) return false;
+    slot=who;
+    *this=state;
+    return true;
+}
+
+void Snapshot::Present(Sherman& tank, Battle& war, double dt, bool snap) const
+{
+    const Chassis old=tank.hull;
+    const Weapon previous=tank.gun;
+    const Battle last=war;
+    tank.hull=hull;
+    tank.gun=gun;
+    war=battle;
+    if (snap || last.count!=war.count || (old.position-hull.position).Length()>3.) return;
+    // Interpolate only the visuals. Damage, reloads and outcome are always
+    // those in the host's last packet. Angles must take the shortest arc.
+    const double mix=1.-std::exp(-dt*24.);
+    auto blend=[mix](double a, double b){ return a+(b-a)*mix; };
+    auto turn=[mix](double a, double b){ return Wrap(a+Wrap(b-a)*mix); };
+    auto move=[mix](Vec a, Vec b){ return a+(b-a)*mix; };
+    Chassis& h=tank.hull;
+    h.position=move(old.position,h.position);
+    h.yaw=turn(old.yaw,h.yaw);
+    h.pitch.value=blend(old.pitch.value,h.pitch.value);
+    h.roll.value=blend(old.roll.value,h.roll.value);
+    for (int i=0; i<2; ++i) h.tracks[i]=blend(old.tracks[i],h.tracks[i]);
+    for (int i=0; i<12; ++i) h.wheels[i]=blend(old.wheels[i],h.wheels[i]);
+    tank.gun.bearing=turn(previous.bearing,gun.bearing);
+    tank.gun.elevation=blend(previous.elevation,gun.elevation);
+    if (last.mg.Busy() && battle.mg.Busy())
+    {
+        war.mg.bearing=turn(last.mg.bearing,battle.mg.bearing);
+        war.mg.elevation=blend(last.mg.elevation,battle.mg.elevation);
+    }
+    for (int i=0; i<war.count; ++i)
+    {
+        const Enemy& a=last.units[i];
+        Enemy& b=war.units[i];
+        b.p=move(a.p,b.p);
+        b.yaw=turn(a.yaw,b.yaw);
+        b.aim=turn(a.aim,b.aim);
+        b.elevation=blend(a.elevation,b.elevation);
+        b.travelled=blend(a.travelled,b.travelled);
+    }
+}
+}

@@ -1,0 +1,241 @@
+#include "PatrolRuntime.h"
+#include "PatrolLayout.h"
+#include "PatrolMode.h"
+#include "GameFramework/PlayerController.h"
+#include "Kismet/KismetSystemLibrary.h"
+#include "Kismet/GameplayStatics.h"
+#include "HAL/PlatformApplicationMisc.h"
+#include "Engine/Engine.h"
+#include "InputCoreTypes.h"
+
+using namespace Patrol;
+
+TArray<FPatrolButton> FPatrolRuntime::Buttons() const
+{
+    TArray<FPatrolButton> Result;
+    const double Scale=Layout::Scale(Width,Height);
+    const double X=Width*.5/Scale, Y=Height*.5/Scale;
+    auto Add=[&](double U,double V,double W,double H,const TCHAR* Text,FString Detail=FString(),bool Enabled=true) {
+        Result.Add(FPatrolButton{U,Y+V,W,H,Text,Detail,Enabled});
+    };
+    if (Page==EPanel::Game)
+    {
+        if (Host || !Online)
+        {
+            Add(X-257,111,250,52,Host ? TEXT("Return to lobby") : TEXT("Play again"));
+            Add(X+7,111,250,52,Remote ? TEXT("Leave crew") : Host ? TEXT("End session") : TEXT("Main menu"));
+        }
+        else Add(X-125,111,250,52,TEXT("Leave crew"));
+    }
+    else if (Page==EPanel::Home)
+    {
+        Add(80,-92,438,65,TEXT("Solo mission"),TEXT("Command all three stations"));
+        Add(80,-19,438,65,TEXT("Create online crew"),TEXT("Get a private code for up to three players"));
+        Add(80,54,438,65,TEXT("Join crew"),TEXT("Enter a room code or paste a LAN invite"));
+        Add(80,127,438,49,TEXT("Practice range"));
+        Add(80,184,438,49,TEXT("Host LAN game"));
+        Add(80,241,438,49,TEXT("Exit game"));
+    }
+    else if (Page==EPanel::Solo)
+    {
+        Add(80,-74,468,84,TEXT("First Contact"),TEXT("Training engagement   /   One Panzer IV"));
+        Add(80,22,468,84,TEXT("Forest Patrol"),TEXT("Seven positions   /   Mixed opposition"));
+        Add(80,140,468,54,TEXT("Back"));
+    }
+    else if (Page==EPanel::Join)
+    {
+        Add(80,58,212,54,TEXT("Join crew"));
+        Add(302,58,228,54,TEXT("Paste invite"));
+        Add(80,124,450,50,TEXT("Back"));
+    }
+    else if (Page==EPanel::Pending) Add(80,74,438,56,TEXT("Cancel"));
+    else if (Page==EPanel::Lobby)
+    {
+        Add(80,225,344,58,Host ? TEXT("Start mission") : TEXT("Waiting for host"),{},Host);
+        Add(80,-185,255,66,Team.mission==Mission::Contact ? TEXT("First Contact"):TEXT("Forest Patrol"),TEXT("MISSION"),Host);
+        Add(345,-185,250,66,Team.view==TeamView::Stations ? TEXT("Station views"):TEXT("Overhead"),TEXT("CREW VIEW"),Host);
+        const TCHAR* Seats[]={TEXT("Driver"),TEXT("Gunner"),TEXT("Commander")};
+        for (int I=0; I<3; ++I)
+        {
+            const int Who=Team.Owner(Seat(I));
+            const FString Info=Who<0 ? TEXT("Available") : Who==Slot ? TEXT("Your seat") :
+                Team.requests[Slot]==Who ? TEXT("Swap requested") : Team.requests[Who]==Slot ? TEXT("Accept swap") :
+                Who==0 ? TEXT("Host") : FString::Printf(TEXT("Player %d"),Who+1);
+            Add(80,-75+I*55.,515,48,Seats[I],Info);
+        }
+        Add(80,111,515,54,Remote ? TEXT("Copy room code") : Host ? TEXT("Copy invite") : TEXT("Decline swap"),
+            Host || Remote ? Invite : TEXT("N   /   Cancel a request"));
+        Add(435,225,160,58,LocalAuthority() ? TEXT("Close room") : TEXT("Leave"));
+    }
+    return Result;
+}
+
+void FPatrolRuntime::Activate(APlayerController& PC, int32 Which)
+{
+    switch (Page)
+    {
+        case EPanel::Home:
+            if (Which==0) Open(EPanel::Solo);
+            if (Which==1) Dial({});
+            if (Which==2) Open(EPanel::Join);
+            if (Which==3) Play(Mission::Range);
+            if (Which==4) HostRoom(PC);
+            if (Which==5) UKismetSystemLibrary::QuitGame(&Owner,&PC,EQuitPreference::Quit,false);
+            break;
+        case EPanel::Solo:
+            if (Which==0) Play(Mission::Contact);
+            if (Which==1) Play(Mission::Patrol);
+            if (Which==2) Open(EPanel::Home);
+            break;
+        case EPanel::Join:
+            if (Which==0) JoinRoom(PC);
+            else if (Which==1)
+            {
+                FString Pasted;
+                FPlatformApplicationMisc::ClipboardPaste(Pasted);
+                JoinText=Pasted.TrimStartAndEnd().Left(96);
+                Menu=0;
+            }
+            else Open(EPanel::Home);
+            break;
+        case EPanel::Pending: GoHome(PC); break;
+        case EPanel::Lobby:
+            if (Which==0 && Host) Submit(Action::Start);
+            if (Which==1 && Host) Submit(Action::ToggleMission);
+            if (Which==2 && Host) Submit(Action::ToggleView);
+            if (Which>=3 && Which<6) Submit(Action::Choose,{double(Which-3),0.,0.});
+            if (Which==6)
+            {
+                if (Host || Remote)
+                {
+                    FPlatformApplicationMisc::ClipboardCopy(*Invite);
+                    Report(Remote?TEXT("Code copied. Share it privately with your crew."):TEXT("LAN invite copied."));
+                }
+                else Submit(Action::Decline);
+            }
+            if (Which==7) GoHome(PC);
+            break;
+        case EPanel::Game:
+            if (DeathTime<.48) return;
+            if (Which!=0 || (Online && !Host)) GoHome(PC);
+            else if (Host) Submit(Action::Lobby);
+            else Reset();
+            break;
+    }
+}
+
+void FPatrolRuntime::FrontInput(APlayerController& PC)
+{
+    const auto Tap=[&](FKey K){ return PC.WasInputKeyJustPressed(K); };
+    const auto Held=[&](FKey K){ return PC.IsInputKeyDown(K); };
+    if (Page==EPanel::Pending)
+    {
+        auto* GI=Owner.GetGameInstance<UPatrolInstance>();
+        // Let the engine finish its pending disconnect first. Calling
+        // OpenLevel in the same tick can discard the original failure.
+        if (!GI->Failure.IsEmpty() && FPlatformTime::Seconds()-GI->FailureAt>.6)
+        {
+            if (Online) UGameplayStatics::OpenLevel(&PC,FName(TEXT("/Engine/Maps/Entry")),true);
+            else
+            {
+                if (GEngine) GEngine->CancelPending(PC.GetWorld());
+                Open(EPanel::Home);
+                Report(GI->Failure);
+            }
+            return;
+        }
+        if (PageTime>22.)
+        {
+            GoHome(PC);
+            Report(TEXT("The crew didn't respond. Check your invite."));
+            return;
+        }
+    }
+    if (Tap(EKeys::Escape))
+    {
+        if (Page==EPanel::Solo || Page==EPanel::Join) Open(EPanel::Home);
+        else if (Page==EPanel::Home) Menu=5;
+        else if (Page==EPanel::Lobby) Menu=7;
+        else if (Page==EPanel::Game && Host) Submit(Action::Lobby);
+        else GoHome(PC);
+        return;
+    }
+    if (Page==EPanel::Join)
+    {
+        if (Held(EKeys::LeftControl)||Held(EKeys::RightControl))
+        {
+            if (Tap(EKeys::V)) Activate(PC,1);
+            if (Tap(EKeys::A)) JoinText.Reset();
+            return;
+        }
+        const bool Shift=Held(EKeys::LeftShift)||Held(EKeys::RightShift);
+        if (Tap(EKeys::BackSpace) && !JoinText.IsEmpty()) JoinText.LeftChopInline(1);
+        if (Tap(EKeys::Delete)) JoinText.Reset();
+        if (JoinText.Len()<96)
+        {
+            const FKey Digits[]={EKeys::Zero,EKeys::One,EKeys::Two,EKeys::Three,EKeys::Four,EKeys::Five,EKeys::Six,EKeys::Seven,EKeys::Eight,EKeys::Nine};
+            const FKey Pad[]={EKeys::NumPadZero,EKeys::NumPadOne,EKeys::NumPadTwo,EKeys::NumPadThree,EKeys::NumPadFour,EKeys::NumPadFive,EKeys::NumPadSix,EKeys::NumPadSeven,EKeys::NumPadEight,EKeys::NumPadNine};
+            for (int32 I=0;I<10;++I)
+                if (Tap(Digits[I])||Tap(Pad[I])) JoinText.AppendChar(I==3 && Shift ? '#' : TCHAR('0'+I));
+            for (TCHAR C='A'; C<='Z'; ++C)
+                if (Tap(FKey(FName(*FString::Chr(C))))) JoinText.AppendChar(C);
+            if (Tap(EKeys::Period)||Tap(EKeys::Decimal)) JoinText.AppendChar('.');
+            if (Tap(EKeys::SpaceBar)) JoinText.AppendChar('#');
+            if (Tap(EKeys::Semicolon)) JoinText.AppendChar(':');
+            if (Tap(EKeys::Hyphen)) JoinText.AppendChar('-');
+        }
+    }
+    else
+    {
+        if (Tap(EKeys::M))
+        {
+            Muted=!Muted;
+            Sound.Mute(Muted);
+            Report(Muted?TEXT("Sound off"):TEXT("Sound on"));
+        }
+        if (Page==EPanel::Lobby)
+        {
+            if (Tap(EKeys::One)) Submit(Action::Choose,{0.});
+            if (Tap(EKeys::Two)) Submit(Action::Choose,{1.});
+            if (Tap(EKeys::Three)) Submit(Action::Choose,{2.});
+            if (Tap(EKeys::N)) Submit(Action::Decline);
+            if (Tap(EKeys::Y))
+                for (int I=0;I<3;++I) if (Team.requests[I]==Slot)
+                { Submit(Action::Choose,{double(Team.seats[I])}); break; }
+            if (Tap(EKeys::C) && (Host || Remote)) Activate(PC,6);
+            if (Tap(EKeys::A) && Host && Invites.Num()>1)
+            {
+                InviteIndex=(InviteIndex+1)%Invites.Num();
+                Invite=Invites[InviteIndex];
+                Report(FString::Printf(TEXT("Address %d of %d. Press C to copy this invite."),InviteIndex+1,Invites.Num()));
+            }
+            if (Tap(EKeys::V) && Host) Submit(Action::ToggleView);
+        }
+        if (Page==EPanel::Game && Tap(EKeys::R) && DeathTime>.48)
+        {
+            if (Host) Submit(Action::Start);
+            if (!Online) Reset();
+            return;
+        }
+    }
+
+    const TArray<FPatrolButton> Items=Buttons();
+    if (Items.IsEmpty()) return;
+    Menu=FMath::Clamp(Menu,0,Items.Num()-1);
+    const bool Click=Tap(EKeys::LeftMouseButton);
+    FVector2D Pos;
+    int32 Hover=INDEX_NONE;
+    if (!CombatChecking && TestRole.IsEmpty() && PC.GetMousePosition(Pos.X,Pos.Y))
+    {
+        for (int32 I=0; I<Items.Num(); ++I)
+            if (Items[I].Enabled && Items[I].Contains(Pos/Layout::Scale(Width,Height))) Hover=I;
+        if (Hover!=INDEX_NONE && (Click || (MenuPointer.X>=0. && Pos!=MenuPointer))) Menu=Hover;
+        MenuPointer=Pos;
+    }
+    const int32 Move=int(Tap(EKeys::Down)||Tap(EKeys::Right)||Tap(EKeys::Tab)||(Page!=EPanel::Join && Tap(EKeys::S)))
+        -int(Tap(EKeys::Up)||Tap(EKeys::Left)||(Page!=EPanel::Join && Tap(EKeys::W)));
+    if (Move)
+        do { Menu=(Menu+Items.Num()+Move)%Items.Num(); } while (!Items[Menu].Enabled);
+    if (Items[Menu].Enabled && ((Click && Hover!=INDEX_NONE) || Tap(EKeys::Enter)
+        || (Page!=EPanel::Join && Tap(EKeys::SpaceBar)))) Activate(PC,Menu);
+}

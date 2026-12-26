@@ -1,8 +1,16 @@
 # Ardennes · Forest Patrol
 
+## Windows playtest
+
+[Download the Windows launcher](https://github.com/andysterks/ww2-tank/releases/latest/download/ForestPatrol-Launcher.exe) · [Playtest terms](Unreal/Playtest.txt) · [Controls and build instructions](Unreal/README.md)
+
+Open **ForestPatrol-Launcher.exe** on a 64-bit Windows PC. Use this launcher each time you play to get game updates. For online co-op, select **Create online crew**, copy the private code with **C** and have your teammates enter it under **Join crew**. Two or three people share a Sherman. Choose individual stations or overhead cameras before starting. Players need the same Windows version. The browser edition uses separate rooms.
+
+## Browser game
+
 [Play Forest Patrol](https://tanks.sterkowitz.com/) · [Crew a Sherman](https://tanks.sterkowitz.com/#crew) · [Form a platoon](https://tanks.sterkowitz.com/#coop)
 
-## Play together
+### Play together in the browser
 
 Open **Co-op**, choose **Crew Mode** or **Platoon**, enter a call sign and create a room. Share its invite link, QR code or six-character code with friends. Phones, tablets and computers can play together on different networks. The host chooses the season and enemy tactics. Move or fire to start the action.
 

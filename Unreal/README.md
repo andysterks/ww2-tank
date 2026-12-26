@@ -1,0 +1,117 @@
+# Ardennes · Forest Patrol
+
+This Windows 64-bit Unreal Engine 5.9 playtest puts up to three players in an M4A3 Sherman. It includes solo missions, hosted online crews and direct LAN sessions. The browser game has separate rooms.
+
+## Play
+
+[Get the launcher](https://github.com/andysterks/ww2-tank/releases/latest/download/ForestPatrol-Launcher.exe), review the [playtest terms](Playtest.txt) and select **Install and play**. Open the launcher every time you play. It checks for a newer signed game package on GitHub, installs a new version when available and keeps a previous build. Updates download the full Windows ZIP. A failed check offers the installed copy. Launching a portable ZIP directly skips updates. Unreal Editor is only needed for development. The launcher and game executables do not have a Windows publisher certificate.
+
+* **First Contact** starts on the road with one Panzer IV. In solo play press **3** to try the gun sight. Moving, shooting, marking a target or opening the hatch starts combat. The gun begins loaded with AP and pointed at the Panzer. Adjust your second shot for its movement. Impacts are loud inside the Sherman, so start at low volume.
+* **Forest Patrol** has seven positions on a loop with a logging road across the middle. Expect a Panzer IV, a Luchs, a Panther, a Tiger, two Panzerschreck teams and an 88 mm PaK 43. Follow the road past disabled vehicles. The brass diamond gives a rough direction to the next engagement or an active mark. The map shows known contacts and wrecks.
+* **Practice range** keeps the original six striped boards and HE practice ammunition. There is no opposition. The original standalone Phase 1 build, when available, is under `Builds\Phase1\Windows`.
+
+The default window is 1600 × 900. **Alt + Enter** switches fullscreen. The renderer uses FXAA and extra samples at lower resolutions. Motion blur is disabled.
+
+## Form a crew
+
+1. Start the launcher on each Windows PC. The first player selects **Create online crew**.
+2. Choose **Copy room code** or press **C**. Send the eight characters privately. Anyone who knows the code can take an open seat.
+3. Each teammate chooses **Join crew**, pastes with **Ctrl + V** and presses **Enter**.
+4. Click a seat or press **1**, **2** or **3**. Request a swap by selecting an occupied seat. The other player accepts with **Y** or by selecting the requesting player's seat. **N** declines or cancels.
+5. The host picks the mission and crew view. **Station views** gives each player their own optics and lets the commander open the hatch. **Overhead** puts everyone above the shared tank with independent orbits. Click **Start mission**.
+
+The default order is driver, gunner, commander. When the commander is absent the gunner can mark. Only the host can restart or return the crew to the lobby. If the online host leaves, another player takes over. The server expires unattended rooms after ten minutes and closes an empty room immediately. The game uses a secure WebSocket on tanks.sterkowitz.com. No port forwarding is required.
+
+For a **LAN** session, use **Host LAN game** and **Copy invite**. **A** cycles local addresses. Teammates on the same network paste the entire invite under **Join crew**. The host computer runs the game on UDP port 7777 and must remain connected.
+
+## Controls
+
+| Input | Action |
+| --- | --- |
+| W / S | In driving views, drive or reverse. An opposite command brakes before changing gear. |
+| A / D | In driving views, steer. A stationary turn creeps around one track. |
+| Space / Shift | Brake / slow driving and fine aim |
+| 1 / 2 / 3 / 4 | Solo combat views — overhead, driver, gunner, commander |
+| V | Cycle available views. Co-op follows the host's camera choice and seat permissions. |
+| WASD in the gunner's sight | A and D traverse, W raises the gun, S lowers it. A dedicated overhead gunner can also use WASD. |
+| Arrow keys | Traverse and elevate the main gun in overhead or gunner view |
+| Mouse | Scan from the periscope or cupola, or aim the mounted .50 |
+| E with hatch fully open | Mount or dismount the roof gun. Hold left click or F for a burst. |
+| Hold right mouse overhead | Orbit and tilt the camera |
+| Wheel | Adjust overhead distance or magnification |
+| Right click | Recenter the driver's periscope, cycle gun sights or toggle binoculars when outside |
+| O | Open or shut the commander's hatch from the commander's station |
+| Z | Toggle binoculars above the hatch or cycle the gunner's magnification |
+| Left click or F | Fire from overhead or the gunner's seat. Mark from the commander's optics. |
+| B | Switch AP and HE |
+| J / X | Mark the sighted position / clear the mark |
+| G | Lay the gun on the current mark |
+| T | Driver holds to repair a module while stopped |
+| C | Center view and gun |
+| N | Toggle the field map. The battle continues. |
+| M / Tab | Mute audio / hide instruments |
+| R | Restart as solo player or host |
+| Esc or H | Controls and menu. Pauses solo play. Crew battles continue. |
+
+The gun reloads in 4.8 seconds. Switching to a different round takes at least 2.4 seconds. Tap to make small corrections. Holding the key accelerates from 1.35 to 11.5 degrees per second at 1×. Zooming and holding Shift reduce the rate. The turret dial shows the actual direction relative to the hull. Check the impact ring before firing. A mark lasts 12 seconds and stays at the position that was sighted, so check for movement before firing.
+
+### Vision and exposure
+
+**2** puts the driver behind a narrow periscope. The two gauges show mph and engine speed in hundreds of rpm. Use the mouse or arrow keys to scan. **4** lets the commander look around through six fixed vision blocks. A pillar can block a mark. **Tab** hides the instruments and leaves the glass in place.
+
+From the commander's station, press **O** to open the hatch. Once outside, right-click or press **Z** for 4× binoculars and use the wheel to adjust magnification. Press **F** to mark and **O** to take cover. Allow time to duck. Leaving the station starts closing the hatch if you control it. In co-op, select **Station views** in the lobby to use the hatch. The overhead crew option keeps everyone inside.
+
+The .50 takes 2.4 seconds to mount and 1.65 seconds to dismount. The commander is exposed during both actions. **O** orders the commander back under armor, including time to leave the gun. There are 100 rounds per belt and two spares. Target exposed infantry and gun crews.
+
+An exposed commander can be killed by a shell, a nearby turret impact, a tank machine gun or an infantry rifle. The crew loses spotting and its current mark until the next mission or restart. A player with no other controls can press **V** to watch the driver or gunner. The rest of the crew can keep fighting.
+
+### Fire and damage
+
+Watch the short tracer from the real muzzle to the impact. Sparks and a scrape indicate a deflection. A penetrating round leaves a blackened hole and venting smoke on the struck part. Turret marks move with the turret. The Sherman takes damage the same way and the crew hears a separate steel impact inside the hull.
+
+The model distinguishes hull and turret facings, plate slope, incoming direction and tread width. A low shot between the tracks hits the hull. A track hit can immobilise a tank with little hull damage. Side and rear penetrations hit German vehicles harder. A penetrating rear hull hit can damage an engine and a turret hit can interrupt return fire. These are simplified zones with tuned hit points and module effects.
+
+AP needs to strike an infantryman directly. HE fragmentation reaches around shrubs and thin fencing, while solid cover can shield a target. Foliage stops a shell even when the overhead camera hides branches. A direct hit knocks an individual down. Nearby blasts can throw men, limbs, helmets and equipment. Fallen infantry and gun crews stay on the ground until a reset. The remains are visual and do not stop a shot.
+
+A damaged track stops the tank. Engine damage limits power and a traverse fault slows the turret. Wait five seconds after a penetrating hit, then stop and hold **T** for 14 seconds per damaged module. Movement or firing interrupts the repair. Hull points do not regenerate.
+
+## Build and check
+
+Install the Windows version of Unreal Engine 5.9, Visual Studio 2022 Build Tools with MSVC 14.44 for x64 and Windows SDK 10.0.22621.0 or a compatible newer SDK. Set `UE_59_ROOT` to the engine installation folder for a nonstandard location. Run these in PowerShell from this folder.
+
+```powershell
+python -m pip install -r Tools/requirements.txt
+.\Build.ps1 Test
+.\Build.ps1 Editor
+.\Build.ps1 Assets
+.\Build.ps1 Play
+.\Build.ps1 Check
+.\Build.ps1 Package
+.\Build.ps1 Verify
+.\Build.ps1 Verify -UHD
+.\Build.ps1 BattleCheck
+.\Build.ps1 BattleCheck -UHD
+.\Build.ps1 CrewCheck
+.\Build.ps1 HostedCheck
+.\Build.ps1 Zip
+```
+
+* **Test** compiles the simulation and mesh tests with MSVC. The tests cover a complete patrol, impact locations, armor, repairs, rifle and shell exposure, HE cover, AP precision, falls against solid scenery, late joins, vehicle geometry, crew authority, input expiry and network state decoding.
+* **Editor** builds the Unreal module. **Play** runs the game in a separate editor game window. The world is created at runtime, so the map is empty in the editor viewport before Play.
+* **Check** tests the original driving range with controller events in the rendered editor build.
+* **Package** creates a Shipping build in `Builds\Phase3\Windows`. Use `-Archive` for a different parent directory and pass the same directory to package checks and **Zip**.
+* **Verify** checks the packaged range, including driving frame times. **BattleCheck** checks menus, camera controls, hatch risk, infantry casualties, tracer flight, armor damage, victory and defeat. Reports and screenshots are under `Saved\PackageCheck` and `Saved\BattleCheck`. The UHD runs use separate directories with a `4K` suffix.
+* **CrewCheck** runs separate packaged game processes on the same PC using loopback only. It checks a declined code, two-person overhead play, three independent stations, shared tank and infantry damage, hatch state, mission outcomes, reset and disconnect recovery. It does not validate a particular router or internet connection. Reports and screenshots are under `Saved\CrewCheck`. Run `.\Tests\Crew.ps1 -Archive .\Builds\Phase3 -Group Trio` to check that group alone.
+* **HostedCheck** starts the standalone server and three packaged game processes. From the repository root run **npm ci**, **npm run build** and **npm run test:hosted** before this check. The build verifies and caches wasi-sdk 35 for x64 Linux or Windows. Set WASI_SDK_PATH for a local SDK. The public smoke test uses the real service and a fresh private code via **.\Tests\Hosted.ps1 -Archive .\Builds\Phase3 -Live**.
+* **Zip** creates a portable Windows archive with the quick start and playtest terms. See the [launcher guide](Launcher/README.md) for publishing.
+* **Preview** optionally records 29 seconds of scripted gameplay in the renderer, including the game audio mix. Supply a Python environment with `imageio-ffmpeg` using `.\Build.ps1 Preview -Python path\to\python.exe`. The raw frames use about 2–3 GB under `Saved\PatrolFootage2`.
+
+The repository includes the artwork generators and original sound clips. **Assets** creates the textures, materials and sounds in `Content/Patrol`. Pass `-Python path\to\python.exe` for an alternate Python environment. A first **Package** or **Play** also runs the generators if needed. The game contains its assets and works offline in solo mode.
+
+## Implementation
+
+The simulation uses metres, radians and a fixed 10 ms step. `Simulation/Field` defines the terrain and scenery collision. `Sherman` handles suspension, tracks, turret and live rounds. `Battle` and `EnemyAI` implement the encounters. These are gameplay approximations. The Sherman has a road patrol cap of 6 m/s and a damped hull over twelve wheel probes. Armor values describe simplified zones. Damage, movement and reloads are tuned for play.
+
+`Crew` assigns seats and combines their controls on the server. `Snapshot` encodes a bounded state for each client. `PatrolNetwork` and `PatrolSession` use Unreal listen-server travel, controller RPCs, reliable mission and scenery changes, and interpolated motion for LAN play. Online crews use PatrolHosted and a versioned binary protocol. The same C++ simulation runs inside an isolated WebAssembly worker in the Node server. Every client sends control input. The server advances the shared scene, resolves fire and broadcasts authoritative snapshots and events. Clients build the same seeded forest locally. `Art`, `PatrolScene`, `PatrolOpposition`, `PatrolAudio` and the HUD handle presentation.
+
+The [U.S. Army M4A3 manual](https://www.theshermantank.com/wp-content/uploads/2015/12/TM9-752-TANK-MEDIUM-M4A3-44.pdf#page=63) informed the rotating driver's periscope. The commander uses a [late Sherman all-around cupola](https://www.theshermantank.com/tag/all-around-cupola/) with [six vision blocks](https://ciar.org/ttk/mbt/afv_weapons_profile_pack/afv_weapons_profile_29__m4_medium_sherman.pdf#page=11). The aperture sizes, camera heights, magnification and exposure timing are approximations for play. The [community tank guide](https://docs.google.com/document/d/e/2PACX-1vTRPcgmWKL4FP4cU8pPE4Z9yzcPFTjtpY7zCn56OAlNkzKA8DWcVM5IQJdSgeCdDKs8-vqbS8PSxDAz/pub) informed the distinction between a mobility hit and a penetrating hit. The simulation has its own armor and damage calculations.

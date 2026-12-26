@@ -30,8 +30,10 @@ jobs:
         run: npm ci
       - name: Test simulation, rooms and transport
         run: npm test
-      - name: Build browser game and self-contained Node server
+      - name: Compile shared C++ battle simulation, browser game and Node server
         run: npm run build
+      - name: Test hosted Windows crews and game rules
+        run: npm run test:hosted
       - name: Exercise desktop and touch controls
         run: npm run test:browser
       - name: Verify AP accuracy and HE effects on desktop and touch

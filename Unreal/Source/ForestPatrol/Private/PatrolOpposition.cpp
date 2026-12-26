@@ -1,0 +1,186 @@
+#include "PatrolScene.h"
+#include "Components/InstancedStaticMeshComponent.h"
+#include "ProceduralMeshComponent.h"
+
+namespace Patrol::View
+{
+void Scene::Armor(DamageView& State,Unit Kind,const Wear& Hits,int Health,uint8 Faults,
+    const FTransform& Hull,const FTransform& Top,double Dt)
+{
+    const bool Wreck=!Health;
+    const bool ShermanHull=Kind==Unit::Sherman;
+    const bool Rebuild=State.Last!=Hits || State.Wreck!=Wreck;
+    if (Rebuild)
+    {
+        State.Last=Hits;
+        State.Wreck=Wreck;
+        State.Heat=1.;
+        State.SmokeTime=0.;
+    }
+    State.Heat=std::max(0.,State.Heat-Dt*.74);
+    State.SmokeTime-=Dt;
+    for (int I=0;I<2;++I)
+    {
+        auto*& Skin=State.Skin[I];
+        const auto& Parent=I?Top:Hull;
+        if (Rebuild)
+        {
+            // German wrecks have dedicated burnt models. Live vehicles keep
+            // the original hull and a close-fitting scorch layer per part.
+            const auto Burn=Wreck && !ShermanHull ? Art::DamageSkin{} : Art::Damage(Kind,Hits,I!=0,Wreck);
+            if (!Skin && !Burn.surface.vertices.empty()) Skin=Procedural(Art::SurfaceType::Paint,false);
+            if (Skin) DrawMesh(Skin,Burn.surface);
+            State.Leaking[I]=Burn.breached;
+            State.Vent[I]=Burn.vent;
+        }
+        if (!Skin) continue;
+        if (!Skin->IsVisible()) Skin->SetVisibility(true);
+        Skin->SetWorldTransform(Parent,false,nullptr,ETeleportType::TeleportPhysics);
+        if (State.Leaking[I] && State.SmokeTime<=0. && State.Heat>0.)
+        {
+            const Vec P=Metres(Parent.TransformPosition(Cm(State.Vent[I])));
+            Puff(P,{.28,.27,Seed.Range(1.6,3.9)},.21+.126*State.Heat,.98,0x372f27);
+            Puff(P,{0.,0.,.061},.131+.11*State.Heat,.23,0xff6717,true);
+        }
+    }
+    if (State.SmokeTime<=0.) State.SmokeTime=.067;
+    if (Kind==Unit::Gun88 || (Wreck && !ShermanHull)) return;
+    const auto& Spec=Stats(Kind);
+    const double Severity=1.-double(Health)/Spec.hp;
+    const bool Engine=Faults&EngineFault;
+    if (!Wreck && !Engine && !Hits.Pierced() && Severity<.43) return;
+    State.Drift-=Dt;
+    if (State.Drift>0.) return;
+    const double Density=Engine ? .86 : std::max(.27,Severity);
+    State.Drift=Seed.Range(.113,.167)/(Density+.35);
+    const Vec P=Metres(Hull.TransformPosition(Cm({-.343*Spec.length,-.58,Spec.bodyHeight+.081})));
+    const auto Tint=Art::Mix(0x797972,0x21201d,Clamp(Density*1.21+Seed.Range(-.13,.13)));
+    Puff(P,{.31,-.72,Seed.Range(2.1,3.2)+Density*4.8},(.43+Density*.71)*Seed.Range(.76,1.22),
+        Seed.Range(1.65,2.41)+Density*1.3,Tint);
+    if (Wreck || Severity>.67 || Engine)
+        Puff(P+Vec{0,0,.06},{0.,-.25,1.5},Wreck?.99:Seed.Range(.21,.44),.48,0xff6812,true);
+}
+
+void Scene::Opposition(const Field& Land, const Battle& War, const Sherman& Tank, bool ObserverView, double Dt)
+{
+    const auto& H=Tank.hull;
+    const FTransform Hull=Transform({H.position,H.yaw,H.pitch.value,H.roll.value});
+    const FTransform Top=Transform({{RingX,0,TurretBase},Tank.gun.bearing})*Hull;
+    BrokenSide=(War.damage&TrackFault) ? War.wear.TrackSide() : 0;
+    Armor(Damage[0],Unit::Sherman,War.wear,War.health,War.damage,Hull,Top,Dt);
+    // The hinged door is mounted on the turret. Look through the glass
+    // without drawing the observer's own face or visor in front of the lens.
+    const FTransform Ring=Transform({{RingX,0,TurretBase},Tank.gun.bearing});
+    const double Swing=Smooth(0.,.68,War.hatch)*2.59;
+    const FTransform Hinge=Transform({{-.331,.749,CupolaHinge},0.,0.,Swing})*Ring;
+    Lid->UpdateInstanceTransform(0,Hinge,false,true,true);
+    Lid->SetVisibility(!ObserverView || War.Outside());
+    const double Amount=War.mg.Raised();
+    const double Traverse=Tank.gun.bearing+Amount*Wrap(War.mg.bearing-Tank.gun.bearing);
+    const Vec Mount=H.Inverse(War.mg.Pivot(Tank)-H.position);
+    const double Pitch=Amount*War.mg.elevation;
+    const Vec Kick=Direction(Traverse,Pitch)*RoofRecoil;
+    Pedestal->UpdateInstanceTransform(0,Transform({Mount,Traverse}),false,true,true);
+    Receiver->UpdateInstanceTransform(0,Transform({Mount-Kick,Traverse,Pitch}),false,true,true);
+    // Keep the stowed gun out of the six protected vision blocks.
+    Receiver->SetVisibility(!ObserverView || War.Outside());
+    Pedestal->SetVisibility(!ObserverView || War.Outside());
+    RoofRecoil=std::max(0.,RoofRecoil-Dt*.28);
+    const bool Up=War.commanderAlive && War.hatch>.47 && !ObserverView;
+    Lookout->SetVisibility(Up);
+    if (Up)
+    {
+        const Vec Eyes=H.Inverse(War.CommanderEye(Tank)-H.position);
+        Lookout->UpdateInstanceTransform(0,Transform({Eyes-Vec{0,0,.598},Traverse}),false,true,true);
+    }
+    if (Tank.gun.inFlight) Shots[0].Visit(Tank.gun.projectile);
+    bool UpdateFallen=false;
+    for (int Id=0; Id<MaxEnemies; ++Id)
+    {
+        Defender& D=Opponents[Id];
+        const Enemy& E=War.units[Id];
+        if (E.inFlight) Shots[Id+1].Visit(E.projectile);
+        if (Id<War.count && !E.Tank()) for (int I=0;I<2;++I)
+        {
+            const auto& Loss=E.fallen[I];
+            if (Loss.cause==Fall::None || FallenSlots[Id][I]) continue;
+            FallenSlots[Id][I]=true;
+            FallenCrew.AddDefaulted_GetRef().Start(Loss,uint32(Id*137+I+271),&Land);
+            UpdateFallen=true;
+        }
+        const bool Visible=Id<War.count && (E.p-Tank.hull.position).FlatSq()<Square(158.);
+        if (!Visible)
+        {
+            if (D.Visible)
+            {
+                for (auto* Mesh : D.Pieces) if (Mesh) Mesh->SetVisibility(false);
+                for (auto* Skin:Damage[Id+1].Skin) if (Skin) Skin->SetVisibility(false);
+            }
+            D.Visible=false;
+            continue;
+        }
+        if (!D.Built)
+        {
+            for (int I=0; I<Art::EnemyParts; ++I)
+                D.Pieces[I]=Batch(Art::EnemyShape(E.kind,Art::Layer(I)),Art::SurfaceType::Paint,false,164.);
+            D.Built=true;
+        }
+        if (!D.Visible)
+            for (auto* Mesh : D.Pieces) if (Mesh) Mesh->SetVisibility(true);
+        const bool Burning=E.kind!=Unit::Rocket && !E.Up();
+        const bool Abandoned=E.kind==Unit::Gun88 && E.fallen[0].cause==Fall::Shot &&
+            E.fallen[1].cause==Fall::Shot && !E.wear.count;
+        if (Burning && !Abandoned && (D.Embers-=Dt)<0.)
+        {
+            D.Embers=Seed.Range(.095,.155);
+            const auto& Spec=Stats(E.kind);
+            const Vec P=E.p-Direction(E.yaw)*(Spec.length*.34)
+                +Vec{0.,0.,E.kind==Unit::Gun88 ? .83 : Spec.bodyHeight+.21};
+            Puff(P,{.22,.46,Seed.Range(4.8,7.4)},Seed.Range(1.2,1.82),Seed.Range(2.6,4.8),
+                Seed.Unit()>.5?0x252522:0x403934);
+            Puff(P+Vec{Seed.Range(-.21,.21),Seed.Range(-.21,.21),.092},{.09,.17,Seed.Range(1.4,3.3)},
+                Seed.Range(.86,1.46),Seed.Range(.35,.72),Seed.Unit()>.4?0xff6412:0xffb028,true);
+        }
+        if (std::abs(E.drive)>1.4 && E.Tank() && Seed.Unit()<Dt*6.)
+            Puff(E.p+Direction(E.yaw)*(E.drive>0.?2.6:-2.6)+Vec{0,0,.32},
+                 {0.,.16,.52},.821,.72,0x96785a);
+        const Enemy& Last=D.Last;
+        const bool BaseChanged=!D.Visible || E.hp!=Last.hp || E.members!=Last.members || E.damage!=Last.damage || E.wear!=Last.wear || E.travelled!=Last.travelled ||
+            (E.p-Last.p).FlatSq()>.00001 || Last.yaw!=E.yaw || E.intent!=Last.intent;
+        const bool Changed=BaseChanged || Last.aim!=E.aim || Last.elevation!=E.elevation || Last.recoil!=E.recoil;
+        if (Changed) Art::Assemble(E,D.Rig);
+        if (E.kind!=Unit::Rocket)
+        {
+            const auto Base=Burning ? Art::Layer::BurntHull : Art::Layer::Hull;
+            const auto Head=Burning ? Art::Layer::BurntTurret : Art::Layer::Turret;
+            Armor(Damage[Id+1],E.kind,E.wear,E.hp,E.damage,Transform(D.Rig[int(Base)].front()),
+                Transform(D.Rig[int(Head)].front()),Dt);
+        }
+        if (!Changed) continue;
+        TArray<FTransform,TInlineAllocator<212>> Poses;
+        for (int I=0; I<Art::EnemyParts; ++I)
+        {
+            auto* Component=D.Pieces[I];
+            if (!Component) continue;
+            if (!BaseChanged && (I==int(Art::Layer::Disc) || I==int(Art::Layer::Hull) || I==int(Art::Layer::Link))) continue;
+            Poses.Reset();
+            for (const auto& Item : D.Rig[I]) Poses.Add(Transform(Item));
+            if (Component->GetInstanceCount()!=Poses.Num())
+            {
+                Component->ClearInstances();
+                if (!Poses.IsEmpty()) Component->AddInstances(TArray<FTransform>(Poses),false,false,false);
+            }
+            else if (!Poses.IsEmpty()) Component->BatchUpdateInstancesTransforms(0,MakeArrayView(Poses),false,true,true);
+        }
+        D.Last=E;
+        D.Visible=true;
+    }
+    for (auto& Person:FallenCrew) UpdateFallen|=Person.Advance(Dt);
+    if (UpdateFallen)
+    {
+        Art::Mesh Remains;
+        for (const auto& Person:FallenCrew) Person.Draw(Remains);
+        DrawMesh(FallenMesh,Remains);
+    }
+}
+}

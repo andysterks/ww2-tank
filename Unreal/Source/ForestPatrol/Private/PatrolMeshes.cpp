@@ -1,0 +1,134 @@
+#include "PatrolScene.h"
+#include "PatrolMode.h"
+#include "Components/InstancedStaticMeshComponent.h"
+#include "Engine/StaticMesh.h"
+#include "MeshDescription.h"
+#include "MeshDescriptionBuilder.h"
+#include "ProceduralMeshComponent.h"
+#include "StaticMeshAttributes.h"
+
+namespace Patrol::View
+{
+static FColor LinearBytes(Art::Color Color)
+{
+    // Vertex colours arrive as normalised bytes in the material. Convert
+    // the palette from sRGB once. A zero high byte denotes opaque colours.
+    const FColor Palette(uint8(Color>>16),uint8(Color>>8),uint8(Color),uint8(Color>>24) ? uint8(Color>>24) : 255);
+    return FLinearColor::FromSRGBColor(Palette).ToFColor(false);
+}
+
+static FVector Tangent(const FVector& Normal)
+{
+    const FVector Ref = FMath::Abs(Normal.Z) < .93 ? FVector::UpVector : FVector::RightVector;
+    return FVector::CrossProduct(Ref, Normal).GetSafeNormal();
+}
+
+static void Setup(UPrimitiveComponent* Primitive)
+{
+    Primitive->SetMobility(EComponentMobility::Movable);
+    Primitive->SetCanEverAffectNavigation(false);
+    Primitive->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+    Primitive->SetGenerateOverlapEvents(false);
+    Primitive->SetReceivesDecals(false);
+}
+
+UInstancedStaticMeshComponent* Scene::Batch(const Art::Mesh& Shape, Art::SurfaceType Material, bool AttachToTank, double Range)
+{
+    if (Shape.vertices.empty()) return nullptr;
+    UStaticMesh* Asset = NewObject<UStaticMesh>(&Owner, NAME_None, RF_Transient);
+    UMaterialInterface* Shader = Materials[int(Material)];
+    Asset->GetStaticMaterials().Add(FStaticMaterial(Shader,TEXT("Surface")));
+    FMeshDescription Data;
+    FStaticMeshAttributes Attributes(Data);
+    Attributes.Register();
+    FMeshDescriptionBuilder Builder;
+    Builder.SetMeshDescription(&Data);
+    Builder.SetNumUVLayers(1);
+    const FPolygonGroupID Group = Builder.AppendPolygonGroup(TEXT("Surface"));
+    TArray<FVertexInstanceID> Instances;
+    Instances.Reserve(int32(Shape.vertices.size()));
+    for (const auto& V : Shape.vertices)
+    {
+        const auto Id = Builder.AppendInstance(Builder.AppendVertex(Cm(V.Point())));
+        const FVector N = Axis(V.Normal());
+        Builder.SetInstanceTangentSpace(Id,N,Tangent(N),1.f);
+        Builder.SetInstanceUV(Id,FVector2D(V.u,V.v),0);
+        // BuildFromMeshDescriptions encodes to sRGB when packing its stream.
+        const FLinearColor C = FLinearColor::FromSRGBColor(LinearBytes(V.color));
+        Builder.SetInstanceColor(Id,FVector4f(C.R,C.G,C.B,C.A));
+        Instances.Add(Id);
+    }
+    const auto& I = Shape.indices;
+    for (size_t K=0; K<I.size(); K+=3)
+        Builder.AppendTriangle(Instances[I[K]],Instances[I[K+2]],Instances[I[K+1]],Group);
+
+    UStaticMesh::FBuildMeshDescriptionsParams Params;
+    Params.bFastBuild = true;
+    Params.bCommitMeshDescription = false;
+    Params.bMarkPackageDirty = false;
+    Params.bBuildSimpleCollision = false;
+    Asset->BuildFromMeshDescriptions({&Data}, Params);
+
+    auto* Component = NewObject<UInstancedStaticMeshComponent>(&Owner);
+    Setup(Component);
+    if (AttachToTank) Component->SetupAttachment(Owner.GetRootComponent());
+    Component->SetStaticMesh(Asset);
+    Component->SetMaterial(0,Shader);
+    if (Range > 0.) Component->SetCullDistances(int32(Range*82.), int32(Range*100.));
+    Component->RegisterComponent();
+    return Component;
+}
+
+UProceduralMeshComponent* Scene::Procedural(Art::SurfaceType Material, bool Cast)
+{
+    auto* Component = NewObject<UProceduralMeshComponent>(&Owner);
+    Setup(Component);
+    Component->SetCastShadow(Cast);
+    Component->SetMaterial(0,Materials[int(Material)]);
+    Component->RegisterComponent();
+    return Component;
+}
+
+void DrawMesh(UProceduralMeshComponent* Component, const Art::Mesh& Shape)
+{
+    if (Shape.vertices.empty())
+    {
+        if (Component->GetNumSections()) Component->ClearAllMeshSections();
+        return;
+    }
+    TArray<FVector> Points, Normals;
+    TArray<FVector2D> UV;
+    TArray<FColor> Colors;
+    TArray<int32> Triangles;
+    TArray<FProcMeshTangent> Tangents;
+    const int32 Count = int32(Shape.vertices.size());
+    Points.Reserve(Count);
+    Normals.Reserve(Count);
+    UV.Reserve(Count);
+    Colors.Reserve(Count);
+    Tangents.Reserve(Count);
+    for (const auto& V : Shape.vertices)
+    {
+        Points.Add(Cm(V.Point()));
+        Normals.Add(Axis(V.Normal()));
+        UV.Emplace(V.u,V.v);
+        Colors.Add(LinearBytes(V.color));
+        Tangents.Emplace(Tangent(Normals.Last()),false);
+    }
+    const auto& I = Shape.indices;
+    Triangles.Reserve(int32(I.size()));
+    for (size_t K=0; K<I.size(); K+=3)
+    {
+        Triangles.Add(I[K]);
+        Triangles.Add(I[K+2]);
+        Triangles.Add(I[K+1]);
+    }
+    Component->CreateMeshSection(0,Points,Triangles,Normals,UV,Colors,Tangents,false);
+}
+
+void Instance::Move(const FTransform& Position) const
+{
+    if (Solid) Solid->UpdateInstanceTransform(Index,Position,false,true,true);
+    if (Leaves) Leaves->UpdateInstanceTransform(Index,Position,false,true,true);
+}
+}

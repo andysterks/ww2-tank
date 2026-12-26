@@ -4,17 +4,19 @@ import { join } from 'node:path'
 import { WebSocketServer, WebSocket } from 'ws'
 import { protocol } from '../src/protocol.ts'
 import { Rooms, type Peer } from './rooms.ts'
+import type { Hosted } from './hosted.ts'
 
 interface Options {
   root?: string
   origin?: string
   revision?: string
+  hosted?: Hosted
 }
-export function createApp({ root, origin, revision = 'development' }: Options = {}) {
+export function createApp({ root, origin, hosted, revision = 'development' }: Options = {}) {
   const rooms = new Rooms()
   const html = root ? readFileSync(join(root, 'index.html')) : Buffer.from('Forest Patrol')
   const packed = root ? readFileSync(join(root, 'index.html.gz')) : undefined
-  const health = JSON.stringify({ ok: true, protocol, revision })
+  const health = JSON.stringify({ ok: true, protocol, revision, windows: hosted?.version })
   const server = createServer({ requestTimeout: 10_000, headersTimeout: 8_000 }, (req, res) => {
     const url = req.url?.split('?')[0]
     res.setHeader('X-Content-Type-Options', 'nosniff')
@@ -42,6 +44,7 @@ export function createApp({ root, origin, revision = 'development' }: Options = 
   })
 
   const sockets = new WebSocketServer({ noServer: true, maxPayload: 1024, perMessageDeflate: false })
+  const native = new WebSocketServer({ noServer: true, maxPayload: 28, perMessageDeflate: false })
   const attempts = new Map<string, { count: number; until: number }>()
   server.on('upgrade', (req, socket, head) => {
     const address = origin
@@ -51,17 +54,26 @@ export function createApp({ root, origin, revision = 'development' }: Options = 
       ? req.headers.origin === origin
       : req.headers.origin === 'http://' + req.headers.host
     const fail = (status: string) => socket.end('HTTP/1.1 ' + status + '\r\nConnection: close\r\n\r\n')
-    if (req.url !== '/ws' || !trusted) return fail('403 Forbidden')
+    // Web clients still require the exact configured origin. Native clients
+    // use a separate binary route and a header browser JS cannot add.
+    const client = hosted && req.url === '/patrol' && req.headers['x-forest-patrol'] === 'windows'
+    if (!client && (req.url !== '/ws' || !trusted)) return fail('403 Forbidden')
     const now = Date.now()
     let limit = attempts.get(address)
     if (!limit || limit.until < now) {
       limit = { count: 0, until: now + 60_000 }
       attempts.set(address, limit)
     }
-    if (++limit.count > 40 || sockets.clients.size >= 56) return fail('429 Too Many Requests')
-    sockets.handleUpgrade(req, socket, head, (ws) => sockets.emit('connection', ws, req))
+    const route = client ? native : sockets
+    if (++limit.count > 40 || route.clients.size >= (client ? 18 : 56)) return fail('429 Too Many Requests')
+    route.handleUpgrade(req, socket, head, (ws) => route.emit('connection', ws, req))
   })
   const heartbeat = new WeakSet<WebSocket>()
+  native.on('connection', (ws) => {
+    ws.on('error', () => ws.terminate())
+    ws.on('pong', () => heartbeat.delete(ws))
+    hosted?.accept(ws)
+  })
   sockets.on('connection', (ws) => {
     let closing = false
     const peer: Peer = {
@@ -123,7 +135,7 @@ export function createApp({ root, origin, revision = 'development' }: Options = 
     })
   })
   const pulse = setInterval(() => {
-    for (const ws of sockets.clients) {
+    for (const ws of [...sockets.clients, ...native.clients]) {
       if (heartbeat.has(ws)) {
         ws.terminate()
         continue
@@ -149,7 +161,9 @@ export function createApp({ root, origin, revision = 'development' }: Options = 
   const close = () => {
     clearInterval(timer)
     clearInterval(pulse)
-    for (const ws of sockets.clients) ws.terminate()
+    hosted?.close()
+    for (const ws of [...sockets.clients, ...native.clients]) ws.terminate()
+    native.close()
     sockets.close()
     server.close()
   }

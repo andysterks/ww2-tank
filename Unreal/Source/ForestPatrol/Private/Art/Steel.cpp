@@ -1,0 +1,322 @@
+#include "Art/ShermanArt.h"
+
+namespace Patrol::Art
+{
+constexpr Color Olive = 0x737949, Green = 0x626b40, ArmorGreen = 0x687145, Faded = 0x808351;
+constexpr Color Crease = 0x343826, Black = 0x1e211c, Bright = 0x99996a, Steel = 0x464840;
+constexpr Color Leather = 0x60402b, Canvas = 0x8c8055, Chalk = 0xe7e0be, Glass = 0x203535;
+
+static void Star(Mesh& m, Vec center, Vec right, Vec up, double radius)
+{
+    const auto point = [&](double angle, double r) {
+        return center + right * (std::cos(angle)*r) + up * (std::sin(angle)*r);
+    };
+    for (int j = 0; j < 10; ++j)
+    {
+        const double angle = Pi * (.5+j*.2);
+        m.Tri(center, point(angle,radius*(j%2 ? .39 : 1.)), point(angle+Pi*.2,radius*(j%2 ? 1. : .39)), Chalk);
+    }
+    for (int j = 0; j < 40; ++j)
+    {
+        const double a = Pi*.05*j, b = Pi*.05*(j+1);
+        const double r = radius*1.075;
+        if (j%10 == 7) continue;
+        m.Quad(point(a,r),point(b,r),point(b,r*.93),point(a,r*.93),Chalk);
+    }
+}
+
+static void Handle(Mesh& m, Vec a, Vec b, Vec depth, double r, Color color)
+{
+    m.Tube(a,a+depth,r,color,7);
+    m.Tube(a+depth,b+depth,r,color,7);
+    m.Tube(b+depth,b,r,color,7);
+}
+
+static void Hatch(Mesh& m, Vec p, double radius)
+{
+    const Vec up{0,0,1};
+    m.Tube(p,p+up*.043,radius,Crease,20);
+    m.Tube(p+up*.041,p+up*.075,radius*.92,Olive,20,radius*.88);
+    Handle(m,p+Vec{.061,-.071,.074},p+Vec{.061,.071,.074},{0,0,.043},.012,Green);
+    m.Box(p+Vec{-.066,0,.106},{.117,.189,.069},Green);
+    m.Box(p+Vec{-.002,0,.12},{.014,.147,.036},Glass);
+    m.Box(p+Vec{-radius,0,.067},{.081,.191,.079},ArmorGreen);
+}
+
+static void Roll(Mesh& m, Vec c, double length, double r, Color color)
+{
+    const Vec axis{0,1,0};
+    m.Tube(c-axis*(length*.5),c+axis*(length*.5),r,color,14);
+    for (double s : {-1.,1.})
+    {
+        const Vec band = c + axis * (s*length*.295);
+        m.Tube(band-axis*.027,band+axis*.027,r+.011,Leather,14);
+        m.Box(band + Vec{0.,0.,r+.015},{.064,.067,.012},Steel);
+        const Vec end = c + axis * (length*.5*s);
+        m.Tube(end,end+axis*(s*.024),.89*r,Tint(color,.89),14,.71*r);
+        m.Tube(end+axis*(s*.024),end+axis*(s*.032),.43*r,Tint(color,.82),14);
+    }
+}
+
+static void FuelCan(Mesh& m, Vec p)
+{
+    m.Box(p,{.187,.329,.399},Green);
+    m.Box(p+Vec{0,0,.18},{.199,.341,.039},Faded);
+    m.Box(p-Vec{0,0,.177},{.199,.341,.039},Crease);
+    Handle(m,p+Vec{0,-.128,.197},p+Vec{0,.046,.197},{0,0,.042},.018,Green);
+    for (double side : {-1.,1.})
+        m.Beam(p+Vec{-.095,-.124,.137*side},p+Vec{-.095,.124,-.137*side},.021,.021,Olive);
+    m.Box(p,{.203,.048,.419},Leather);
+}
+
+Mesh BodyMesh()
+{
+    Mesh m;
+    // Cast final-drive housing, sloped glacis and welded upper hull.
+    m.Armor({{-2.58,2.41,.95,.438,.205},{-2.78,2.68,.96,.68,.115},
+        {-2.79,2.67,.972,1.19,.065}}, Green);
+    m.Tube({2.46,-.97,.876},{2.46,.97,.876},.425,ArmorGreen,24);
+    m.Armor({{-2.78,2.806,1.281,1.105,.086},{-2.76,2.62,1.285,1.264,.064},
+        {-2.646,2.156,1.28,1.69,.08},{-.88,2.089,1.267,1.739,.057}},ArmorGreen);
+    m.Box({2.781,0,1.131},{.126,1.91,.074},Olive);
+    for (int i=-8; i<=8; ++i)
+        m.Tube({2.781,.111*i,1.154},{2.781,.111*i,1.19},.021,Steel,6);
+    m.Tube({.28,0,1.68},{.28,0,1.791},1.084,Crease,36);
+    m.Tube({.28,0,1.74},{.28,0,1.797},1.04,Olive,36);
+
+    // Service deck. The slatted grilles remain legible from the high camera.
+    for (double s : {-1.,1.})
+    {
+        const Vec side{0,s,0};
+        m.Box({-.015,1.344*s,1.116},{5.59,.219,.065},Green);
+        for (int i = -4; i < 5; ++i)
+        {
+            m.Box({i*.574,1.46*s,1.116},{.076,.033,.084},Olive);
+            m.Tube({i*.574,1.448*s,1.119},{i*.574,1.489*s,1.119},.017,Steel,6);
+        }
+        m.Box({-1.762,s*.525,1.701},{1.542,.878,.054},Crease);
+        for (int i = 0; i < 17; ++i)
+        {
+            const double x = -2.466+i*.087;
+            m.Box({x,s*.526,1.746},{.051,.815,.063},i%3 == 0 ? Green : ArmorGreen);
+        }
+        for (double x : {-2.497,-2.021,-1.51,-1.037})
+        {
+            m.Box({x,s*.98,1.738},{.041,.115,.071},Green);
+            m.Tube({x,s*.98,1.741},{x,s*.98,1.791},.015,Bright,6);
+        }
+        for (double x : {-2.433,-1.395})
+        {
+            m.Tube({x,s*1.119,1.66},{x,s*1.119,1.742},.108,Crease,16);
+            m.Tube({x,s*1.119,1.727},{x,s*1.119,1.76},.091,Olive,16);
+            m.Box({x,s*1.119,1.765},{.033,.166,.027},Faded);
+        }
+        // Headlamps with steel brush guards and paired towing eyes.
+        const Vec light{2.491,s*1.055,1.516};
+        m.Tube(light-Vec{.14,0,0},light,.096,Green,14);
+        m.Tube(light,light+Vec{.009,0,0},.079,0xe0c693,14);
+        Handle(m,light-side*.137-Vec{0,0,.137},light+side*.137-Vec{0,0,.137},{-.065,0,.276},.015,Green);
+        Handle(m,{2.568,.664*s,.561},{2.568,.844*s,.561},{.231,0,-.071},.034,Steel);
+        m.Box({-2.754,s*1.067,1.345},{.118,.19,.186},Crease);
+        m.Tube({-2.792,s*1.067,1.361},{-2.839,s*1.067,1.361},.052,0xa13921,12);
+        m.Box({-2.781,s*.688,.778},{.148,.25,.155},Green);
+        Handle(m,{-2.769,.622*s,.757},{-2.769,.76*s,.757},{-.157,0,-.099},.034,Steel);
+        Star(m,{.75,1.286*s,1.449},{-s,0,0},{0,0,1},.187);
+        Hatch(m,{1.646,s*.563,1.726},.337);
+        Handle(m,{1.99,s*.956,1.739},{1.843,s*1.072,1.739},{0,0,.112},.024,Green);
+        Handle(m,{-2.32,s*.992,1.727},{-2.141,s*.992,1.727},{0,0,.096},.023,Green);
+        // Mud guards over the leading and trailing ends of the track.
+        m.Beam({2.701,1.207*s,1.119},{2.935,1.207*s,.973},.5,.05,ArmorGreen);
+        m.Beam({-2.695,1.207*s,1.119},{-2.92,1.207*s,.902},.5,.05,Green);
+    }
+    m.Ellipsoid({2.477,.627,1.43},{.174,.179,.168},Green);
+    m.Tube({2.52,.627,1.438},{3.02,.627,1.445},.026,Steel,9);
+    m.Box({-2.748,0,1.21},{.27,1.474,.316},Crease);
+    for (int i = 0; i < 5; ++i) m.Box({-2.889,0,1.108+i*.061},{.053,1.42,.032},Green);
+    m.Box({-2.716,0,1.545},{.443,2.043,.063},Green);
+    Roll(m,{-2.71,.104,1.74},1.132,.173,Canvas);
+    FuelCan(m,{-2.741,-.773,1.831});
+    FuelCan(m,{-2.741,.843,1.823});
+    for (int i=0; i<5; ++i)
+    {
+        m.Box({-1.59+.168*i,-1.327,1.391},{.152,.093,.329},Steel);
+        m.Box({-1.59+.168*i,-1.385,1.391},{.077,.036,.316},Crease);
+    }
+    // Shovel and tow cable.
+    m.Tube({-2.54,1.329,1.463},{-.67,1.329,1.463},.029,0x80522b,8);
+    m.Ellipsoid({-.495,1.329,1.463},{.217,.046,.13},Steel);
+    for (double z : {1.27,1.333}) m.Tube({-2.34,1.336,z},{.092,1.336,z},.021,Steel,8);
+    return m;
+}
+
+Mesh TurretMesh()
+{
+    Mesh m;
+    m.Cast({{0.,.978,.965,.037},{-.053,1.184,1.068,.116},{-.084,1.246,1.129,.274},
+        {-.102,1.213,1.102,.658},{-.075,1.135,1.039,.801},{-.054,.994,.923,.897},
+        {-.043,.867,.81,.921}}, Olive,36);
+    m.Armor({{-1.541,-.589,.744,.338,.135},{-1.52,-.539,.791,.68,.107},
+        {-1.404,-.545,.712,.815,.128}},Green);
+    m.Box({-1.397,0,.634},{.341,1.592,.133},Green);
+    for (double s : {-1.,1.})
+    {
+        Handle(m,{-.87,s*.771,.694},{-.292,s*1.056,.71},{0,s*.091,.069},.016,Green);
+        Handle(m,{.551,s*.878,.748},{.687,s*.791,.722},{0,0,.098},.022,Green);
+        m.Box({-1.522,s*.627,.652},{.132,.053,.4},Leather);
+        m.Box({-1.591,s*.627,.643},{.032,.079,.074},Steel);
+        m.Ellipsoid({-.975,s*.8,.56},{.271,.144,.219},Canvas,12,7,-s*.3);
+        m.Box({-1.004,s*.89,.56},{.038,.17,.388},Leather,-s*.3);
+    }
+    Roll(m,{-1.356,0,.887},1.52,.147,0x77764d);
+    constexpr double vision=CupolaHeight-TurretBase;
+    m.Tube({-.331,.362,.89},{-.331,.362,vision+.038},.414,Green,28);
+    m.Tube({-.331,.362,.905},{-.331,.362,.956},.445,Crease,28,.432);
+    for (int i=0; i<6; ++i)
+    {
+        const double a = i*2.*Pi/6.;
+        const Vec p = Vec{-.331,.362,vision} + Direction(a)*.409;
+        m.Box(p,{.041,.269,.077},Crease,a);
+        m.Box(p+Direction(a)*.016,{.026,.235,.059},Glass,a);
+        m.Box(p+Vec{0,0,.045},{.054,.295,.029},Faded,a);
+    }
+    m.Tube({-.331,.362,vision+.036},{-.331,.362,vision+.043},.355,Black,28);
+    m.Tube({-.494,.749,CupolaHinge},{-.167,.749,CupolaHinge},.049,ArmorGreen);
+    Hatch(m,{-.034,-.477,.902},.324);
+    Star(m,{.451,-.035,.924},{0,1,0},{-1,0,0},.312);
+    m.Tube({-.781,.739,.736},{-.781,.739,1.041},.067,Green,10);
+    m.Tube({-.781,.739,1.033},{-1.062,.747,2.739},.012,Steel,6,.006);
+    return m;
+}
+
+Mesh Pintle()
+{
+    Mesh m;
+    m.Tube({0,0,-.644},{0,0,-.081},.056,Green);
+    m.Tube({0,0,-.239},{0,0,-.113},.075,ArmorGreen);
+    m.Box({0,0,-.099},{.141,.218,.086},Green);
+    for (int s : {-1,1})
+    {
+        m.Box({0,s*.089,-.052},{.093,.031,.149},Green);
+        m.Tube({0,s*.081,0},{0,s*.124,0},.026,Bright,8);
+    }
+    return m;
+}
+
+Mesh RoofReceiver()
+{
+    Mesh m;
+    m.Box({-.038,0,0},{.531,.139,.16},Steel);
+    m.Box({-.011,0,.089},{.389,.153,.033},Black);
+    m.Box({-.01,-.211,-.069},{.271,.241,.219},Green);
+    m.Box({-.01,-.211,.048},{.285,.25,.023},Faded);
+    m.Box({-.147,-.211,-.054},{.01,.184,.052},ArmorGreen);
+    m.Box({-.155,-.211,-.054},{.008,.06,.039},Leather);
+    // Linked cartridges emerge through the slot in the ammunition can.
+    m.Box({-.045,-.188,.061},{.161,.086,.028},Crease);
+    m.Box({-.045,-.184,.078},{.142,.059,.018},Black);
+    for (int i=0;i<6;++i)
+    {
+        const double y=-.186+i*.022;
+        const double z=.088+.014*std::sin(i*.98);
+        m.Tube({-.107,y,z},{-.034,y,z},.0094,0xa58039,12,.0087);
+        m.Tube({-.034,y,z},{-.028,y,z},.0087,0xb89548,10,.0066);
+        m.Tube({-.028,y,z},{-.015,y,z},.0066,0xa48039,10);
+        m.Tube({-.015,y,z},{.024,y,z},.0063,0x885127,10,.0008);
+        m.Tube({-.111,y,z},{-.108,y,z},.0097,0xc29a51,12);
+        m.Tube({-.112,y,z},{-.111,y,z},.0033,0x81613a,10);
+        for (double x:{-.092,-.058})
+        {
+            m.Tube({x,y,z},{x+.013,y,z},.0107,Steel,12);
+            if (i<5)
+                m.Beam({x+.006,y,z},{x+.006,y+.022,.088+.014*std::sin((i+1)*.98)},.012,.012,Black);
+        }
+    }
+    m.Tube({.221,0,0},{.571,0,0},.044,Black,12);
+    for (int i=0; i<8; ++i)
+    {
+        const double x = .226+i*.041;
+        m.Tube({x,0,0},{x+.021,0,0},.049,Steel,10);
+    }
+    m.Tube({.551,0,0},{1.221,0,0},.022,Steel,10,.018);
+    m.Tube({1.179,0,0},{1.222,0,0},.024,Black,10);
+    m.Box({-.312,0,-.016},{.064,.206,.079},Black);
+    m.Box({-.351,0,.03},{.021,.064,.051},Steel);
+    for (int s : {-1,1})
+    {
+        const double y=s*.091;
+        m.Tube({-.356,y,-.11},{-.356,y,.058},.023,Leather);
+        m.Box({-.328,y,.055},{.093,.049,.031},Black);
+        m.Box({-.328,y,-.109},{.093,.049,.031},Black);
+        m.Box({-.142,s*.057,.119},{.059,.012,.054},Steel);
+        m.Box({.538,s*.018,.11},{.033,.006,.119},Black);
+        m.Tube({-.19,s*.071,0.},{.125,s*.071,0.},.009,Black,8);
+        for (int k=0;k<5;++k)
+            m.Tube({-.239+.083*k,s*.069,.049},{-.239+.083*k,s*.077,.049},.008,Bright,6);
+    }
+    // Open rear leaf and hooded front post. The notch leaves room to see
+    // the impact of a burst beyond the end of the barrel.
+    m.Box({-.143,0,.132},{.024,.115,.023},Steel);
+    m.Box({.538,0,.146},{.011,.006,.051},Black);
+    m.Box({.538,0,.17},{.011,.006,.007},Chalk);
+    m.Box({.538,0,.112},{.04,.043,.033},Black);
+    return m;
+}
+
+Mesh CommanderHatch()
+{
+    Mesh m;
+    Hatch(m,{0,-.387,-.035},.405);
+    m.Tube({-.164,0.,.008},{.164,0.,.008},.056,Crease);
+    m.Tube({0.,-.387,-.05},{0.,-.387,-.032},.346,0x8c8c72,24);
+    Handle(m,{-.159,-.39,-.05},{.164,-.39,-.05},{0,0,-.057},.016,Steel);
+    return m;
+}
+
+Mesh Observer()
+{
+    Mesh m;
+    constexpr Color coat=0x857447, helmet=0x636139, trim=0x51412d, skin=0xab7850;
+    m.Cast({{0.,.12,.17,0.},{0.,.155,.196,.204},{.016,.165,.228,.369},{.014,.111,.15,.434}},coat,14);
+    m.Ellipsoid({.033,0.,.495},{.084,.082,.123},skin);
+    m.Ellipsoid({.046,0.,.585},{.109,.104,.149},skin);
+    m.Ellipsoid({.022,0.,.692},{.157,.149,.114},helmet,16,7);
+    m.Tube({.022,0.,.639},{.022,0.,.68},.179,helmet,16,.154);
+    for (int s : {-1,1})
+    {
+        m.Ellipsoid({.013,.11*s,.586},{.079,.044,.079},trim);
+        m.Beam({-.068,.141*s,.192},{.066,.166*s,.411},.072,.052,trim);
+        m.Beam({.041,.188*s,.38},{.21,.263*s,.218},.139,.122,coat);
+        m.Beam({.21,.263*s,.218},{.269,.108*s,.525},.12,.115,coat);
+        m.Ellipsoid({.25,.091*s,.551},{.058,.046,.072},skin,8,5);
+        m.Tube({.151,.051*s,.604},{.349,.064*s,.604},.038,Black,12,.053);
+        m.Tube({.349,.064*s,.604},{.352,.064*s,.604},.046,Glass,11);
+    }
+    m.Box({.23,0.,.60},{.067,.114,.048},Black);
+    return m;
+}
+
+Mesh MantletMesh()
+{
+    Mesh m;
+    m.Box({-.041,0,-.043},{.326,1.367,.469},Green);
+    m.Tube({.043,-.65,-.036},{.043,.65,-.036},.272,Olive,24);
+    m.Tube({.144,0,0},{.403,0,0},.214,Green,24,.17);
+    m.Tube({.385,0,0},{.442,0,0},.175,Olive,24);
+    for (double y : {-.54,-.35,.35,.54})
+        for (double z : {-.146,.09}) m.Tube({.24,y,z},{.313,y,z},.026,Green,6);
+    m.Tube({.197,.397,-.012},{.484,.397,-.012},.036,Steel,9);
+    m.Tube({.215,-.384,-.014},{.343,-.384,-.014},.057,Crease,12);
+    return m;
+}
+
+Mesh GunMesh()
+{
+    Mesh m;
+    m.Tube({.049,0,0},{.624,0,0},.137,Green,24,.119);
+    m.Tube({.607,0,0},{.684,0,0},.124,Olive,24,.094);
+    m.Tube({.677,0,0},{Barrel,0,0},.092,ArmorGreen,24,.066);
+    m.Tube({Barrel-.049,0,0},{Barrel,0,0},.07,Green,24);
+    m.Tube({Barrel,0,0},{Barrel+.005,0,0},.045,Black,24);
+    return m;
+}
+}

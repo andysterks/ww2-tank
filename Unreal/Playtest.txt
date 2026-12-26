@@ -1,0 +1,26 @@
+ARDENNES | FOREST PATROL
+Windows playtest terms
+
+You may install and play this build for personal use. Use the game only
+if you agree to these terms. If you disagree, close the game and remove it.
+The playtest is free and may change or become unavailable.
+
+The game includes Unreal Engine. You may use the included Unreal Engine
+technology only as compiled into this game and only to play it. This
+permission gives you no separate right to that technology. Other included
+software remains subject to its applicable third-party notices.
+
+To the extent permitted by applicable law, the game and its included
+Unreal Engine technology are supplied as is. The publisher, Epic Games,
+and their licensors disclaim all representations, warranties, conditions
+and liabilities related to that technology, including implied warranties
+of merchantability, fitness for a particular purpose and non-infringement.
+These terms do not limit rights or remedies that the law protects.
+
+Online rooms use tanks.sterkowitz.com. Participants share game actions,
+crew positions and battle state. Anyone with the room code can join if a
+seat is open. Keep it private. The Windows launcher contacts GitHub for
+updates. These services receive connection details such as your IP address.
+
+The game depicts wartime violence and dismemberment. Gunfire and impacts
+can be loud. Begin with the volume low.

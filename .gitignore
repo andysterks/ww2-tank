@@ -5,6 +5,7 @@ scratch/
 .env.*
 *.pem
 *.key
+*.dpapi
 release.tar
 *.log
 .DS_Store

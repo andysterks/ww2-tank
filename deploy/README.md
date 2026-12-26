@@ -4,6 +4,12 @@
 
 The deployment job consumes that tested archive. It has no checkout and uses the `production` GitHub environment restricted to the `main` branch. Configure `SSH_HOST`, `SSH_USER`, `SSH_PRIVATE_KEY` and `SSH_KNOWN_HOSTS` in that environment. The known-hosts entry must match the SSH server's verified Ed25519 public key. Never put private credentials in a release or this repository.
 
+## Hosted Windows games
+
+The existing HTTPS virtual host forwards `/patrol` upgrades to the same process as `/ws`. Windows rooms run in a separate worker inside the server bundle. CI compiles the game rules to WebAssembly with a checksum-pinned wasi-sdk download. The host needs no Unreal installation, new ports or compiler. `npm run test:hosted` starts its own loopback service and checks the real compiled binary protocol.
+
+Check `/healthz` for the deployed revision and Windows protocol. Use the [Windows release instructions](../Unreal/Launcher/README.md) to publish a matching Windows build after a successful deployment. Restarting the service ends active sessions. Games and room codes are held only in memory.
+
 ## One-time host files
 
 The administrator authorizes a dedicated key with the forced command `restrict,command="/var/www/ww2-tank/deploy"`. The root-owned files below are installed separately from game releases. Review any future changes to them separately. Pushing a commit does not replace them.

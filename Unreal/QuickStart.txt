@@ -1,0 +1,77 @@
+ARDENNES    /    FOREST PATROL         Windows 64-bit  -  Online crews
+
+Start with ForestPatrol-Launcher.exe for automatic updates before you play.
+Read Playtest.txt. The game includes wartime violence and loud impacts.
+If you use the portable ZIP, extract the whole folder before you open
+Windows\ForestPatrol.exe. That copy requires manual updates.
+Use Alt + Enter to toggle fullscreen. You do not need Unreal Editor.
+
+ONLINE CO-OP FOR TWO OR THREE
+Use the same Windows release. Select Create online crew. Press C to copy
+the private code and send it to teammates. They choose Join crew, paste
+with Ctrl + V and press Enter. Anyone with the code can take an open seat.
+Choose a seat with 1 / 2 / 3 or click it. Y accepts a trade. N declines.
+The host picks the mission and Station views or Overhead, then presses
+Start mission. The room stays open while a teammate remains connected.
+The Windows and browser games use separate rooms.
+
+For a direct local game, choose Host LAN game and Copy invite. A cycles
+local addresses. Send the full address and code to friends on your network.
+LAN play uses UDP 7777 and ends when the host leaves.
+
+FIRST CONTACT
+Choose Solo mission, then First Contact. The gun starts on a Panzer IV.
+Press 3 for the gun sight. Moving, firing, marking or opening the hatch
+starts combat. Press 2 to look through the driver's narrow periscope.
+Use A / D to traverse and W / S to raise or lower the main gun. Tap for
+small corrections or hold for a wider sweep. Hold Shift for fine aim.
+Use the zoom for distant targets. The turret dial shows your bearing
+relative to the hull. From overhead, use the arrow keys to aim.
+Fire AP, let the gun reload for 4.8 seconds and adjust for the moving enemy.
+Watch the tracer and the smoke. A blackened hole stays on a pierced plate.
+Hits sound loud inside the tank. Start with your volume low.
+Use the practice range to get familiar with the controls without opposition.
+
+COMMANDER
+Press 4 in solo combat or take the commander's seat in Station views.
+Scan through the six protected vision blocks. Press O to raise the hatch.
+Once outside, right click for binoculars and adjust zoom with the wheel.
+Mark with F. The gunner can use G to aim at the mark.
+With the hatch fully open press E to mount the .50. Aim with the mouse.
+Hold left click or F to fire. E dismounts. O orders a return under armor.
+Allow 2.4 seconds to mount and 1.65 seconds to dismount. You are exposed
+throughout both actions. The roof gun requires Station views in co-op.
+Enemy shells and small arms can kill the exposed commander for the rest
+of the mission. Crew members can keep driving and shooting. If you only
+had the commander role, press V to watch through the other stations.
+
+FOREST PATROL
+Clear seven positions along the forest loop. Follow the road past the wrecks.
+AP needs a direct hit on an infantryman. HE can catch both members of a
+rocket team behind a shrub or knock out the exposed 88. Close blasts can
+separate limbs. Fallen troops and dropped equipment remain on the ground.
+Sloped armor can deflect a shell. Try a side plate or rear engine deck.
+Hits low on the outer treads can break a track with little hull damage.
+Foliage stops shells. Hard cover also stops most fragments.
+
+CONTROLS
+WASD           Drive or aim in sight  Arrow keys   Aim overhead
+Space          Brake                  Shift        Slow drive or fine aim
+Mouse          Look or aim roof gun  Left click   Fire, or mark in optics
+Right drag     Orbit overhead         Wheel        Zoom
+Right click    Zoom or recenter       F            Fire or mark
+O              Commander hatch        RMB or Z     Binoculars outside
+E              Mount / dismount roof gun
+1  2  3  4     Overhead, driver, gunner and commander in solo combat
+V              Cycle available views  C            Recenter
+B              Switch AP / HE         G            Lay gun on the crew mark
+J              Mark a position        X            Clear a mark
+T              Driver holds while stopped for 14 seconds per damaged part
+N              Field map              Tab          Toggle instruments
+M              Sound                  H or Esc     Controls and menu
+R              Restart mission (solo or host)
+
+The driver, gunner and commander have separate controls in co-op.
+A crew mark is a fixed position for 12 seconds. It doesn't follow a tank.
+Repairs do not restore lost hull points. A hit can interrupt repairs.
+The menu pauses solo play only. The field map never pauses the battle.

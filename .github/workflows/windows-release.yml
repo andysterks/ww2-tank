@@ -1,0 +1,76 @@
+name: Publish Windows playtest
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Signed Windows version (such as 0.3.0)
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+concurrency:
+  group: forest-patrol-windows-release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    if: github.ref == 'refs/heads/main'
+    runs-on: windows-latest
+    timeout-minutes: 12
+    env:
+      BUILD_VERSION: ${{ inputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Verify the draft belongs to this revision
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if ($env:BUILD_VERSION -cnotmatch '^(0|[1-9][0-9]{0,5})\.(0|[1-9][0-9]{0,5})\.(0|[1-9][0-9]{0,5})$') { throw 'Bad version' }
+          if ("ProjectVersion=$env:BUILD_VERSION" -cnotin (Get-Content Unreal/Config/DefaultGame.ini)) { throw 'Wrong project version' }
+          $tag = "windows-v$env:BUILD_VERSION"
+          $draft = gh release view $tag --json isDraft,isPrerelease,targetCommitish,assets | ConvertFrom-Json
+          if ($LASTEXITCODE -or !$draft.isDraft -or $draft.isPrerelease -or $draft.targetCommitish -cne $env:GITHUB_SHA) {
+            throw 'Expected a draft targeted at the exact commit being released.'
+          }
+          if ($draft.assets.name | Where-Object { $_ -cnotin @('ForestPatrol-Windows.zip','ForestPatrol.update','ForestPatrol-Launcher.exe') }) {
+            throw 'Unexpected draft assets'
+          }
+          $folder = Join-Path $env:RUNNER_TEMP 'signed'
+          gh release download $tag --dir $folder -p ForestPatrol-Windows.zip -p ForestPatrol.update
+          if ($LASTEXITCODE -or !(Test-Path "$folder/ForestPatrol-Windows.zip") -or !(Test-Path "$folder/ForestPatrol.update")) { throw 'Missing files' }
+          if ((Get-Content "$folder/ForestPatrol.update")[1] -cne $env:BUILD_VERSION) { throw 'Wrong manifest version' }
+      - name: Compile launcher and verify signature, full extraction and update safety
+        shell: pwsh
+        run: |
+          $folder = Join-Path $env:RUNNER_TEMP 'signed'
+          ./Unreal/Launcher/Release.ps1 Build -Archive $folder
+          ./Unreal/Launcher/Release.ps1 Test -Archive $folder
+          Get-ChildItem "$folder/ForestPatrol*" | Get-FileHash -Algorithm SHA256 | Format-List
+      - name: Match the live game server and publish
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $tag = "windows-v$env:BUILD_VERSION"
+          $folder = Join-Path $env:RUNNER_TEMP 'signed'
+          $live = Invoke-RestMethod -Uri https://tanks.sterkowitz.com/healthz -TimeoutSec 15
+          if (!$live.ok -or $live.windows -ne 4 -or $live.revision -cne $env:GITHUB_SHA) { throw 'Matching server not yet live' }
+          $published = gh release list --exclude-drafts --exclude-pre-releases --limit 100 --json tagName | ConvertFrom-Json
+          if ($LASTEXITCODE) { throw 'Could not check previous versions' }
+          foreach ($release in $published) {
+            if ($release.tagName -match '^windows-v(\d+\.\d+\.\d+)$' -and [version]$Matches[1] -ge [version]$env:BUILD_VERSION) {
+              throw 'Version must increase'
+            }
+          }
+          gh release upload $tag "$folder/ForestPatrol-Launcher.exe" --clobber
+          if ($LASTEXITCODE) { throw 'Upload failed' }
+          gh release edit $tag --draft=false --latest
+          if ($LASTEXITCODE) { throw 'Publication failed' }

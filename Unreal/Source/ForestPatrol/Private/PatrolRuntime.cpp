@@ -1,0 +1,693 @@
+#include "PatrolRuntime.h"
+#include "PatrolMode.h"
+#include "PatrolLayout.h"
+#include "Engine/World.h"
+#include "GameFramework/PlayerController.h"
+#include "Kismet/KismetSystemLibrary.h"
+#include "InputCoreTypes.h"
+#include "Misc/CommandLine.h"
+#include "Misc/Parse.h"
+#include "IPAddress.h"
+#include "SocketSubsystem.h"
+#include "Engine/NetDriver.h"
+
+using namespace Patrol;
+
+void FPatrolRuntime::Start()
+{
+    Land.Generate();
+    Tank.Place();
+    Scenery.Start(Land,Tank);
+    Sound.Start(Owner);
+    auto* GI=Owner.GetGameInstance<UPatrolInstance>();
+    Muted=GI->Silent;
+    Checking = FParse::Param(FCommandLine::Get(),TEXT("PatrolCheck"));
+    CombatChecking=FParse::Param(FCommandLine::Get(),TEXT("PatrolBattleCheck"));
+    FParse::Value(FCommandLine::Get(),TEXT("PatrolCrewCheck="),TestRole);
+    if (FParse::Param(FCommandLine::Get(),TEXT("unattended")) &&
+        FString(FCommandLine::Get()).Contains(TEXT("-MULTIHOME=127.0.0.1")))
+    {
+        int32 Requested=0;
+        if (FParse::Value(FCommandLine::Get(),TEXT("PatrolLocalPort="),Requested) && Requested>=1024 && Requested<=65535)
+            LocalPort=Requested;
+        HostedChecking=FParse::Value(FCommandLine::Get(),TEXT("PatrolHostedCheck="),TestRole);
+    }
+    TestStart=FPlatformTime::Seconds();
+#if WITH_EDITOR
+    Recording = FParse::Param(FCommandLine::Get(),TEXT("PatrolPreview"));
+    if (Recording) { Play(Mission::Patrol); return; }
+#endif
+    if (Checking) { Play(Mission::Range); return; }
+    Online=Owner.GetNetMode()==NM_Client || Owner.GetNetMode()==NM_ListenServer;
+    Host=Owner.GetNetMode()==NM_ListenServer;
+    GI->Dialing=false;
+    if (Host)
+    {
+        if (GI->Code.IsEmpty()) GI->Code=FGuid::NewGuid().ToString(EGuidFormats::Digits).Left(10).ToUpper();
+        TArray<FString> LocalIPs;
+        int32 Port=Owner.GetWorld()->URL.Port;
+        if (auto* Driver=Owner.GetWorld()->GetNetDriver())
+        {
+            const TSharedPtr<const FInternetAddr> Local=Driver->GetLocalAddr();
+            if (Local.IsValid() && Local->GetPort()>0) Port=Local->GetPort();
+        }
+        if (auto* Sockets=ISocketSubsystem::Get(PLATFORM_SOCKETSUBSYSTEM))
+        {
+            TArray<TSharedPtr<FInternetAddr>> Addresses;
+            Sockets->GetLocalAdapterAddresses(Addresses);
+            for (const auto& IP : Addresses)
+            {
+                if (!IP.IsValid()) continue;
+                const FString A=IP->ToString(false);
+                if (A.Contains(TEXT(":")) || A.StartsWith(TEXT("127.")) || A.StartsWith(TEXT("169.254."))) continue;
+                LocalIPs.AddUnique(A);
+            }
+        }
+        if (LocalIPs.IsEmpty() || !TestRole.IsEmpty()) LocalIPs={FString(TEXT("127.0.0.1"))};
+        for (const auto& Address : LocalIPs)
+            Invites.Add(FString::Printf(TEXT("%s:%d#%s"),*Address,Port,*GI->Code));
+        Invite=Invites[0];
+        ApplyTeam(Owner.GetWorld()->GetAuthGameMode<APatrolMode>()->Team);
+    }
+    else
+    {
+        Open(Online ? EPanel::Pending : EPanel::Home);
+        JoinText=GI->LastInvite;
+        Reset();
+        // A failed pending connection can trigger more than one map load.
+        // Keep the reason across those loads until a new attempt or timeout.
+        if (!GI->Failure.IsEmpty() && FPlatformTime::Seconds()-GI->FailureAt<12.) Report(GI->Failure);
+    }
+}
+
+void FPatrolRuntime::Reset()
+{
+    War.Start(Land,Tank,Mission);
+    Scenery.Reset(Land);
+    Order = {};
+    Order.shell=Tank.gun.round;
+    if (!War.Active())
+    {
+        Order.gunner = Tank.Lay(Land.objects[Land.targets.front()].base + Vec{0,0,1.895});
+        Tank.gun.bearing = Order.gunner.bearing;
+        Tank.gun.elevation = Order.gunner.elevation;
+    }
+    Inputs.Reset(Tank);
+    Danger=DeathTime=Linger=0.;
+    Observed=-1;
+    Chart=false;
+    Boom = BoomDemand = DefaultBoom;
+    Orbit = -.221;
+    Incline = DefaultIncline;
+    Heading = Clock = Accumulator = Shake = Flash = 0.;
+    View(EPatrolView::Overhead);
+    Paused = Won = HideUI = false;
+    Menu = 0;
+    NoticeTime = 0.;
+    Sound.Reset();
+    Sound.Mute(Muted);
+    Camera(0.);
+    TraceSight();
+    Scenery.Update(Land,Tank,Patrol::View::Metres(Lens.Location),true,.17);
+}
+
+void FPatrolRuntime::Stop()
+{
+    HangUp();
+    Sound.Stop();
+}
+
+void FPatrolRuntime::Notice(const FString& Text, float Duration)
+{
+    Message = Text;
+    NoticeTime = Duration;
+}
+
+void FPatrolRuntime::View(EPatrolView NewMode)
+{
+    if (NewMode==EPatrolView::Commander && !War.commanderAlive)
+        NewMode=Can(Seat::Driver) && !Can(Seat::Gunner) ? EPatrolView::Driver : EPatrolView::Gunner;
+    if (AtRoof() && NewMode!=Mode && Page==EPanel::Game &&
+        (War.hatchOpen || (Online && !LocalAuthority() && HasFrame))) Submit(Action::Hatch,{-1.});
+    Mode = NewMode;
+    TraverseKeys=ElevationKeys={};
+    Order.spotter.fire=false;
+    Glance = GlanceUp = 0.;
+    Zoom = 1.;
+    Pointing = false;
+    Pointer = {.5,.31};
+    Heading = Tank.hull.yaw;
+    Order.gunner.bearing = Tank.gun.bearing;
+    Order.gunner.elevation = Tank.gun.elevation;
+    if (Mode==EPatrolView::Commander)
+    {
+        Glance=Tank.gun.bearing;
+        GlanceUp=Tank.gun.elevation-.012;
+        Zoom=1.;
+    }
+}
+
+void FPatrolRuntime::Input(APlayerController& PC,double Dt)
+{
+    const auto Tap = [&](FKey Key) { return PC.WasInputKeyJustPressed(Key); };
+    const auto Held = [&](FKey Key) { return PC.IsInputKeyDown(Key); };
+    const auto Axis = [&](FKey Positive,FKey Negative) { return double(Held(Positive))-double(Held(Negative)); };
+    Order.spotter.fire=false;
+    if (Tap(EKeys::M))
+    {
+        Muted = !Muted;
+        Sound.Mute(Muted||Paused);
+        Notice(Muted?TEXT("Sound off"):TEXT("Sound on"));
+    }
+    if (Tap(EKeys::Escape) || Tap(EKeys::H) || Tap(EKeys::P))
+    {
+        Paused = !Paused;
+        TraverseKeys=ElevationKeys={};
+        Menu = 0;
+        Sound.Mute(Muted||Paused);
+        Order.gunner.fire = Order.repair = false;
+        Order.driver={0.,0.,true};
+        MenuPointer={-1.,-1.};
+        return;
+    }
+    if (Paused)
+    {
+        const bool Clicking = Tap(EKeys::LeftMouseButton);
+        FVector2D Cursor=FVector2D::ZeroVector;
+        const bool Inside = !Checking && PC.GetMousePosition(Cursor.X,Cursor.Y);
+        const int32 Hover = Inside ? Layout::ButtonAt(Cursor,Width,Height) : INDEX_NONE;
+        if (Hover!=INDEX_NONE && (Clicking || Cursor!=MenuPointer)) Menu = Hover;
+        if (Inside) MenuPointer = Cursor;
+        if (Tap(EKeys::Up)||Tap(EKeys::Left)||Tap(EKeys::W)||Tap(EKeys::A)) Menu = (Menu+2)%3;
+        if (Tap(EKeys::Down)||Tap(EKeys::Right)||Tap(EKeys::S)||Tap(EKeys::D)) Menu = (Menu+1)%3;
+        if (Tap(EKeys::R)) { if (Host) Submit(Action::Start); else if (!Online) Reset(); return; }
+        if (Tap(EKeys::Enter)||Tap(EKeys::SpaceBar)||(Clicking && Hover!=INDEX_NONE))
+        {
+            if (Menu == 2) GoHome(PC);
+            else if (Menu == 1)
+            {
+                if (Host) Submit(Action::Lobby);
+                else if (Online) { Paused=false; Sound.Mute(Muted); Chart=!Chart; }
+                else Reset();
+            }
+            else { Paused=false; Sound.Mute(Muted); }
+        }
+        return;
+    }
+
+    if (Tap(EKeys::R))
+    {
+        if (Host) Submit(Action::Start);
+        else if (!Online) Reset();
+        else Notice(TEXT("Only the host can restart the mission"));
+        return;
+    }
+    if (Tap(EKeys::Tab)) HideUI = !HideUI;
+    const bool FreeView=!Online || Team.Count()==1;
+    const bool Stations=Online && Team.view==TeamView::Stations;
+    const bool Drive=Can(Seat::Driver), Aim=Can(Seat::Gunner), Spot=Can(Seat::Commander);
+    if (Watching())
+    {
+        if (Tap(EKeys::V)) View(Mode==EPatrolView::Driver ? EPatrolView::Gunner : EPatrolView::Driver);
+        if (Tap(EKeys::Two)) View(EPatrolView::Driver);
+        if (Tap(EKeys::Three)) View(EPatrolView::Gunner);
+        if (Tap(EKeys::N)) Chart=!Chart;
+        Order.driver={};
+        Order.repair=Order.gunner.fire=false;
+        Order.gunner={Tank.gun.bearing,Tank.gun.elevation};
+        return;
+    }
+    if (Tap(EKeys::V))
+    {
+        if (FreeView) View(EPatrolView((int(Mode)+1)%(War.Active() && War.commanderAlive?4:3)));
+        else if (Stations)
+        {
+            for (int32 I=1; I<=3; ++I)
+            {
+                const int32 Next=(int(Mode)-1+I)%3;
+                if (Can(Seat(Next))) { View(EPatrolView(Next+1)); break; }
+            }
+        }
+        else Notice(TEXT("Overhead view selected by the crew"));
+    }
+    if (Tap(EKeys::One) && FreeView) View(EPatrolView::Overhead);
+    if (Tap(EKeys::Two) && Drive && (FreeView||Stations)) View(EPatrolView::Driver);
+    if (Tap(EKeys::Three) && Aim && (FreeView||Stations)) View(EPatrolView::Gunner);
+    if (Tap(EKeys::Four) && War.Active() && (FreeView||Stations))
+    {
+        if (Spot) View(EPatrolView::Commander);
+        else if (!War.commanderAlive) Notice(TEXT("Commander lost until mission restart"));
+    }
+    if (AtRoof() && Tap(EKeys::O)) Submit(Action::Hatch);
+    if (AtRoof() && Tap(EKeys::E))
+    {
+        if (War.Outside())
+        {
+            Zoom=1.;
+            Submit(Action::Mount);
+        }
+        else Notice(TEXT("Open the hatch with O to reach the .50 cal"));
+    }
+    const bool Roof=AtRoof() && War.mg.Busy();
+    if (War.Active() && Tap(EKeys::N)) Chart=!Chart;
+    Order.repair=War.Active() && Drive && Held(EKeys::T);
+    if (War.Active() && Aim && !Roof && Tap(EKeys::B))
+    {
+        if (Online) Submit(Action::Change);
+        else Order.shell=Tank.gun.round==Shell::AP ? Shell::HE : Shell::AP;
+    }
+    if (War.Active() && Spot && Tap(EKeys::X)) Submit(Action::Clear);
+    if (War.Active() && Aim && !Roof && Tap(EKeys::G))
+    {
+        if (War.mark.time>0.)
+        {
+            if (Mode==EPatrolView::Commander) View(EPatrolView::Gunner);
+            SelectTarget(War.mark.point);
+        }
+        else Notice(TEXT("No active mark"));
+    }
+
+    if (Tap(EKeys::C))
+    {
+        Pointing = false;
+        Orbit = Glance = GlanceUp = 0.;
+        Incline = DefaultIncline;
+        if (Mode!=EPatrolView::Commander && Aim && !Roof) Order.gunner = {};
+        Linger=0.;
+    }
+    const bool Fine = Held(EKeys::LeftShift)||Held(EKeys::RightShift);
+    Order.driver = {Axis(EKeys::W,EKeys::S)*(Fine?.38:1.),Axis(EKeys::D,EKeys::A)*(Fine?.49:1.),Held(EKeys::SpaceBar)};
+    const bool AtSight=Mode==EPatrolView::Gunner;
+    if (!Drive || AtSight) Order.driver={0.,0.,Drive && Held(EKeys::SpaceBar)};
+    const double Wheel = int(Tap(EKeys::MouseScrollUp))-int(Tap(EKeys::MouseScrollDown));
+    double DX=0., DY=0.;
+    PC.GetInputMouseDelta(DX,DY);
+    const bool RightClick = Held(EKeys::RightMouseButton);
+    const double Twist = Axis(EKeys::Right,EKeys::Left);
+    const double Lift = Axis(EKeys::Up,EKeys::Down);
+    const double Adjust = Fine ? .265 : 1.;
+
+    const bool KeyAim=Aim && !Roof && (AtSight || Mode==EPatrolView::Overhead);
+    const bool Letters=AtSight || (!Drive && KeyAim);
+    const auto Pressed=[&](FKey K) { return double(Held(K) || Tap(K)); };
+    const auto Lever=[&](FKey ArrowA,FKey ArrowB,FKey LetterA,FKey LetterB) {
+        if (!KeyAim) return 0.;
+        return Clamp(Pressed(ArrowA)-Pressed(ArrowB)+(Letters ? Pressed(LetterA)-Pressed(LetterB) : 0.),-1.,1.);
+    };
+    const double Turn=Lever(EKeys::Right,EKeys::Left,EKeys::D,EKeys::A);
+    const double Pitch=Lever(EKeys::Up,EKeys::Down,EKeys::W,EKeys::S);
+    const double Az=TraverseKeys.Turn(Turn,Dt,Zoom,Fine,false,(War.damage&TraverseFault)!=0);
+    const double El=ElevationKeys.Turn(Pitch,Dt,Zoom,Fine,true);
+    if (Turn || Pitch)
+    {
+        if (Linger>0.) Order.gunner={Tank.gun.bearing,Tank.gun.elevation};
+        Linger=0.;
+        Order.gunner.bearing=Wrap(Order.gunner.bearing+Az);
+        Order.gunner.elevation=Clamp(Order.gunner.elevation+El,-10.*Deg,25.*Deg);
+    }
+    const bool OnlySpot=Spot && !Aim;
+    if (Mode == EPatrolView::Overhead)
+    {
+        BoomDemand = Clamp(BoomDemand-Wheel*2.25,8.5,37.);
+        if (RightClick)
+        {
+            Orbit = Wrap(Orbit + DX*.0042);
+            Incline = Clamp(Incline+DY*.195,14.,72.);
+            Pointing = false;
+        }
+        else if (OnlySpot || Roof)
+        {
+            if ((Aim || Spot) && (FMath::Abs(DX)+FMath::Abs(DY) > .001 || (OnlySpot && (Twist||Lift))))
+            {
+                // Pick up the current line of fire when the mouse first moves.
+                // An offscreen impact falls back to the forward aim position.
+                FVector2D Bore;
+                if (!Pointing && PC.ProjectWorldLocationToScreen(Patrol::View::Cm(Impact),Bore,true)
+                    && Bore.X>Width*.05 && Bore.X<Width*.95 && Bore.Y>Height*.09 && Bore.Y<Height*.91)
+                    Pointer = {Bore.X/Width,Bore.Y/Height};
+                Pointing = true;
+                Pointer.X = Clamp(Pointer.X+DX*1.24/Width+Twist*Dt*.4,.01,.99);
+                Pointer.Y = Clamp(Pointer.Y-DY*1.24/Height-Lift*Dt*.55,.01,.99);
+            }
+            FVector Start, Forward;
+            if (Pointing && PC.DeprojectScreenPositionToWorld(float(Pointer.X*Width),float(Pointer.Y*Height),Start,Forward))
+            {
+                Vec P = Patrol::View::Metres(Start);
+                const Vec D = {Forward.X,Forward.Y,Forward.Z};
+                for (int I=0; I<24; ++I)
+                {
+                    // The cursor can pick through the cutaway. The separate bore trace
+                    // below must always see the full set of solid objects.
+                    const auto Hit = War.Active() ? War.Trace(Land,P,P+D*7.5,Scenery.HiddenByCamera())
+                        : Land.Trace(P,P+D*7.5,Scenery.HiddenByCamera());
+                    P = Hit.point;
+                    if (Hit.hit) break;
+                }
+                AimPoint = P;
+                if (Roof && (P-Tank.hull.position).FlatSq()>3.2) Order.spotter=War.mg.Lay(Tank,P);
+            }
+            if (!Pointing) Order.spotter={Tank.gun.bearing,Tank.gun.elevation};
+        }
+    }
+    else if (Mode == EPatrolView::Driver)
+    {
+        if (Wheel) Zoom = Wheel>0 ? 1.55 : 1.;
+        Glance = Wrap(Glance+(DX*.0023+Twist*Dt*1.35)*Adjust);
+        GlanceUp = Clamp(GlanceUp+(DY*.0021+Lift*Dt*.54)*Adjust,-.425,.611);
+        if (Tap(EKeys::RightMouseButton)) Glance = GlanceUp = 0.;
+    }
+    else if (Mode==EPatrolView::Commander)
+    {
+        const bool Raise=Tap(EKeys::RightMouseButton) || Tap(EKeys::Z);
+        if (War.Outside() && !Roof)
+        {
+            if (Wheel) Zoom=Clamp(Zoom+(Wheel>0 ? 1. : -1.),1.,6.);
+            if (Raise) Zoom=Zoom==1. ? 4. : 1.;
+        }
+        else
+        {
+            Zoom=1.;
+            if (Raise && Roof) Notice(TEXT("Dismount with E to use binoculars"));
+            else if ((Raise || Wheel) && !War.hatchOpen) Notice(TEXT("Open the hatch with O for binoculars"));
+        }
+        const double Rate=Adjust/std::sqrt(Zoom);
+        Glance=Wrap(Glance+(DX*.0026+Twist*Dt*1.55)*Rate);
+        GlanceUp=Clamp(GlanceUp+(DY*.0019+Lift*Dt*.78)*Rate,BehindGlass()?-.26:-.82,BehindGlass()?.26:.64);
+        if (Roof) GlanceUp=Clamp(GlanceUp,MGDepression,MGElevation);
+        Order.spotter={Glance,GlanceUp};
+    }
+    else
+    {
+        if (Wheel) Zoom = Clamp(Zoom*(Wheel>0?2.:.5),1.,4.);
+        if (Tap(EKeys::RightMouseButton)||Tap(EKeys::Z)) Zoom = Zoom>=4. ? 1. : Zoom*2.;
+    }
+
+    if (Linger>0. && War.mark.time>0. && Aim && !Roof)
+    {
+        Order.gunner=Tank.Lay(War.mark.point);
+        Linger=std::max(0.,Linger-Dt);
+    }
+    const bool Trigger=Tap(EKeys::LeftMouseButton)||Tap(EKeys::F);
+    if (Roof)
+    {
+        Order.spotter.fire=War.mg.Manned() && (Held(EKeys::LeftMouseButton)||Held(EKeys::F));
+        if (War.mg.Manned() && Tap(EKeys::J)) Submit(Action::Mark,Observation);
+        return;
+    }
+    if (War.Active() && Spot && (Tap(EKeys::J) || (Trigger && (Mode==EPatrolView::Commander || OnlySpot))))
+    {
+        if (OnPillar()) { Notice(TEXT("Look through a clear vision block")); return; }
+        const Vec Requested=Mode==EPatrolView::Commander ? Observation :
+            Pointing && Mode==EPatrolView::Overhead ? AimPoint : Impact;
+        Submit(Action::Mark,Requested);
+    }
+    else if (Aim && Mode!=EPatrolView::Driver && Mode!=EPatrolView::Commander && Trigger)
+    {
+        if (Tank.gun.reload>0.) Notice(TEXT("Loading"),.7f);
+        else if (Online) Submit(Action::Shoot);
+        else Order.gunner.fire=true;
+    }
+}
+
+void FPatrolRuntime::SelectTarget(Vec Point)
+{
+    Pointing=false;
+    Order.gunner=Tank.Lay(Point);
+    Linger=4.;
+    Notice(TEXT("Laying gun on the crew mark"),1.4f);
+}
+
+void FPatrolRuntime::ProcessEvent(const Event& Event)
+{
+    if (Event.type!=EventType::Destroyed || Event.index<0 || Event.index>=War.count ||
+        War.units[Event.index].kind!=Unit::Rocket) Scenery.OnEvent(Land,Tank,War,Event);
+    Sound.OnEvent(Tank,Event,Mode!=EPatrolView::Overhead);
+    switch (Event.type)
+    {
+        case EventType::Shot: Shake = 1.; Flash = .076; break;
+        case EventType::Crack:
+            if (Event.index >= 0 && Land.objects[Event.index].kind==Kind::Target)
+            {
+                Won = true;
+                for (const int Id : Land.targets) Won &= Land.objects[Id].broken;
+                Notice(Won?TEXT("Range clear   /   R  to drive again"):TEXT("Target down"),Won?10.f:1.85f);
+            }
+            break;
+        case EventType::Blast:
+            Shake = std::max(Shake,.36*Clamp(1.-(Event.point-Tank.hull.position).Length()/75.));
+            break;
+        case EventType::Hit: Notice(FString::Printf(TEXT("Direct hit   /   %d damage"),Event.amount),1.65f); break;
+        case EventType::Destroyed: Notice(TEXT("Target destroyed"),2.f); break;
+        case EventType::TrackHit: Notice(TEXT("Track broken   /   Tank immobilised")); break;
+        case EventType::Hatch:
+            if (Mode==EPatrolView::Commander)
+                Notice(Event.amount ? TEXT("Opening hatch") : TEXT("Closing hatch"),.57f);
+            break;
+        case EventType::MachineGun:
+            if (AtRoof()) Shake=std::max(.17,Shake);
+            if (Event.amount==3) Notice(TEXT("Infantry hit"),.95f);
+            break;
+        case EventType::SmallArms:
+            if (Mode==EPatrolView::Commander)
+            {
+                Notice(TEXT("Incoming fire   /   O to take cover"),1.28f);
+                Shake=std::max(.24,Shake);
+            }
+            break;
+        case EventType::CommanderLost:
+            Linger=0.;
+            Notice(TEXT("Commander killed   /   Spotting lost"),4.f);
+            break;
+        case EventType::Glance: Notice(TEXT("Ricochet   /   Try the turret or flank")); break;
+        case EventType::GlancingHE: Notice(TEXT("Armor held   /   B to load AP")); break;
+        case EventType::Mark: Notice(Can(Seat::Gunner) ? TEXT("Position marked   /   G to aim") :
+            Can(Seat::Commander) ? TEXT("Mark sent to the crew") : TEXT("Crew marked a position"),1.6f); break;
+        case EventType::Repaired: Notice(TEXT("Component repaired")); break;
+        case EventType::Swap: Notice(TEXT("Changing ammunition"),1.2f); break;
+        case EventType::CrewLost:
+        case EventType::Wounded:
+            Danger=1.5;
+            DamageAngle=Event.direction;
+            Shake=1.16;
+            Notice(FString::Printf(TEXT("Armor pierced   /   %d damage"),Event.amount));
+            break;
+        case EventType::Deflect:
+            Shake=std::max(.78,Shake);
+            Danger=.93;
+            DamageAngle=Event.direction;
+            Notice(Event.amount==TrackFault ? TEXT("Track broken   /   Hull held") : TEXT("Incoming round deflected"));
+            break;
+        case EventType::Limit: Notice(TEXT("Edge of the range   /   Reverse to return")); break;
+        case EventType::Strike: Notice(TEXT("Path blocked   /   Back up and turn")); break;
+        default: break;
+    }
+}
+
+void FPatrolRuntime::Advance(double Seconds)
+{
+    Clock += Seconds;
+    Accumulator += Seconds;
+    while (Accumulator+1.e-9 >= Step)
+    {
+        Orders Cmd=Host ? Inputs.Consume(Team,Tank,NetTime) : Order;
+        if (!War.Finished())
+        {
+            Tank.Tick(Land,Cmd,War.Active()?&War:nullptr);
+            for (const Event& What : Tank.events) { ProcessEvent(What); ShareEvent(What); }
+        }
+        Order.gunner.fire = false;
+        Accumulator -= Step;
+    }
+}
+
+void FPatrolRuntime::Camera(double Dt)
+{
+    const auto& H = Tank.hull;
+    const double K = 1.-std::exp(-Dt*6.5);
+    Heading = Wrap(Heading+Wrap(H.yaw-Heading)*K);
+    Boom += (BoomDemand-Boom)*K;
+    const double Rattle = .006*Clamp((H.rpm-500.)/1300.)*std::sin(Clock*65.);
+    const double Kick = Shake*std::sin(Clock*76.);
+    Vec Eye, Facing;
+    double FovY = 45., Tilt = 0.;
+    if (Page!=EPanel::Game)
+    {
+        const double Bearing=2.275+.055*std::sin(NetTime*.135);
+        const Vec Across=Direction(Bearing).Right();
+        const Vec Focus=H.position+Vec{0.,0.,1.31}-Across*(Page==EPanel::Lobby?3.1:2.66);
+        Facing=Direction(Bearing,-.313-.035*std::sin(NetTime*.175));
+        Eye=Focus-Facing*11.48;
+        FovY=37.;
+    }
+    else if (Mode == EPatrolView::Overhead)
+    {
+        const double Bearing = Heading+Orbit;
+        const double Elevation = (Incline+.73*Kick)*Deg;
+        Facing = Direction(Bearing,-Elevation);
+        const Vec Focus = H.position + Direction(Bearing)*std::min(Boom*.155,4.) + Vec{0,0,1.17+Kick*.117};
+        Eye = Focus-Facing*(Boom+Shake*.22);
+        Eye.z = std::max(Eye.z,Patrol::Height(Eye.x,Eye.y)+1.15);
+        Facing = Art::Unit(Focus-Eye);
+    }
+    else if (Mode == EPatrolView::Driver)
+    {
+        Eye = H.Point({1.879,-.553,1.979+Rattle});
+        Facing = H.Local(Direction(Glance,GlanceUp-.093+Kick*.008));
+        Tilt = H.roll.value/Deg;
+        const double Factor=std::min(Width/2048.,Height/1152.);
+        FovY = 2.*std::atan(std::tan(32.*Deg)*Height/(2.*702.*Factor*Zoom))/Deg;
+    }
+    else if (Mode==EPatrolView::Commander)
+    {
+        Eye=War.CommanderEye(Tank)+H.Up()*Rattle;
+        const double Raised=War.mg.Raised();
+        const double Az=Wrap(Glance+Wrap(War.mg.bearing-Glance)*Raised);
+        const double El=GlanceUp+(War.mg.elevation-GlanceUp)*Raised;
+        Facing=H.Local(Direction(Az,El+Kick*.009));
+        Tilt=-std::asin(Clamp(H.Local(Direction(Az).Right()).z,-1.,1.))/Deg*Raised;
+        // Place the closed optical exit just outside the ring. The wider
+        // open view rises from this exit as the observer stands up.
+        Eye=Eye+H.Local(Direction(Glance))*(.498*(1.-Smooth(.48,.86,War.hatch)));
+        const double Factor=std::min(Width/2048.,Height/1152.);
+        const double Field=2.*std::atan(std::tan(41.*Deg)*Height/(2.*862.*Factor))/Deg;
+        const double Open=2.*std::atan(std::tan((29.-6.*Raised)*Deg)/Zoom)/Deg;
+        FovY=Field+(Open-Field)*Smooth(.73,1.,War.hatch);
+    }
+    else
+    {
+        const Vec Side = H.Local(Direction(Tank.gun.bearing).Right());
+        Eye = Tank.Pivot()+Tank.Axis()*.466-Side*.238+H.Up()*.051;
+        Facing = Tank.Axis()+Side*.0046+H.Up()*(Kick*.003-.001);
+        Tilt = -std::asin(Clamp(Side.z,-1.,1.))/Deg;
+        FovY = 2.*std::atan(std::tan(18.*Deg)/Zoom)/Deg;
+    }
+    Lens.Location = Patrol::View::Cm(Eye);
+    Lens.Rotation = Patrol::View::Axis(Facing).Rotation();
+    Lens.Rotation.Roll = Tilt;
+    Lens.AspectRatioAxisConstraint = EAspectRatioAxisConstraint::AspectRatio_MaintainXFOV;
+    Lens.FOV = Lens.DesiredFOV = float(2.*std::atan(std::tan(.5*FovY*Deg)*Width/Height)/Deg);
+    Lens.bConstrainAspectRatio = false;
+    Lens.PostProcessBlendWeight = 1.f;
+    auto& PP = Lens.PostProcessSettings;
+    PP.bOverride_AutoExposureMethod = true;
+    PP.AutoExposureMethod = AEM_Manual;
+    PP.bOverride_AutoExposureApplyPhysicalCameraExposure = true;
+    PP.AutoExposureApplyPhysicalCameraExposure = false;
+    PP.bOverride_AutoExposureBias = true;
+    PP.AutoExposureBias = -.22f;
+    PP.bOverride_VignetteIntensity = true;
+    PP.VignetteIntensity = Mode==EPatrolView::Overhead?.34f:.53f;
+    PP.bOverride_BloomIntensity = true;
+    PP.BloomIntensity = .24f;
+    PP.bOverride_ColorSaturation = true;
+    PP.ColorSaturation = FVector4(1.,1.,.99,1.09);
+}
+
+void FPatrolRuntime::TraceSight()
+{
+    const auto& G = Tank.gun;
+    Aimed = std::abs(Wrap(Order.gunner.bearing-G.bearing))<.011 && std::abs(Order.gunner.elevation-G.elevation)<.006;
+    if (War.Active())
+    {
+        const Contact C=AtRoof() && War.mg.Manned() ? War.SightMG(Land,Tank) : Mode==EPatrolView::Commander ?
+            War.Observe(Land,Patrol::View::Metres(Lens.Location),Patrol::View::Metres(Lens.Rotation.Vector())*100.)
+            : War.Predict(Land,Tank);
+        Observed=OnPillar() ? -1 : C.actor;
+        IsHit=Observed>=0 && War.units[Observed].Up();
+        Impact=Observation=C.point;
+        Range=(Impact-Tank.Pivot()).Length();
+        return;
+    }
+    Vec From = Tank.Pivot();
+    Impact = Tank.Muzzle();
+    IsHit = false;
+    Vec Speed = Tank.Axis()*590.;
+    for (int I=-1; I<34; ++I)
+    {
+        if (I>=0)
+        {
+            Impact = From+Speed*Step-Vec{0,0,4.905*Square(Step)};
+            Speed.z -= 9.81*Step;
+        }
+        const Contact C = Land.Trace(From,Impact);
+        if (C.hit)
+        {
+            Impact = C.point;
+            IsHit = C.index>=0 && Land.objects[C.index].kind==Kind::Target;
+            break;
+        }
+        From = Impact;
+    }
+    Range = (Impact-Tank.Pivot()).Length();
+}
+
+void FPatrolRuntime::Frame(APlayerController& PC, float Seconds)
+{
+    int32 W=0,H=0;
+    PC.GetViewportSize(W,H);
+    if (W>0 && H>0) { Width=W; Height=H; }
+    double Dt = Clamp(Seconds,0.,.1);
+    if (Checking)
+    {
+        if (!CheckDrive(PC)) return;
+        Dt = 1./60.;
+    }
+    NetTime+=Dt;
+    PageTime+=Dt;
+    if (Remote && (!RemoteError.IsEmpty() || (HasFrame && NetTime-LastReceive>12.)))
+    {
+        const FString Failure=RemoteError.IsEmpty()?TEXT("Connection lost. Rejoin with the room code."):RemoteError;
+        GoHome(PC);
+        Report(Failure);
+    }
+    NoticeTime=FMath::Max(0.f,NoticeTime-float(Dt));
+    Danger=std::max(0.,Danger-Dt);
+    AlertTime=std::max(0.,AlertTime-Dt);
+    Flash=std::max(0.,Flash-Dt);
+    Shake*=std::exp(-Dt*5.8);
+    if (CombatChecking)
+    {
+        Dt=1./60.;
+        if (!CheckCombat(PC)) return;
+    }
+    if (HostedChecking) { if (!HostedCheck(PC)) return; }
+    else if (!TestRole.IsEmpty() && !CrewCheck(PC)) return;
+#if WITH_EDITOR
+    if (Recording)
+    {
+        Dt = 1./30.;
+        if (!RecordPreview(PC)) return;
+    }
+    else
+#endif
+    if (Page!=EPanel::Game || War.Finished()) FrontInput(PC);
+    else Input(PC,Dt);
+
+    if ((!ModeSet || CursorVisible!=WantsMouse()) && !Checking)
+    {
+        CursorVisible=WantsMouse();
+        PC.SetShowMouseCursor(CursorVisible);
+        if (CursorVisible)
+        {
+            MenuPointer={-1.,-1.};
+            PC.SetInputMode(FInputModeGameAndUI().SetHideCursorDuringCapture(false)
+                .SetLockMouseToViewportBehavior(EMouseLockMode::DoNotLock));
+        }
+        else PC.SetInputMode(FInputModeGameOnly().SetConsumeCaptureMouseDown(false));
+        ModeSet=true;
+    }
+    if (Paused && !Online) return;
+    if (Online) CrewFrame(Dt);
+    else if (Page==EPanel::Game) Advance(Dt);
+    if (Mode==EPatrolView::Commander)
+    {
+        if (!War.commanderAlive) View(EPatrolView::Gunner);
+        else if (!War.Outside() || War.mg.Busy()) Zoom=1.;
+    }
+    if (War.Finished()) DeathTime+=Dt;
+    Camera(Dt);
+    if (Page==EPanel::Game) TraceSight();
+    Scenery.Opposition(Land,War,Tank,Mode==EPatrolView::Commander,Dt);
+    Scenery.Update(Land,Tank,Patrol::View::Metres(Lens.Location),Mode==EPatrolView::Overhead,Dt);
+    Sound.Update(Tank,Mode!=EPatrolView::Overhead,Dt);
+}

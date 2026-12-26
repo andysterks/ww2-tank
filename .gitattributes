@@ -2,3 +2,7 @@
 *.yml text eol=lf
 *.cjs text eol=lf
 *.conf text eol=lf
+*.uasset binary
+*.ico binary
+*.wav binary
+*.pub text eol=lf

@@ -1,0 +1,310 @@
+#include "PatrolScene.h"
+#include "PatrolMode.h"
+#include "Components/DirectionalLightComponent.h"
+#include "Components/ExponentialHeightFogComponent.h"
+#include "Components/InstancedStaticMeshComponent.h"
+#include "Components/PointLightComponent.h"
+#include "Components/SkyAtmosphereComponent.h"
+#include "Components/SkyLightComponent.h"
+#include "Materials/MaterialInterface.h"
+#include "ProceduralMeshComponent.h"
+
+namespace Patrol::View
+{
+using Art::Pose;
+using Art::SurfaceType;
+
+void Scene::Sky()
+{
+    auto* Sun = NewObject<UDirectionalLightComponent>(&Owner);
+    Sun->SetMobility(EComponentMobility::Movable);
+    Sun->SetWorldRotation(FRotator(-50.,40.,0.));
+    Sun->SetLightColor(FLinearColor(1.f,.865f,.662f));
+    Sun->SetIntensity(8.3f);
+    Sun->SetAtmosphereSunLight(true);
+    Sun->SetLightSourceAngle(1.8f);
+    Sun->SetDynamicShadowDistanceMovableLight(9800.f);
+    Sun->SetDynamicShadowCascades(4);
+    Sun->SetShadowBias(.41f);
+    Sun->ContactShadowLength = .025f;
+    Sun->RegisterComponent();
+
+    auto* Air = NewObject<USkyAtmosphereComponent>(&Owner);
+    Air->RegisterComponent();
+    auto* Fog = NewObject<UExponentialHeightFogComponent>(&Owner);
+    Fog->SetFogInscatteringColor(FLinearColor(.41f,.5f,.49f));
+    Fog->SetFogDensity(.083f);
+    Fog->SetFogHeightFalloff(.21f);
+    Fog->SetStartDistance(1550.f);
+    Fog->SetDirectionalInscatteringColor(FLinearColor(.33f,.269f,.18f));
+    Fog->SetDirectionalInscatteringStartDistance(740.f);
+    Fog->SetDirectionalInscatteringExponent(6.f);
+    Fog->SetVolumetricFog(true);
+    Fog->SetVolumetricFogDistance(8100.f);
+    Fog->SetVolumetricFogExtinctionScale(.45f);
+    Fog->RegisterComponent();
+
+    auto* SkyLight = NewObject<USkyLightComponent>(&Owner);
+    SkyLight->SetMobility(EComponentMobility::Movable);
+    SkyLight->SetRealTimeCapture(false);
+    SkyLight->SetLowerHemisphereColor(FLinearColor(.125f,.112f,.089f));
+    SkyLight->SetIntensity(1.82f);
+    SkyLight->RegisterComponent();
+    SkyLight->RecaptureSky();
+
+    Light = NewObject<UPointLightComponent>(&Owner);
+    Light->SetMobility(EComponentMobility::Movable);
+    Light->SetCastShadows(false);
+    Light->SetIntensity(0.f);
+    Light->SetAttenuationRadius(1280.f);
+    Light->SetLightColor(FLinearColor(1.f,.436f,.083f));
+    Light->RegisterComponent();
+}
+
+static FTransform Standing(const Prop& Obj, double Visibility = 1.)
+{
+    const double Slope = Obj.kind == Kind::Fence ?
+        std::atan((Height(Obj.base.x+1.,Obj.base.y)-Height(Obj.base.x-1.,Obj.base.y))*.5) : 0.;
+    FTransform Result = Transform({Obj.base,Obj.yaw,Slope,0.,Obj.scale});
+    if (Visibility < 1.)
+    {
+        const double S = Obj.scale * std::max(.001,Visibility);
+        Result.SetScale3D(FVector(S,S,S));
+    }
+    return Result;
+}
+
+void Scene::Populate(const Field& Land)
+{
+    for (int Row=0; Row<Art::TileRows; ++Row)
+        for (int Col=0; Col<Art::TileCols; ++Col)
+            DrawMesh(Procedural(SurfaceType::Floor),Art::Terrain(Col,Row));
+
+    Objects.SetNum(int32(Land.objects.size()));
+    // Preserve the simulation's stable obstacle IDs even when one tree has
+    // two visible layers. No collision shapes are required for instancing.
+    for (int KindId=0; KindId<=int(Kind::Cottage); ++KindId)
+    {
+        const Kind Type = Kind(KindId);
+        const int Variations = KindId <= int(Kind::Bush) ? 4 : 1;
+        for (int Variant=0; Variant<Variations; ++Variant)
+        {
+            TArray<FTransform> Poses;
+            const auto Shape = Art::Scenery(Type,Variant);
+            const double Range = Type==Kind::Bush || Type==Kind::Sapling ? 84. : 170.;
+            auto* Solid = Batch(Shape.hard, SurfaceType::Bark, false, Range);
+            auto* Leaves = Batch(Shape.foliage, Shape.leafType, false, Range);
+            for (int32 I=0; I<Objects.Num(); ++I)
+            {
+                const auto& Obj = Land.objects[I];
+                if (Obj.kind != Type || I%Variations != Variant) continue;
+                const int32 Index = Poses.Add(Standing(Obj));
+                Objects[I] = {Solid,Leaves,Index};
+            }
+            if (Solid) Solid->AddInstances(Poses,false,false,false);
+            if (Leaves) Leaves->AddInstances(Poses,false,false,false);
+        }
+    }
+    WireMesh = Procedural(SurfaceType::Bark);
+    DrawMesh(WireMesh, Art::Wires(Land));
+
+    std::vector<Vec> Groups[3];
+    Art::CoverPositions(Groups[0],Groups[1],Groups[2]);
+    for (int Group=0; Group<3; ++Group)
+    {
+        for (int Variant=0; Variant<4; ++Variant)
+        {
+            const auto Model = Group == 0 ? Art::GrassTuft(Variant) : Group == 1 ? Art::FlowerPatch(Variant) : Art::Pebbles(Variant);
+            auto* Component = Batch(Model,Group==0 ? SurfaceType::Grass : SurfaceType::Solid,false,Group==0 ? 61. : 43.);
+            Component->SetCastShadow(false);
+            TArray<FTransform> Poses;
+            for (size_t I=Variant; I<Groups[Group].size(); I+=4)
+            {
+                const auto P = Groups[Group][I];
+                Poses.Add(Transform({P,Seed.Range(0.,2.*Pi),0.,0.,Seed.Range(.48,1.18)}));
+            }
+            Component->AddInstances(Poses,false,false,false);
+        }
+    }
+}
+
+void Scene::Start(const Field& Land, const Sherman& Tank)
+{
+    const TCHAR* Names[] = {TEXT("Paint"),TEXT("Floor"),TEXT("Bark"),TEXT("Needles"),TEXT("Leaves"),
+        TEXT("Grass"),TEXT("Smoke"),TEXT("Flash"),TEXT("Solid")};
+    static_assert(UE_ARRAY_COUNT(Names)==int(SurfaceType::Count));
+    for (int Id=0; Id<int(SurfaceType::Count); ++Id)
+    {
+        const FString Path = FString::Printf(TEXT("/Game/Patrol/M_%s.M_%s"),Names[Id],Names[Id]);
+        Materials[Id] = LoadObject<UMaterialInterface>(nullptr,*Path);
+        ensureAlwaysMsgf(Materials[Id],TEXT("Missing Forest Patrol material %s. Run Build.ps1 Assets."),*Path);
+        Owner.Resources.Add(Materials[Id]);
+    }
+    Sky();
+    Art::Animate(Tank,Gear);
+    for (int Id=0; Id<Art::PartCount; ++Id)
+    {
+        Parts[Id] = Batch(Art::MakePart(Art::Part(Id)), SurfaceType::Paint,true);
+        TArray<FTransform> Poses;
+        for (const Pose& Position : Gear[Id]) Poses.Add(Transform(Position));
+        Parts[Id]->AddInstances(Poses,false,false,false);
+    }
+    Populate(Land);
+
+    Smoke = Procedural(SurfaceType::Smoke,false);
+    Lid=Batch(Art::CommanderHatch(),SurfaceType::Paint,true);
+    Lookout=Batch(Art::Observer(),SurfaceType::Paint,true);
+    Receiver=Batch(Art::RoofReceiver(),SurfaceType::Paint,true);
+    Pedestal=Batch(Art::Pintle(),SurfaceType::Paint,true);
+    Receiver->AddInstance(FTransform::Identity);
+    Pedestal->AddInstance(FTransform::Identity);
+    Lid->AddInstance(FTransform::Identity);
+    Lookout->AddInstance(FTransform::Identity);
+    Lookout->SetVisibility(false);
+    Shards=Procedural(SurfaceType::Paint,false);
+    FallenMesh = Procedural(SurfaceType::Paint);
+    Flashes = Procedural(SurfaceType::Flash,false);
+    Flashes->SetTranslucentSortPriority(1);
+    Art::Mesh Print, Crater;
+    Print.Box({0,0,0},{.118,.422,.009},0x513928);
+    Print.Box({0,0,.005},{.047,.384,.008},0x38281b);
+    Marks = Batch(Print, SurfaceType::Solid,false,78.);
+    Marks->SetCastShadow(false);
+    Crater.Ellipsoid({0,0,-.041},{.95,.77,.112},0x32251b,15,5);
+    for (int I=0; I<19; ++I)
+    {
+        const double A = 2.*Pi*I/19.;
+        Crater.Ellipsoid(Direction(A)*Seed.Range(.62,.91),{.253,.138,Seed.Range(.097,.195)},
+            Art::Tint(0x65452f,Seed.Range(.7,1.17)),5,4,A+Pi*.5);
+    }
+    Craters = Batch(Crater,SurfaceType::Bark,false);
+}
+
+void Scene::Reset(const Field& Land)
+{
+    for (int32 I=0; I<Objects.Num(); ++I)
+    {
+        auto& Item = Objects[I];
+        const double NewVisibility = Land.objects[I].broken ? 0. : 1.;
+        if (Item.Fall >= 0. || Item.Visibility != NewVisibility) Item.Move(Standing(Land.objects[I],NewVisibility));
+        Item.Fall = -1.;
+        Item.Visibility = NewVisibility;
+    }
+    Concealed.Reset();
+    Changing.Reset();
+    Clouds.Reset();
+    Flecks.Reset();
+    DrawMesh(Shards,{});
+    BrokenSide=0;
+    RoofRecoil=0.;
+    for (auto& Shell:Shots) Shell={};
+    for (auto& Bullet:Bullets) Bullet={};
+    for (auto& State:Damage)
+    {
+        for (auto* Skin:State.Skin) if (Skin) DrawMesh(Skin,{});
+        State.Wreck=false;
+        State.Last={};
+        State.Heat=State.SmokeTime=State.Drift=0.;
+        State.Leaking[0]=State.Leaking[1]=false;
+    }
+    for (auto& Side:Opponents) Side.Embers=0.;
+    FallenCrew.Reset();
+    for (auto& Row:FallenSlots) for (auto& Used:Row) Used=false;
+    DrawMesh(FallenMesh,{});
+    DrawMesh(WireMesh,Art::Wires(Land));
+    Marks->ClearInstances();
+    Craters->ClearInstances();
+    LastPrint[0] = LastPrint[1] = FlashTime = Exhaust = 0.;
+    MarkCursor = CraterCursor = 0;
+    Light->SetIntensity(0.f);
+}
+
+// Only the local presentation trims obstructing trees. Shells still trace
+// the complete forest and the same obstacles remain solid for every seat.
+void Scene::Uncover(const Field& Land, Vec Position, Vec Camera, bool Overhead, double Delta)
+{
+    TArray<int32> Next;
+    if (Overhead)
+    {
+        const Vec Ray = Camera - Position;
+        Land.Nearby(Position,std::sqrt(Ray.FlatSq())+7.,[&](int Id, const Prop& Obj) {
+            if (!Obj.Tree() && Obj.kind != Kind::Cottage && Obj.kind != Kind::Post) return;
+            const Vec V = Obj.base - Position;
+            const double T = Clamp((V.x*Ray.x+V.y*Ray.y)/std::max(.001,Ray.FlatSq()));
+            const double Radius = Obj.kind == Kind::Cottage ? 6. : Obj.kind == Kind::Post ? .74 :
+                Obj.kind==Kind::Sapling ? 1.48 : Obj.kind==Kind::Spruce ? 3.6 : 4.;
+            const double Width = Radius*Obj.scale + 1.68*(1.-T) + 1.21*Smooth(.52,1.,T);
+            if ((V-Ray*T).FlatSq() > Square(Width)) return;
+            if (Position.z + T*Ray.z < Obj.base.z+Obj.height+1.61)
+                Next.Add(Id);
+        });
+    }
+    for (int Id : Next)
+    {
+        Instance& Item = Objects[Id];
+        if (Item.Visibility == 0.) continue;
+        Item.Visibility = Approach(Item.Visibility,0.,Delta*8.);
+        Item.Move(Standing(Land.objects[Id],Item.Visibility));
+    }
+    for (int Id : Concealed)
+    {
+        if (Land.objects[Id].broken || Next.Find(Id)!=INDEX_NONE) continue;
+        Instance& Item = Objects[Id];
+        Item.Visibility = Approach(Item.Visibility,1.,Delta*5.);
+        Item.Move(Standing(Land.objects[Id],Item.Visibility));
+        if (Item.Visibility < 1.) Next.Add(Id);
+    }
+    Concealed = MoveTemp(Next);
+}
+
+void Scene::Update(const Field& Land, const Sherman& Tank, Vec Camera, bool Overhead, double Delta)
+{
+    Interior=!Overhead;
+    const Chassis& H = Tank.hull;
+    Owner.SetActorLocationAndRotation(Cm(H.position),FRotator(H.pitch.value/Deg,H.yaw/Deg,H.roll.value/Deg),false,nullptr,ETeleportType::TeleportPhysics);
+    Art::Animate(Tank,Gear);
+    if (BrokenSide)
+    {
+        auto& Links=Gear[int(Art::Part::Shoe)];
+        for (auto& P : Links)
+            if (P.p.y*BrokenSide>0. && P.p.x>1.3 && P.p.z>.6)
+            {
+                const double Drop=Smooth(1.3,2.54,P.p.x);
+                P.p.z-=Drop*.47;
+                P.p.y+=Drop*BrokenSide*.23;
+                P.roll=Drop*BrokenSide*.54;
+            }
+    }
+    TArray<FTransform,TInlineAllocator<Art::ShoeCount*2>> Poses;
+    for (int Id=1; Id<Art::PartCount; ++Id)
+    {
+        Poses.Reset();
+        for (const Pose& Position : Gear[Id]) Poses.Add(Transform(Position));
+        Parts[Id]->BatchUpdateInstancesTransforms(0,MakeArrayView(Poses),false,true,true);
+    }
+
+    Uncover(Land,H.position+Vec{0,0,1.42},Camera,Overhead,Delta);
+    for (int K=Changing.Num()-1; K>=0; --K)
+    {
+        const int32 Id = Changing[K];
+        auto& Item = Objects[Id];
+        const Prop& Obj = Land.objects[Id];
+        Item.Fall += Delta;
+        const bool Crushed = Obj.kind==Kind::Bush;
+        const double T = Clamp(Item.Fall/(Crushed?.31:Obj.Tree()?.9:.61));
+        const double Angle = 1.56*T*T;
+        const Vec FallAxis = Direction(Item.Direction)*Angle;
+        const FQuat Fall(Axis(FallAxis.Right()).GetSafeNormal(),Angle);
+        FTransform PoseNow = Standing(Obj,Crushed ? 1.-T : 1.);
+        if (!Crushed)
+        {
+            PoseNow.SetRotation(Fall * PoseNow.GetRotation());
+            PoseNow.AddToTranslation(FVector(0,0,-15.*T));
+        }
+        Item.Move(PoseNow);
+        if (T >= 1.) Changing.RemoveAtSwap(K);
+    }
+    Trails(Tank,Delta);
+    Effects(Camera,Delta);
+}
+}

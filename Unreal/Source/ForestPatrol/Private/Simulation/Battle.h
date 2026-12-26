@@ -1,0 +1,173 @@
+#pragma once
+
+#include "Sherman.h"
+
+namespace Patrol
+{
+constexpr int MaxEnemies = 7;
+constexpr int MaxHealth = 130;
+constexpr double RepairSeconds = 14.;
+constexpr double MarkSeconds = 12.;
+constexpr double HatchSeconds = .62;
+constexpr double MountSeconds = 2.4, DismountSeconds = 1.65, BeltSeconds = 5.25;
+constexpr double MGDepression = -12.*Deg, MGElevation = 39.*Deg;
+enum class MountState : uint8_t { Free, Mounting, Manned, Dismounting };
+
+struct RoofGun
+{
+    static constexpr int BeltSize=100;
+    MountState state=MountState::Free;
+    bool closeAfter=false;
+    int rounds=BeltSize, spare=2;
+    double remaining=0., loading=0., bearing=0., elevation=0., interval=0., spread=0.;
+    bool Busy() const { return state!=MountState::Free; }
+    bool Manned() const { return state==MountState::Manned; }
+    double Raised() const;
+    Vec Pivot(const Sherman& tank) const;
+    Vec Muzzle(const Sherman& tank) const;
+    Vec Eye(const Sherman& tank) const;
+    Gunner Lay(const Sherman& tank, Vec target) const;
+};
+enum class Mission : uint8_t { Range, Contact, Patrol };
+enum class Outcome : uint8_t { Waiting, Fighting, Won, Lost };
+enum class Unit : uint8_t { Panzer, Rocket, Gun88, Luchs, Panther, Tiger, Sherman };
+enum Fault : uint8_t { TrackFault = 1, EngineFault = 2, TraverseFault = 4 };
+enum class Maneuver : uint8_t { Hold, Displacing, Crouched, Returning };
+enum class Plate : uint8_t { Front, Side, Rear };
+
+// Coordinates stay in the struck part's local frame. A turret scar follows
+// the gun independently of the chassis, including on a late-joining peer.
+enum class ScarType : uint8_t { Breach, Spall, Scorch, Track };
+struct Scar
+{
+    Vec p;
+    ScarType type = ScarType::Breach;
+    bool turret = false;
+};
+struct Wear
+{
+    static constexpr int Capacity=4;
+    std::array<Scar,Capacity> spots{};
+    int count=0;
+    void Record(Vec local, ScarType type, bool turret);
+    bool Pierced() const;
+    int TrackSide() const;
+    bool operator==(const Wear& other) const;
+};
+
+struct Profile
+{
+    double length, width, bodyHeight, height;
+    int hp, power, penetration;
+    double loading, speed;
+    std::array<int,3> hull, slope, turret;
+};
+const Profile& Stats(Unit type);
+struct Penetration
+{
+    Plate side;
+    double thickness;
+    bool through;
+};
+Penetration ArmorTest(Unit type, double facing, Vec incoming, bool turret, int penetration, Vec strike={});
+double TrackWidth(Unit type);
+Vec Route(double distance, double offset = 0.);
+double RouteHeading(double distance);
+
+enum class Fall : uint8_t { None, Shot, Thrown, Blast, Crushed };
+struct Casualty
+{
+    Vec p;
+    double heading=0., impulse=0.;
+    Fall cause=Fall::None;
+    static constexpr double Duration=3.6;
+    double age=0.;
+    bool tube=false, crouching=false;
+};
+
+struct Enemy
+{
+    Unit kind = Unit::Panzer;
+    Vec p, goal, firingPoint;
+    double yaw = 0., aim = 0., elevation = 0.;
+    double road = 0., origin = 0., offset = 0., drive = 0., travelled = 0.;
+    double reload = 0., lock = 0., visible = 0., flash = 0., recoil = 0.;
+    double decision = 0., spotted = 0., moveUntil = 0., gunDisabled = 0.;
+    int hp = 0, members = 0, shots = 0;
+    Wear wear;
+    std::array<Casualty,2> fallen{};
+    double watch = 0., nextBurst = 0.;
+    int burstShots = 0;
+    uint8_t damage = 0;
+    Maneuver intent = Maneuver::Hold;
+    bool sees = false, inFlight = false;
+    Vec projectile, velocity;
+    double flight = 0.;
+    bool Tank() const { return kind!=Unit::Rocket && kind!=Unit::Gun88; }
+    bool Up() const { return hp>0; }
+    bool Low() const { return intent==Maneuver::Crouched; }
+    Vec AimAt() const;
+    Vec Soldier(int slot) const;
+    void CasualtyAt(int slot, Vec hit, Vec incoming, bool he, bool overrun=false);
+    Vec Breech() const;
+    Vec Muzzle() const;
+    Vec SmallArmsMuzzle() const;
+};
+
+struct Designation
+{
+    Vec point;
+    double time = 0.;
+    int id = -1;
+};
+
+class Battle
+{
+public:
+    Mission mission = Mission::Range;
+    Outcome outcome = Outcome::Waiting;
+    std::array<Enemy,MaxEnemies> units{};
+    int count = 0;
+    int health = MaxHealth;
+    uint8_t damage = 0;
+    double elapsed = 0., sinceHit = 30., repair = 0.;
+    Wear wear;
+    bool commanderAlive = true, hatchOpen = false;
+    RoofGun mg;
+    double hatch = 0.;
+    bool Exposed() const { return commanderAlive && hatch>.57; }
+    bool Outside() const { return commanderAlive && hatchOpen && hatch>=.999; }
+    Vec CommanderEye(const Sherman& tank) const;
+    void ToggleHatch(Sherman& tank);
+    void ToggleMount(Sherman& tank);
+    void TakeCover(Sherman& tank);
+    void OperateMG(const Field& world, Sherman& tank, Gunner request);
+    Contact SightMG(const Field& world, const Sherman& tank, double drift=0., double lift=0.) const;
+    Designation mark;
+    bool Active() const { return mission!=Mission::Range; }
+    bool Finished() const { return outcome==Outcome::Won || outcome==Outcome::Lost; }
+    int Remaining() const;
+    int Closest(Vec p) const;
+    void Start(Field& world, Sherman& tank, Mission choice);
+    Contact Trace(const Field& world, Vec from, Vec to, std::span<const int> ignored = {}, bool bullet=false) const;
+    Contact Predict(const Field& world, const Sherman& tank) const;
+    Contact Observe(const Field& world, Vec eye, Vec dir, std::span<const int> ignored = {}) const;
+    void Designate(const Field& world, const Sherman& tank, Vec requested);
+    bool Obstructed(Vec from, Vec to, double fromYaw=0., double toYaw=0.) const;
+    void Prepare(Sherman& tank, Orders& input);
+    void Advance(Field& world, Sherman& tank);
+    Burst Impact(const Field& world, Sherman& tank, const Contact& hit);
+    Burst Incoming(Sherman& tank, const Enemy& source, Vec hit, Vec velocity);
+
+private:
+    Random random{0x123cc986};
+    Random burstRandom{0x87a21ceb};
+    Random tracerRandom{0x5a3d29b0};
+    void Suppress(const Field& world, Sherman& tank, int index);
+    void LoseCommander(Sherman& tank, Vec point);
+    void MoveEnemy(Field& world, Sherman& tank, Enemy& bot);
+    void Displace(const Field& world, Enemy& bot, Vec player);
+    void Engage(Field& world, Sherman& tank, int index);
+    void Fly(Field& world, Sherman& tank, Enemy& bot);
+};
+}

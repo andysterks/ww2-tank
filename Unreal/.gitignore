@@ -1,0 +1,19 @@
+/.vs/
+/.idea/
+/.vscode/
+*.sln
+*.slnx
+*.VC.db
+*.code-workspace
+/Binaries/
+/DerivedDataCache/
+/Intermediate/
+/Saved/
+/Builds/
+/Build/Windows/FileOpenOrder/
+/Content/Developers/
+# Bake.py regenerates these assets. Editor import data contains local paths.
+/Content/Patrol/*.uasset
+/Content/__ExternalActors__/
+/Content/__ExternalObjects__/
+__pycache__/

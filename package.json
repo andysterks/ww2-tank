@@ -10,6 +10,7 @@
     "test:browser": "node tests/browser.mjs",
     "test:coop": "node tests/coop-browser.mjs",
     "test:crew": "node tests/crew-browser.mjs",
+    "test:hosted": "node --test tests/hosted.mjs",
     "test:infantry": "node tests/infantry-browser.mjs",
     "format": "prettier --write src server tests vite.config.ts index.html"
   },

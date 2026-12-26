@@ -1,0 +1,114 @@
+#pragma once
+
+#include <algorithm>
+#include <array>
+#include <cmath>
+#include <cstdint>
+#include <span>
+#include <vector>
+
+// Everything in the simulation uses metres, seconds and radians. X is forward,
+// Y is right. Presenters convert to engine units at the rendering boundary.
+namespace Patrol
+{
+constexpr double Pi = 3.141592653589793;
+constexpr double Deg = Pi / 180.;
+constexpr double Step = 1. / 100.;
+constexpr double Square(double x) { return x * x; }
+inline double Clamp(double x, double a = 0., double b = 1.) { return std::clamp(x, a, b); }
+inline double Smooth(double a, double b, double x)
+{
+    const double t = Clamp((x - a) / (b - a));
+    return t * t * (3. - 2. * t);
+}
+inline double Wrap(double a) { return std::remainder(a, 2. * Pi); }
+inline double Approach(double a, double b, double change) { return a + Clamp(b - a, -change, change); }
+
+struct Vec
+{
+    double x = 0, y = 0, z = 0;
+    Vec operator+(Vec p) const { return {x + p.x, y + p.y, z + p.z}; }
+    Vec operator-(Vec p) const { return {x - p.x, y - p.y, z - p.z}; }
+    Vec operator*(double s) const { return {x * s, y * s, z * s}; }
+    double Dot(Vec p) const { return x * p.x + y * p.y + z * p.z; }
+    double FlatSq() const { return Square(x) + Square(y); }
+    double Length() const { return std::sqrt(Dot(*this)); }
+    Vec Right() const { return {-y, x, 0}; }
+};
+inline Vec Direction(double yaw, double pitch = 0)
+{
+    return {std::cos(yaw) * std::cos(pitch), std::sin(yaw) * std::cos(pitch), std::sin(pitch)};
+}
+
+struct Random
+{
+    uint32_t seed;
+    double Unit()
+    {
+        seed ^= seed << 13;
+        seed ^= seed >> 17;
+        seed ^= seed << 5;
+        return seed * (1. / 4294967296.);
+    }
+    double Range(double low, double high) { return low + (high - low) * Unit(); }
+};
+
+constexpr double MinX = -112, MaxX = 200, MinY = -40, MaxY = 152;
+double Bend(double x);
+double Crossing(double y);
+double RoadDistance(double x, double y);
+double Height(double x, double y);
+inline Vec Surface(double x, double y) { return {x, y, Height(x, y)}; }
+
+enum class Kind : uint8_t { Spruce, Beech, Sapling, Bush, Rock, Fence, Logs, Post, Sign, Target, Cottage };
+struct Prop
+{
+    Kind kind;
+    Vec base;
+    double yaw;
+    double scale;
+    double radius;
+    double height;
+    bool broken = false;
+    bool Tree() const { return kind == Kind::Spruce || kind == Kind::Beech || kind == Kind::Sapling; }
+    bool Solid() const { return kind == Kind::Spruce || kind == Kind::Beech || kind == Kind::Rock || kind == Kind::Cottage || kind == Kind::Logs; }
+};
+
+struct Contact
+{
+    Vec point;
+    int index = -1; // Terrain
+    bool hit = false;
+    // Actors are a separate layer from the indexed scenery.
+    int actor = -1;
+    int part = 0;
+};
+
+class Field
+{
+    // Each object is indexed once, at its base. Include its maximum overhang
+    // in the query, so the simulation can query the same data as the camera.
+    static constexpr int Cols = 36, Rows = 24;
+    static int Col(double x) { return std::clamp(static_cast<int>((x - MinX) / 9.), 0, Cols - 1); }
+    static int Row(double y) { return std::clamp(static_cast<int>((y - MinY) / 9.), 0, Rows - 1); }
+    std::array<std::vector<int>, Cols * Rows> cells;
+public:
+    std::vector<Prop> objects;
+    std::vector<int> targets;
+
+    template<class F> void Nearby(Vec p, double range, F visit) const
+    {
+        const int lastX = Col(p.x + range), lastY = Row(p.y + range);
+        for (int y = Row(p.y - range); y <= lastY; ++y)
+            for (int x = Col(p.x - range); x <= lastX; ++x)
+                for (int i : cells[y * Cols + x])
+                    if (!objects[i].broken && (objects[i].base - p).FlatSq() <= Square(range))
+                        visit(i, objects[i]);
+    }
+    int Add(Kind kind, double x, double y, double yaw = 0., double scale = 1.);
+    void Generate();
+    uint32_t LayoutId() const;
+    // Segment sweep, including foliage. Used by the live round and the sight.
+    Contact Trace(Vec from, Vec to, std::span<const int> ignored = {}) const;
+};
+}

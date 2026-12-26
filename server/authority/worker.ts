@@ -1,0 +1,194 @@
+import { randomBytes } from 'node:crypto'
+import { parentPort } from 'node:worker_threads'
+
+// A single worker runs bounded fixed-step rooms. Never give WASM access to
+// WASI, node:* modules, user-supplied code, sockets, clocks or file paths.
+interface Simulation {
+  memory: WebAssembly.Memory
+  _initialize(): void
+  init(): number
+  version(): number
+  address(): number
+  join(): number
+  leave(slot: number): number
+  receive(slot: number, length: number): number
+  tick(steps: number): number
+  effect(): number
+  frame(slot: number, baseline: number): number
+}
+
+export interface Request {
+  id: number
+  bytes?: Uint8Array
+}
+export interface Reply {
+  id: number
+  bytes?: Uint8Array
+  close?: boolean
+}
+
+interface Room {
+  sim: Simulation
+  code: string
+  slots: number[]
+  advanced: number
+  published: number
+  idle: number
+  active: boolean
+}
+
+const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
+const maxRooms = 4
+const hello = 1,
+  leave = 2,
+  motion = 3,
+  command = 4,
+  error = 8
+const mismatch = 1,
+  missing = 2,
+  full = 3,
+  capacity = 4,
+  expired = 5,
+  unavailable = 6,
+  invalid = 7
+
+const trap = () => {
+  throw Error('Unexpected libc host call')
+}
+function load(module: WebAssembly.Module) {
+  const { exports } = new WebAssembly.Instance(module, {
+    wasi_snapshot_preview1: { fd_close: trap, fd_seek: trap, fd_write: trap, poll_oneoff: trap },
+  })
+  const sim = exports as unknown as Simulation
+  sim._initialize()
+  return sim
+}
+
+export function serveRooms(bytes: Uint8Array<ArrayBuffer>) {
+  const port = parentPort!
+  const module = new WebAssembly.Module(bytes)
+  const probe = load(module)
+  const layout = probe.init() >>> 0
+  const version = probe.version()
+  const rooms = new Map<string, Room>()
+  const assigned = new Map<number, Room>()
+  const reply = (message: Reply) => port.postMessage(message)
+  const reject = (id: number, why: number) => reply({ id, bytes: Uint8Array.of(error, why), close: true })
+  const packet = (room: Room, size: number) => {
+    if (size <= 0 || size > 16384) throw Error('Unexpected frame size')
+    return new Uint8Array(room.sim.memory.buffer, room.sim.address(), size).slice()
+  }
+  function effects(room: Room) {
+    let size
+    while ((size = room.sim.effect())) {
+      const bytes = packet(room, size)
+      for (const id of room.slots) if (id) reply({ id, bytes })
+    }
+  }
+  function publish(room: Room, baseline: boolean) {
+    room.slots.forEach((id, slot) => {
+      if (id) reply({ id, bytes: packet(room, room.sim.frame(slot, Number(baseline))) })
+    })
+    room.published = performance.now()
+  }
+  function end(room: Room, why: number) {
+    rooms.delete(room.code)
+    for (const id of room.slots)
+      if (id) {
+        assigned.delete(id)
+        reject(id, why)
+      }
+  }
+  function remove(room: Room, id: number) {
+    const slot = room.slots.indexOf(id)
+    assigned.delete(id)
+    room.slots[slot] = 0
+    if (!room.slots.some(Boolean)) {
+      rooms.delete(room.code)
+      return
+    }
+    const promote = room.sim.leave(slot)
+    if (promote > 0) {
+      room.slots[0] = room.slots[promote]
+      room.slots[promote] = 0
+    }
+    publish(room, true)
+    effects(room)
+  }
+  function admit(id: number, data: Uint8Array) {
+    if (data[0] !== hello || (data.length !== 6 && data.length !== 14)) return reject(id, invalid)
+    const view = new DataView(data.buffer, data.byteOffset, data.length)
+    if (data[1] !== version || view.getUint32(2, true) !== layout) return reject(id, mismatch)
+    const now = performance.now()
+    let code = Buffer.from(data.subarray(6)).toString('latin1')
+    let room: Room
+    if (code) {
+      const found = rooms.get(code)
+      if (!found) return reject(id, missing)
+      room = found
+      const slot = room.sim.join()
+      if (slot < 0) return reject(id, full)
+      room.slots[slot] = id
+    } else {
+      if (rooms.size >= maxRooms) return reject(id, capacity)
+      do {
+        code = Array.from(randomBytes(8), (n) => alphabet[n & 31]).join('')
+      } while (rooms.has(code))
+      const sim = load(module)
+      if (sim.init() >>> 0 !== layout) return reject(id, unavailable)
+      room = { sim, code, slots: [id, 0, 0], published: 0, advanced: now, idle: now, active: false }
+      rooms.set(code, room)
+    }
+    room.idle = now
+    assigned.set(id, room)
+    reply({ id, bytes: Uint8Array.of(hello, version, ...Buffer.from(code)) })
+    publish(room, true)
+    effects(room)
+  }
+  port.on('message', ({ id, bytes }: Request) => {
+    const room = assigned.get(id)
+    try {
+      if (!bytes || (bytes.length === 1 && bytes[0] === leave)) {
+        if (room) remove(room, id)
+        if (bytes) reply({ id, close: true })
+        return
+      }
+      if (!room) return admit(id, bytes)
+      if ((bytes[0] !== motion || bytes.length !== 28) && (bytes[0] !== command || bytes.length !== 16))
+        return reject(id, invalid)
+      new Uint8Array(room.sim.memory.buffer, room.sim.address(), bytes.length).set(bytes)
+      const result = room.sim.receive(room.slots.indexOf(id), bytes.length)
+      if (result < 0) return reject(id, invalid)
+      if (result > 0) publish(room, true)
+      if (bytes[0] === command || bytes.subarray(4, 12).some(Boolean) || bytes[3] & 4)
+        room.idle = performance.now()
+      effects(room)
+    } catch {
+      const existing = assigned.get(id) || room
+      if (existing) end(existing, unavailable)
+      else reject(id, unavailable)
+    }
+  })
+  setInterval(() => {
+    const now = performance.now()
+    for (const room of rooms.values()) {
+      try {
+        if (now - room.idle > 600_000) {
+          end(room, expired)
+          continue
+        }
+        const elapsed = Math.min(100, now - room.advanced)
+        const steps = Math.floor(elapsed / 10)
+        if (steps === 0) continue
+        room.advanced = now - (elapsed - steps * 10)
+        const active = Boolean(room.sim.tick(steps))
+        effects(room)
+        if (room.active !== active || now - room.published >= (active ? 32 : 500)) publish(room, false)
+        room.active = active
+      } catch {
+        end(room, unavailable)
+      }
+    }
+  }, 8)
+  port.postMessage({ version, layout })
+}

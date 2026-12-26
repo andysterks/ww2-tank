@@ -1,0 +1,131 @@
+#pragma once
+
+#include "CoreMinimal.h"
+#include "Art/Forest.h"
+#include "Art/Opposition.h"
+#include "Art/Fallen.h"
+#include "Art/Impact.h"
+
+class APatrolTank;
+class UMaterialInterface;
+class UInstancedStaticMeshComponent;
+class UProceduralMeshComponent;
+class UPointLightComponent;
+
+namespace Patrol::View
+{
+inline FVector Cm(Vec v) { return FVector(v.x, v.y, v.z) * 100.; }
+inline FVector Axis(Vec v) { return FVector(v.x, v.y, v.z); }
+inline Vec Metres(FVector v) { return {v.X*.01,v.Y*.01,v.Z*.01}; }
+inline FTransform Transform(Art::Pose pose)
+{
+    return FTransform(FRotator(pose.pitch/Deg,pose.yaw/Deg,pose.roll/Deg),Cm(pose.p),FVector(pose.scale));
+}
+
+struct Instance
+{
+    UInstancedStaticMeshComponent* Solid = nullptr;
+    UInstancedStaticMeshComponent* Leaves = nullptr;
+    int32 Index = INDEX_NONE;
+    double Visibility = 1.;
+    double Fall = -1.;
+    double Direction = 0.;
+    void Move(const FTransform& Position) const;
+};
+
+struct Plume
+{
+    Vec Position, Velocity;
+    double Age = 0., Life = 1., Size = 1.;
+    Art::Color Color = 0xffffff;
+    bool Hot = false;
+    bool Muzzle = false;
+};
+
+struct Fragment
+{
+    Vec P,V;
+    double Life, Size;
+    bool Steel;
+};
+
+struct DamageView
+{
+    UProceduralMeshComponent* Skin[2]{};
+    Wear Last;
+    Vec Vent[2]{};
+    bool Leaking[2]{}, Wreck=false;
+    double SmokeTime=0.,Heat=0.,Drift=0.;
+};
+
+class Scene
+{
+public:
+    explicit Scene(APatrolTank& InOwner) : Owner(InOwner) {}
+    void Start(const Field& Land, const Sherman& Tank);
+    void Reset(const Field& Land);
+    void Update(const Field& Land, const Sherman& Tank, Vec Camera, bool Overhead, double Delta);
+    void Opposition(const Field& Land, const Battle& War, const Sherman& Tank, bool ObserverView, double Dt);
+    void OnEvent(const Field& Land, const Sherman& Tank, const Battle& War, const Event& What);
+    bool HasTrace() const { return Shots[0].tail>0.; }
+    std::span<const int> HiddenByCamera() const { return {Concealed.GetData(),size_t(Concealed.Num())}; }
+
+private:
+    APatrolTank& Owner;
+    UMaterialInterface* Materials[int(Art::SurfaceType::Count)]{};
+    UInstancedStaticMeshComponent* Parts[Art::PartCount]{};
+    UProceduralMeshComponent* WireMesh = nullptr;
+    UProceduralMeshComponent* Smoke = nullptr;
+    UProceduralMeshComponent* Flashes = nullptr;
+    UProceduralMeshComponent* FallenMesh = nullptr;
+    UProceduralMeshComponent* Shards = nullptr;
+    UInstancedStaticMeshComponent* Lid = nullptr;
+    UInstancedStaticMeshComponent* Lookout = nullptr;
+    UInstancedStaticMeshComponent* Receiver = nullptr;
+    UInstancedStaticMeshComponent* Pedestal = nullptr;
+    double RoofRecoil=0.;
+    DamageView Damage[MaxEnemies+1];
+    Art::Flight Shots[MaxEnemies+1];
+    Art::Flight Bullets[MaxEnemies+1];
+    TArray<Fragment> Flecks;
+    bool Interior=false;
+    int BrokenSide=0;
+    TArray<Art::Fallen> FallenCrew;
+    bool FallenSlots[MaxEnemies][2]{};
+    UInstancedStaticMeshComponent* Marks = nullptr;
+    UInstancedStaticMeshComponent* Craters = nullptr;
+    UPointLightComponent* Light = nullptr;
+    TArray<Instance> Objects;
+    TArray<Plume> Clouds;
+    TArray<int32> Changing;
+    TArray<int32> Concealed;
+    Art::Rig Gear;
+    struct Defender
+    {
+        UInstancedStaticMeshComponent* Pieces[Art::EnemyParts]{};
+        Art::Formation Rig;
+        Enemy Last;
+        double Embers=0.;
+        bool Built=false, Visible=false;
+    };
+    Defender Opponents[MaxEnemies];
+    Random Seed{480509};
+    double LastPrint[2]{};
+    int32 MarkCursor = 0, CraterCursor = 0;
+    double Exhaust = 0., FlashTime = 0.;
+
+    UInstancedStaticMeshComponent* Batch(const Art::Mesh& Shape, Art::SurfaceType Material, bool AttachToTank, double Range = 0.);
+    UProceduralMeshComponent* Procedural(Art::SurfaceType Material, bool Cast = true);
+    void Populate(const Field& Land);
+    void Sky();
+    void Uncover(const Field& Land, Vec Position, Vec Camera, bool Overhead, double Delta);
+    void Trails(const Sherman& Tank, double Delta);
+    void Effects(Vec Camera, double Delta);
+    void Puff(Vec Place, Vec Velocity, double Size, double Lifetime, Art::Color Color, bool Hot=false, bool Muzzle=false);
+    void Scatter(Vec Point,double Angle,Burst Response,bool Wreck=false);
+    void Armor(DamageView& State,Unit Kind,const Wear& Hits,int Health,uint8 Faults,
+               const FTransform& Hull,const FTransform& Top,double Dt);
+    void Tracers(Art::Mesh& Flames,Vec Camera,double Delta);
+};
+void DrawMesh(UProceduralMeshComponent* Component, const Art::Mesh& Shape);
+}
