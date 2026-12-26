@@ -21,6 +21,7 @@ const browser = await chromium.launch({
   args: [
     '--enable-unsafe-swiftshader',
     '--disable-background-timer-throttling',
+    '--disable-backgrounding-occluded-windows',
     '--disable-renderer-backgrounding',
   ],
 })
@@ -28,7 +29,9 @@ const errors = []
 
 async function open(mobile, url, onFrame, viewport) {
   const p = await browser.newPage({
-    deviceScaleFactor: process.env.GITHUB_ACTIONS ? 0.4 : 1,
+    // SwiftShader renders several views on the runner's shared CPU. Preserve
+    // every CSS pixel and UI control while reducing the 3D framebuffer cost.
+    deviceScaleFactor: process.env.GITHUB_ACTIONS ? 0.28 : 1,
     viewport: viewport ?? (mobile ? { width: 390, height: 844 } : { width: 1280, height: 760 }),
     hasTouch: mobile,
     isMobile: mobile,

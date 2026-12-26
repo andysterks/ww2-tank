@@ -73,9 +73,19 @@ try {
   for (const p of [a, b])
     await p.waitForFunction(() => document.getElementById('score').textContent === '1 / 10')
   assert.ok(trace.some((f) => f.mobile && f.tanks[1].fired === 1 && !f.tanks[0].fired))
+  // The game intentionally clears input when a browser loses focus. Finish
+  // returning from the guest's touchscreen before holding a key on the host.
+  await a.bringToFront()
+  await a.waitForFunction(() => !document.hidden && document.hasFocus())
   await a.keyboard.down('w')
-  await a.waitForFunction(() => +document.getElementById('speed').textContent > 8)
-  await a.keyboard.up('w')
+  try {
+    await a.waitForFunction(() => +document.getElementById('speed').textContent > 8, undefined, {
+      polling: 50,
+    })
+  } finally {
+    await a.keyboard.up('w')
+  }
+  await b.bringToFront()
   await b.locator('#HE').tap()
   await b.waitForSelector('#HE.selected')
   await a.waitForSelector('#AP.selected')
@@ -129,6 +139,7 @@ try {
 } catch (e) {
   console.log('Page errors', errors)
   console.log('Received ' + trace.length + ' frames')
+  console.log('Host peak km/h', trace.reduce((v, f) => Math.max(v, Math.abs(f.tanks[0]?.speed ?? 0) * 3.6), 0))
   for (const p of [a, b])
     if (p) {
       console.log((await p.locator('body').innerText()).slice(-700))

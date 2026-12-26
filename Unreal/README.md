@@ -59,7 +59,7 @@ The gun reloads in 4.8 seconds. Switching to a different round takes at least 2.
 
 **2** puts the driver behind a narrow periscope. The two gauges show mph and engine speed in hundreds of rpm. Use the mouse or arrow keys to scan. **4** lets the commander look around through six fixed vision blocks. A pillar can block a mark. **Tab** hides the instruments and leaves the glass in place.
 
-From the commander's station, press **O** to open the hatch. Once outside, right-click or press **Z** for 4× binoculars and use the wheel to adjust magnification. Press **F** to mark and **O** to take cover. Allow time to duck. Leaving the station starts closing the hatch if you control it. In co-op, select **Station views** in the lobby to use the hatch. The overhead crew option keeps everyone inside.
+From the commander's station, press **O** to open the hatch. Once outside, right-click or press **Z** for 4× binoculars and use the wheel to adjust magnification. Press **F** to mark and **O** to take cover. Allow time to duck. Leaving the station starts closing the hatch if you control it. In overhead co-op the commander can still use **O** and **E** for the roof gun. Select **Station views** to see the cupola and use binoculars.
 
 The .50 takes 2.4 seconds to mount and 1.65 seconds to dismount. The commander is exposed during both actions. **O** orders the commander back under armor, including time to leave the gun. There are 100 rounds per belt and two spares. Target exposed infantry and gun crews.
 

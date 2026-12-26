@@ -40,7 +40,7 @@ Mark with F. The gunner can use G to aim at the mark.
 With the hatch fully open press E to mount the .50. Aim with the mouse.
 Hold left click or F to fire. E dismounts. O orders a return under armor.
 Allow 2.4 seconds to mount and 1.65 seconds to dismount. You are exposed
-throughout both actions. The roof gun requires Station views in co-op.
+throughout both actions. In overhead co-op use O and E from above the tank.
 Enemy shells and small arms can kill the exposed commander for the rest
 of the mission. Crew members can keep driving and shooting. If you only
 had the commander role, press V to watch through the other stations.
