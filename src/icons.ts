@@ -1,5 +1,6 @@
 const paths = {
-  squad: '<circle cx="9" cy="7" r="3.6"/><path d="M2 20v-1a7 7 0 0 1 14 0v1M16 4a3.5 3.5 0 0 1 0 6.5M18 13q4 1.5 4 7"/>',
+  squad:
+    '<circle cx="9" cy="7" r="3.6"/><path d="M2 20v-1a7 7 0 0 1 14 0v1M16 4a3.5 3.5 0 0 1 0 6.5M18 13q4 1.5 4 7"/>',
   link: '<path d="m10 14 4-4M9 6l1.5-1.5a6 6 0 0 1 8.5 8.5l-1 1M15 18l-1.5 1.5A6 6 0 0 1 5 11l1-1"/>',
   signal: '<path d="M3 20v-3m6 3v-8m6 8V8m6 12V4"/>',
   pause: '<path fill="currentColor" stroke="none" d="M5 4h5v16H5zM14 4h5v16h-5z"/>',

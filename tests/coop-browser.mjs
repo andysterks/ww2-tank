@@ -28,11 +28,16 @@ const errors = []
 const trace = []
 async function open(mobile, url) {
   const p = await browser.newPage({
+    deviceScaleFactor: process.env.GITHUB_ACTIONS ? 0.4 : 1,
     viewport: mobile ? { width: 390, height: 844 } : { width: 1280, height: 760 },
     hasTouch: mobile,
     isMobile: mobile,
   })
-  p.setDefaultTimeout(25000)
+  // Two WebGL views share one CPU renderer on the hosted runner. Use the
+  // phone graphics preset for both while retaining full CSS viewport sizes.
+  if (process.env.GITHUB_ACTIONS)
+    await p.addInitScript(() => localStorage.setItem('ardennes-graphics', 'smooth'))
+  p.setDefaultTimeout(process.env.GITHUB_ACTIONS ? 60000 : 25000)
   p.on('pageerror', (e) => errors.push(e.message))
   p.on('console', (msg) => {
     if (msg.type() === 'error') errors.push(msg.text())
@@ -132,6 +137,11 @@ try {
   await a.waitForSelector('#AP.selected')
   await b.waitForFunction(() => document.getElementById('speed').textContent === '0')
   assert.ok(trace.some((f) => f.mobile && f.kills === 1 && f.tanks[0].speed > 0 && !f.tanks[1].speed))
+  console.log('Both players received the kill and independent controls.')
+  // An open platoon menu stops the host tank, but must not pause the guest.
+  await a.keyboard.press('Escape')
+  await a.waitForSelector('#leave-room')
+  await snap(a, 'platoon')
   await b.reload()
   await b.waitForSelector('#hud.online')
   await b.waitForSelector('#score:has-text("1 / 10")')
@@ -140,15 +150,21 @@ try {
   await b.waitForSelector('#largeMap')
   await snap(b, 'map')
   await b.locator('#close').tap()
-  await b.touchscreen.tap(467, 390)
+  await b.touchscreen.tap(504, 298)
   await b.waitForSelector('#brake')
-  await b.waitForFunction(() => +document.getElementById('speed').textContent > 3)
-  await b.locator('#brake').tap()
+  // Capture the stop button on the first moving frame. The authoritative
+  // simulation keeps moving while Playwright waits for layout stability.
+  const stop = await b.waitForFunction(() => {
+    const button = document.getElementById('brake')
+    if (button.hidden || +document.getElementById('speed').textContent <= 3) return false
+    const rect = button.getBoundingClientRect()
+    return { x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 }
+  })
+  const { x, y } = await stop.jsonValue()
+  await b.touchscreen.tap(x, y)
+  await b.waitForSelector('#brake', { state: 'hidden' })
   await b.waitForFunction(() => document.getElementById('speed').textContent === '0')
   console.log('Shared kill, independent controls, rejoin, map and mobile tap-to-drive passed.')
-  await a.keyboard.press('Escape')
-  await a.waitForSelector('#leave-room')
-  await snap(a, 'platoon')
   await a.locator('#leave-room').click()
   await a.waitForSelector('#hud:not(.online)')
   assert.equal(await a.innerText('#score'), '0 / 8')

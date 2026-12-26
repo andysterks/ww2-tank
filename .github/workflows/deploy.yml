@@ -32,10 +32,10 @@ jobs:
         run: npm test
       - name: Build browser game and self-contained Node server
         run: npm run build
-      - name: Exercise desktop, touch, invites and multiplayer
-        run: |
-          npm run test:browser
-          npm run test:coop
+      - name: Exercise desktop and touch controls
+        run: npm run test:browser
+      - name: Verify invites and two-browser co-op
+        run: npm run test:coop
       - name: Validate release package and bootstrap scripts
         run: |
           set -euo pipefail

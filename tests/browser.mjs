@@ -18,6 +18,7 @@ const shot = async (p, name) => {
 }
 async function page(mobile = false) {
   const p = await browser.newPage({
+    deviceScaleFactor: process.env.GITHUB_ACTIONS ? 0.5 : 1,
     viewport: mobile ? { width: 844, height: 390 } : { width: 1440, height: 900 },
     isMobile: mobile,
     hasTouch: mobile,
@@ -29,7 +30,7 @@ async function page(mobile = false) {
   p.on('console', (msg) => {
     if (msg.type() === 'error') issues.push(msg.text())
   })
-  p.setDefaultTimeout(25000)
+  p.setDefaultTimeout(process.env.GITHUB_ACTIONS ? 60000 : 25000)
   await p.addInitScript(() => {
     window.decoded = 0
     window.audioClips = []

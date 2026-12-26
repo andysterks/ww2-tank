@@ -17,6 +17,8 @@ export class View {
   scene = new T.Scene()
   camera = new T.PerspectiveCamera(34, 1, 0.35, 122)
   renderer: T.WebGLRenderer
+  private software: boolean
+  private frameFence: WebGLSync | null = null
   sun = new T.DirectionalLight(0xffe6bb, 3.38)
   fx = new Effects()
   weather = new Weather(this.scene)
@@ -60,13 +62,23 @@ export class View {
       alpha: true,
       powerPreference: 'high-performance',
     })
-    this.renderer.shadowMap.enabled = true
+    // A software WebGL implementation must rasterize the forest on the CPU.
+    // Keep the same camera, cover and vehicles, but use the existing low-poly
+    // foliage and contact shadows instead of a second full shadow pass.
+    const gl = this.renderer.getContext()
+    const debug = gl.getExtension('WEBGL_debug_renderer_info')
+    this.software =
+      !!debug &&
+      /swiftshader|llvmpipe|software rasterizer|microsoft basic render/i.test(
+        gl.getParameter(debug.UNMASKED_RENDERER_WEBGL)
+      )
+    this.renderer.shadowMap.enabled = !this.software
     this.renderer.shadowMap.type = T.PCFShadowMap
     this.scene.background = new T.Color(0xb1c0a0)
     this.scene.fog = new T.Fog(0xb1c0a0, 40, 82)
     this.terrain = new Ground(this.scene, game)
     this.sun.position.set(-23, 31, -18)
-    this.sun.castShadow = true
+    this.sun.castShadow = !this.software
     const res = matchMedia('(pointer: coarse)').matches ? 1024 : 2048
     this.sun.shadow.mapSize.set(res, res)
     Object.assign(this.sun.shadow.camera, {
@@ -170,7 +182,7 @@ export class View {
     if (this.screenH && this.rig.yaw === startYaw(this.width / this.screenH)) this.rig.yaw = defaults().yaw
     this.width = window.innerWidth
     this.screenH = window.innerHeight
-    const quality = this.detail ? 3000000 : 1280000
+    const quality = this.software ? (this.detail ? 480000 : 270000) : this.detail ? 3000000 : 1280000
     this.renderer.setPixelRatio(
       Math.min(devicePixelRatio, 1.6, Math.sqrt(quality / (this.width * this.screenH)))
     )
@@ -224,10 +236,16 @@ export class View {
     this.frustum.setFromProjectionMatrix(
       this.projection.multiplyMatrices(this.camera.projectionMatrix, this.camera.matrixWorldInverse)
     )
-    const detailRange = this.detail
-      ? Math.max(25, 57 - this.rig.zoom * 0.54)
-      : Math.max(13, 33 - this.rig.zoom * 0.32)
-    const nearby = game.enemies.filter((u) => u.spotted && u.hp).concat(game.players.filter(u=>!u.departed))
+    const detailRange = this.software
+      ? this.detail
+        ? 12
+        : 6
+      : this.detail
+        ? Math.max(25, 57 - this.rig.zoom * 0.54)
+        : Math.max(13, 33 - this.rig.zoom * 0.32)
+    const nearby = game.enemies
+      .filter((u) => u.spotted && u.hp)
+      .concat(game.players.filter((u) => !u.departed))
     for (const o of game.props.near(p, 64)) {
       if (o.broken || o.kind === 'wreck') continue
       const dx = o.x - p.x,
@@ -244,6 +262,7 @@ export class View {
       s.radius = tree ? o.scale * 6.8 : Math.max(1.89, o.radius * 1.62)
       const onScreen = this.frustum.intersectsSphere(s)
       if (!onScreen) {
+        if (this.software) continue
         if (d2 > 35 * 35 || (!tree && o.kind !== 'cabin' && o.kind !== 'ruin')) continue
         // Retain off-camera crowns whose shadows can still reach the view.
         s.center.set(o.x + tall * o.scale * 0.99, y, o.z + tall * o.scale * 0.89)
@@ -310,6 +329,7 @@ export class View {
       x.geometry.getAttribute('reveal').needsUpdate = true
     }
     this.shadows.instanceMatrix.needsUpdate = true
+    if (this.software && !this.detail) return
     for (const obj of this.chunks.values()) obj.visible = false
     const ix = Math.floor(p.x / 16),
       iz = Math.floor(p.z / 16)
@@ -319,14 +339,15 @@ export class View {
           z = j * 16,
           dx = x + 8 - p.x,
           dz = z + 8 - p.z
-        if (dx * dx + dz * dz > (this.detail ? 45 : 34) ** 2 || dx * cx + dz * cz > 27) continue
+        if (dx * dx + dz * dz > (this.software ? 18 : this.detail ? 45 : 34) ** 2 || dx * cx + dz * cz > 27)
+          continue
         this.sphere.center.set(x + 8, 1, z + 8)
         this.sphere.radius = 11.9
         if (!this.frustum.intersectsSphere(this.sphere)) continue
         const id = i + ':' + j
         let mesh = this.chunks.get(id)
         if (!mesh) {
-          mesh = new T.Mesh(groundChunk(x, z, this.detail), this.weather.grass)
+          mesh = new T.Mesh(groundChunk(x, z, this.detail && !this.software), this.weather.grass)
           mesh.receiveShadow = true
           this.chunks.set(id, mesh)
           this.scene.add(mesh)
@@ -377,7 +398,7 @@ export class View {
     this.sun.position.set(p.x - 23, 31, p.z - 18)
     this.sun.target.position.set(p.x, 0, p.z)
     this.fleet.update(game, dt)
-    this.weather.update(game, dt, this.detail)
+    this.weather.update(game, dt, this.detail && !this.software)
     this.terrain.update(game, dt)
     this.scenery(game, dt)
     this.shots.count = 0
@@ -390,6 +411,19 @@ export class View {
     }
     this.shots.instanceMatrix.needsUpdate = true
     this.fx.update(dt, game)
+    // Keep controls and networking responsive when CPU rendering falls behind.
+    // Never enqueue a backlog of outdated battle scenes. A forced redraw
+    // (switching tanks, resizing or opening a menu) still paints immediately.
+    if (this.software) {
+      const gl = this.renderer.getContext() as WebGL2RenderingContext
+      if (this.frameFence) {
+        if (dt && gl.clientWaitSync(this.frameFence, 0, 0) === gl.TIMEOUT_EXPIRED) return
+        gl.deleteSync(this.frameFence)
+      }
+      this.renderer.render(this.scene, this.camera)
+      this.frameFence = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0)
+      return
+    }
     this.renderer.render(this.scene, this.camera)
   }
 }
