@@ -140,7 +140,8 @@ export class Sound {
       model: Model = 'panzer',
       pan = 0,
       speed = 0
-    for (const u of g.enemies) {
+    for (const u of [...g.enemies, ...g.players]) {
+      if (u === p) continue
       const d = dist(u, p)
       if (u.hp && u.model !== 'squad' && u.model !== 'pak' && d < closest) {
         closest = d
@@ -185,7 +186,7 @@ export class Sound {
         this.channel('gun', amp * (e.enemy ? 0.44 : 0.69), speed, pan)
         this.channel('gun', amp * 0.155, speed * 0.77, -0.38 - pan * 0.51, 0.39 + d / 240)
         this.channel('gun', amp * 0.077, speed * 0.68, 0.44, 0.73)
-        if (!e.enemy) {
+        if (!e.enemy && !e.remote) {
           this.channel('case', 0.17, 1.08, 0.31, 0.34)
           this.channel(
             'reload',

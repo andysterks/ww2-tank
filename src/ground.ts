@@ -279,9 +279,9 @@ export class Ground {
   update(g: Battle, dt: number) {
     this.parameters.season.value = Number(g.winter)
     this.parameters.seconds.value += dt
-    this.parameters.playerXZ.value.set(g.player.x, g.player.z)
+    this.parameters.playerXZ.value.set(g.focus.x, g.focus.z)
     while (this.count < g.craters.length) this.crater(g.craters[this.count++])
-    this.field.mark(g.player)
+    for (const p of g.players) if (p.hp) this.field.mark(p)
     for (const u of g.enemies) if (u.spotted && u.hp > 0 && u.model !== 'squad') this.field.mark(u)
   }
 }

@@ -11,6 +11,7 @@ import {
 } from './data.ts'
 import { viewRange } from './visibility.ts'
 import type { Battle } from './sim.ts'
+import { colors } from './protocol.ts'
 const tau = Math.PI * 2
 function disk(ctx: CanvasRenderingContext2D, x: number, y: number, r: number, color: string, fill = true) {
   ctx.beginPath()
@@ -93,7 +94,7 @@ export class Chart {
   }
   draw(canvas: HTMLCanvasElement, game: Battle, yaw: number, full = false) {
     const ctx = canvas.getContext('2d')!,
-      p = game.player
+      p = game.focus
     const sight = viewRange(p)
     const half = canvas.width / 2,
       r = full ? 64 : 47,
@@ -157,6 +158,25 @@ export class Chart {
         ctx.fillRect(-a, -a, 2 * a, 2 * a)
         ctx.strokeRect(-a, -a, 2 * a, 2 * a)
       }
+      ctx.restore()
+    }
+    for (const [slot, u] of game.players.entries()) {
+      if (u === p || u.departed) continue
+      const extent = Math.min(1, (r - 4) / Math.max(1, dist(p, u)))
+      ctx.save()
+      ctx.translate((u.x - p.x) * k * extent, (u.z - p.z) * k * extent)
+      ctx.rotate(u.yaw)
+      ctx.fillStyle = u.hp ? colors[slot] : '#8a9687'
+      ctx.strokeStyle = '#122722'
+      ctx.lineWidth = 3
+      ctx.beginPath()
+      ctx.moveTo(0, -15)
+      ctx.lineTo(10, 10)
+      ctx.lineTo(0, 6)
+      ctx.lineTo(-10, 10)
+      ctx.closePath()
+      ctx.stroke()
+      ctx.fill()
       ctx.restore()
     }
     ctx.rotate(p.yaw)

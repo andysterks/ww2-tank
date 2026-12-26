@@ -1,12 +1,28 @@
 # Ardennes · Forest Patrol
 
+[Play Forest Patrol](https://tanks.sterkowitz.com/) · [Open private co-op](https://tanks.sterkowitz.com/#coop)
+
+## Play together
+
+1. Open **Co-op** on the battlefield. Choose a call sign if you want one and tap **Create room**.
+2. Share the invite link, show a friend the QR code or give them the six-character room code. Friends can use a phone, tablet or computer on a different network.
+3. Each player chooses a Stuart, Sherman or Jumbo. The host chooses the season and enemy tactics. Tap **Start patrol** once two to four players have joined. Move or fire to start the action.
+
+Each tank has its own controls, ammunition, sightline and repairs. Your platoon shares spotted targets and the mission score. The colored nameplates and map arrows identify friendly tanks. Friendly fire is off. Each additional player brings two more enemies. If you lose your tank, watch a surviving teammate until reinforcements arrive on the southern road in 12 seconds. Losing the entire platoon at once ends the mission.
+
+Opening the map or platoon menu stops your controls while the battle continues. Use **Leave patrol** to return to solo. The host can bring everyone back to the lobby after a win or defeat. A dropped connection reserves the seat for 45 seconds. Reopen the same tab or reload it to rejoin. Host duties pass to a connected teammate. New players can join between battles.
+
+Rooms are private by invitation. Share the link only with your crew. Battles live in server memory and end on a deployment or server restart. Rooms expire after 15 minutes of inactivity or an hour per mission.
+
+## Play offline
+
 After cloning the repository, run `npm ci` and `npm run build` with Node.js 24. Open the generated `dist/index.html` in a desktop browser with WebGL 2. The built file contains the game, fonts, terrain, and sound effects. It works offline and can be copied on its own. The root `index.html` is the development entry point.
 
 The patrol opens with a wide, angled view of an M4A3 Sherman. Press **V** or tap the tank name to choose another tank. The first enemy waits until you drive, turn the hull, or fire. Clear all eight enemy positions to win. Look for a side road near the first crossroads if you want to flank the heavier tanks.
 
 ## Play on a phone
 
-Connect your phone and PC to the same trusted home network. On Windows, double-click **Play on phone.cmd** in this project and scan the QR code with the phone camera. Choose Chrome. On other systems run `node tools/phone.mjs` from the project directory. The launcher requires Node and the installed project dependencies.
+For online play, use the hosted link above or scan a lobby invite with the phone camera. To try a local **solo** build, connect your phone and PC to the same trusted home network. On Windows, double-click **Play on phone.cmd** in this project and scan the QR code with the phone camera. Choose Chrome. On other systems run `node tools/phone.mjs` from the project directory. The launcher requires Node and the installed project dependencies.
 
 The launcher serves only the built game on a private network address with a new link each time. It stops after 15 minutes or when you close the window. A loaded game continues locally. To reload later, run the launcher again. If the phone cannot connect, check that both devices are on the same network and that guest network isolation or a firewall isn't blocking local connections.
 
@@ -78,13 +94,18 @@ Built with TypeScript, Three.js and Vite. Use Node.js 24 and npm.
 
 ```sh
 npm ci
-npm run dev
 npm test
 npm run build
 npm run test:browser
+npm run test:coop
+npm start
 ```
 
-The last command uses a local Chrome installation through Playwright Core. Set `BROWSER_CHANNEL=msedge` for Edge. Pass `-- --capture` to save screenshots in `scratch/`. Run `npm run build` after edits to refresh the standalone file. The build embeds third-party license notices.
+`npm start` serves the built game and the WebSocket endpoint at [127.0.0.1:3200](http://127.0.0.1:3200/). Open two separate browser tabs to test co-op. For live client changes, run `npm run dev` in a second terminal. Vite proxies the WebSocket to the running server. Rebuild and restart the server after simulation or server changes.
+
+The browser checks use a local Chrome installation through Playwright Core. Set `BROWSER_CHANNEL=msedge` for Edge. Pass `-- --capture` to save screenshots in `scratch/`. Run `npm run build` after edits to refresh the standalone file. The build embeds third-party license notices.
+
+- [server/rooms.ts](server/rooms.ts) runs each battle using client controls and sends updates to all crew members. [src/replica.ts](src/replica.ts) smooths movement in each browser. [The deployment guide](deploy/README.md) covers GitHub Actions and release checks.
 
 - [src/data.ts](src/data.ts) holds vehicle values, roads, and spawn positions. [src/sim.ts](src/sim.ts) handles movement, armor, projectiles, and repairs. [src/tactics.ts](src/tactics.ts) scores possible maneuvers and [src/visibility.ts](src/visibility.ts) checks spotting.
 - [src/world.ts](src/world.ts) places collision objects deterministically. [src/forest.ts](src/forest.ts) and [src/vehicles.ts](src/vehicles.ts) construct original geometry. [src/render.ts](src/render.ts) handles the camera and instancing. Terrain, atmosphere and moving parts are in [ground.ts](src/ground.ts), [weather.ts](src/weather.ts), [fleet.ts](src/fleet.ts) and [motion.ts](src/motion.ts).

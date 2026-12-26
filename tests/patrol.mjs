@@ -4,7 +4,7 @@ import { soft } from '../src/world.ts'
 import { Battle } from '../src/sim.ts'
 
 // Drive the roads with the same steering, speed limits and gun controls as a player.
-const path = [
+export const path = [
   [0, 32],
   [mainRoad(19), 19],
   [6, 11],

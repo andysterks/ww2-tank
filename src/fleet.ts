@@ -122,8 +122,9 @@ export class Fleet {
   items = new Map<Unit, Vehicle>()
   private gear = new Map<Unit, RunningGear>()
   private shadows: T.Mesh[] = []
+  private restore = new Map<Unit, () => void>()
   constructor(scene: T.Scene, game: Battle) {
-    for (const u of [game.player, ...game.enemies]) {
+    for (const u of [...game.players, ...game.enemies]) {
       const o = vehicle(u.model)
       this.items.set(u, o)
       const g = new RunningGear()
@@ -138,13 +139,27 @@ export class Fleet {
   }
   update(game: Battle, dt: number) {
     for (const [u, o] of this.items) {
-      o.root.visible = u === game.player || (u.hp ? u.spotted : u.model !== 'squad')
+      o.root.visible = !u.departed && (game.players.includes(u) || (u.hp ? u.spotted : u.model !== 'squad'))
       if (!o.root.visible) continue
+      if (u.hp && this.restore.has(u)) {
+        this.restore.get(u)!()
+        this.restore.delete(u)
+      }
       o.root.position.set(u.x, height(u.x, u.z) + 0.041, u.z)
       slope(o.root, u, u.yaw)
       o.turret.rotation.y = u.yaw - u.gun
       this.gear.get(u)!.update(o, u, dt)
       if (!u.hp) {
+        if (!this.restore.has(u) && game.players.includes(u)) {
+          const parts = [o.turret, o.gun, o.hull, o.tracks, ...(o.wheels ? [o.wheels.mesh] : [])]
+          const paint = parts.map((x) => x.material)
+          const top = o.turret.position.y
+          this.restore.set(u, () => {
+            parts.forEach((x, i) => (x.material = paint[i]))
+            o.turret.position.y = top
+            o.turret.rotation.z = o.gun.rotation.x = 0
+          })
+        }
         if (!u.abandoned) {
           o.turret.material = o.gun.material = o.hull.material = o.tracks.material = burnt
           if (o.wheels) o.wheels.mesh.material = burnt

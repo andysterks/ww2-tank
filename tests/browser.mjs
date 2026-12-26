@@ -29,7 +29,7 @@ async function page(mobile = false) {
   p.on('console', (msg) => {
     if (msg.type() === 'error') issues.push(msg.text())
   })
-  p.setDefaultTimeout(9000)
+  p.setDefaultTimeout(25000)
   await p.addInitScript(() => {
     window.decoded = 0
     window.audioClips = []

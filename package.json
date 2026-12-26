@@ -1,13 +1,15 @@
 {
   "name": "ardennes",
   "version": "0.1.0",
-  "description": "Ardennes Forest Patrol. A single-player, overhead 3D tank skirmish.",
+  "description": "Ardennes Forest Patrol. An overhead 3D tank skirmish for solo play or private co-op.",
   "scripts": {
     "test": "node --test tests/*.test.mjs",
-    "build": "tsc && vite build",
+    "build": "tsc && vite build && node tools/build-server.mjs",
+    "start": "node dist/server.cjs",
     "dev": "vite",
     "test:browser": "node tests/browser.mjs",
-    "format": "prettier --write src tests vite.config.ts index.html"
+    "test:coop": "node tests/coop-browser.mjs",
+    "format": "prettier --write src server tests vite.config.ts index.html"
   },
   "keywords": [],
   "author": "",
@@ -15,11 +17,15 @@
   "dependencies": {
     "@fontsource/barlow-condensed": "^5.3.1",
     "@fontsource/ibm-plex-mono": "^5.3.2",
-    "three": "^0.188.0"
+    "three": "^0.188.0",
+    "ws": "^8.23.4"
   },
   "devDependencies": {
     "@types/node": "^24.19.5",
+    "@types/qrcode": "^1.5.6",
     "@types/three": "^0.188.0",
+    "@types/ws": "^8.18.2",
+    "esbuild": "^0.28.2",
     "jsqr": "^1.4.0",
     "playwright-core": "^1.66.1",
     "pngjs": "^7.0.0",

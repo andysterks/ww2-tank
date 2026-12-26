@@ -180,7 +180,7 @@ export class Weather {
     o.position.set(dx, height(dx, dz) + y, dz)
   }
   update(g: Battle, dt: number, detail: boolean) {
-    const p = g.player,
+    const p = g.focus,
       t = (this.uniforms.windTime.value += dt)
     this.uniforms.winter.value = Number(g.winter)
     this.motes.position.set(p.x, 0, p.z)

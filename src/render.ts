@@ -214,7 +214,7 @@ export class View {
   }
   visibility = new WeakMap<Prop, number>()
   scenery(game: Battle, dt: number) {
-    const p = game.player
+    const p = game.focus
     for (const inst of this.props.values()) inst.count = 0
     this.shadows.count = 0
     const yaw = this.rig.yaw,
@@ -227,7 +227,7 @@ export class View {
     const detailRange = this.detail
       ? Math.max(25, 57 - this.rig.zoom * 0.54)
       : Math.max(13, 33 - this.rig.zoom * 0.32)
-    const nearby = game.enemies.filter((u) => u.spotted && u.hp).concat(p)
+    const nearby = game.enemies.filter((u) => u.spotted && u.hp).concat(game.players.filter(u=>!u.departed))
     for (const o of game.props.near(p, 64)) {
       if (o.broken || o.kind === 'wreck') continue
       const dx = o.x - p.x,
@@ -342,7 +342,7 @@ export class View {
         }
   }
   update(game: Battle, dt: number) {
-    const p = game.player,
+    const p = game.focus,
       { yaw, pitch, zoom } = this.rig
     const y = height(p.x, p.z),
       cx = Math.sin(yaw),

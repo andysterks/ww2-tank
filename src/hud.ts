@@ -4,6 +4,7 @@ import type { TouchDrive } from './drive.ts'
 import { icon, badge, shell } from './icons.ts'
 import { soft } from './world.ts'
 import { Chart } from './map.ts'
+import { colors, type Room } from './protocol.ts'
 import type { View } from './render.ts'
 export const el = (id: string) => document.getElementById(id)!
 export type Panel = 'pause' | 'garage' | 'guide' | 'map' | 'victory' | 'defeat'
@@ -42,12 +43,16 @@ const touchGuide = `<div class="guide">
 const notes = `<div class="fieldnote"><b>Spotting</b> &nbsp; Hills, trees and smoke hide enemies. A muzzle flash gives a position away. Hollow diamonds fade where you last saw a unit. Gold marks its reported patrol area.</div>
 <div class="fieldnote"><b>Survival</b> &nbsp; Use wrecks for cover. Trees and bushes stop shells. Run down small trees at speed or clear a path with HE. Your crew fixes damaged parts automatically. Hull repairs start after seven seconds without a hit.</div>
 <div class="fieldnote"><b>Conditions</b> &nbsp; In Tactical, enemy tanks flank you between shots. Choose Relaxed in Pause for more reaction time. You can also change the season and graphics. Roads and bridges are faster than mud, snow and steep ground.</div>`
-function settings(g: Battle, v: View) {
+function settings(g: Battle, v: View, online = false) {
   const choice = (id: string, txt: string, on: boolean) =>
     '<button type="button" id="' + id + '" aria-pressed="' + on + '">' + txt + '</button>'
-  return `<div class="conditions">
+  return `<div class="conditions">${
+    online
+      ? ''
+      : `
     <div><span>Enemies</span><div role="group" aria-label="Enemies">${choice('relaxed', 'Relaxed', !g.tactical)}${choice('tactical', 'Tactical', g.tactical)}</div></div>
-    <div><span>Season</span><div role="group" aria-label="Season">${choice('forest', 'Autumn', !g.winter)}${choice('winter', 'Winter', g.winter)}</div></div>
+    <div><span>Season</span><div role="group" aria-label="Season">${choice('forest', 'Autumn', !g.winter)}${choice('winter', 'Winter', g.winter)}</div></div>`
+  }
     <div><span>Graphics</span><div role="group" aria-label="Graphics">${choice('smooth', 'Smooth', !v.detail)}${choice('detail', 'Detailed', v.detail)}</div></div>
   </div>`
 }
@@ -55,6 +60,9 @@ export class Hud {
   chart: Chart
   labels: HTMLElement[] = []
   private warnings: HTMLElement[] = []
+  private friends: HTMLElement[] = []
+  room?: Room
+  me = -1
   floats: { e: Effect; node: HTMLElement; age: number }[] = []
   clock = 0
   constructor(game: Battle) {
@@ -66,9 +74,10 @@ export class Hud {
     <div class="objective">${icon('goal')} Eliminate hostiles <b id="score">0 / 8</b></div></div>
    </header>
    <div id="bearing"><div id="tape">${compass()}</div><b></b></div>
-   <div id="toolbar">${button('sound', 'Sound [B]', icon('audio'))}${button('help', 'Field manual [H]', icon('help'))}${button('pause', 'Pause [Esc]', icon('pause'))}</div>
+   <div id="toolbar"><button id="coop" class="plate" title="Play co-op" aria-label="Play co-op">${icon('squad')}<span>Co-op</span></button>${button('sound', 'Sound [B]', icon('audio'))}${button('help', 'Field manual [H]', icon('help'))}${button('pause', 'Pause [Esc]', icon('pause'))}</div>
+   <div id="spectate" class="plate" hidden></div>
    <svg id="drivePath" hidden aria-hidden="true"><polyline fill="none" stroke="#ffdd85" stroke-width="3.5" stroke-linecap="round" stroke-dasharray="2 10"/><g id="destination"><circle r="14" stroke="#fff4c8" stroke-width="2.5" fill="#8c632766"/><circle r="4" fill="#ffdd85"/></g><path id="direction" d="M-13 7 0 -4 13 7" fill="none" stroke="#ffdd85" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/></svg>
-   <div id="markers"></div><div id="floats"></div>
+   <div id="squad-markers"></div><div id="markers"></div><div id="floats"></div>
    <div id="reticle"><svg viewBox="0 0 60 60" aria-hidden="true">
     <circle cx="30" cy="30" r="19" fill="none" stroke="currentColor" stroke-width="2" stroke-dasharray="21 8.85" stroke-dashoffset="-4.4"/>
     <path d="M30 1v15m0 28v15M1 30h15m28 0h15" stroke-width="2" stroke="currentColor"/>
@@ -90,6 +99,11 @@ export class Hud {
    </main>
    <div id="modal" hidden><section id="panel" class="plate" role="dialog" aria-modal="true" aria-labelledby="heading"></section></div>`
     this.chart = new Chart(game)
+  }
+  private markers(game: Battle) {
+    this.labels = []
+    this.warnings = []
+    el('markers').replaceChildren()
     for (const u of game.enemies) {
       const label = document.createElement('div')
       label.className = 'enemy'
@@ -103,6 +117,34 @@ export class Hud {
       this.warnings.push(warn)
       el('markers').append(warn)
     }
+    el('squad-markers').replaceChildren()
+    this.friends = game.players.map((p, i) => {
+      const node = document.createElement('div')
+      node.className = 'friend'
+      node.style.setProperty('--friend', colors[i])
+      node.innerHTML = '<span></span><div><i></i></div>'
+      node.hidden = true
+      if (p !== game.player) el('squad-markers').append(node)
+      return node
+    })
+  }
+  setRoom(room?: Room, me = -1) {
+    this.room = room
+    this.me = me
+    const playing = !!room?.inBattle
+    el('hud').classList.toggle('online', playing)
+    const label = playing ? 'Platoon menu' : 'Play co-op'
+    el('coop').setAttribute('title', label)
+    el('coop').setAttribute('aria-label', label)
+    el('coop').querySelector('span')!.textContent = room?.inBattle
+      ? room.members.filter((m) => m.online).length + ' / 4'
+      : 'Co-op'
+    el('tank').title = playing ? 'Platoon menu' : 'Choose tank [V]'
+    el('pause').title = playing ? 'Platoon menu [Esc]' : 'Pause [Esc]'
+    el('pause').setAttribute('aria-label', el('pause').title)
+    el('touchTip').textContent = playing
+      ? 'Move or fire to start the patrol'
+      : 'Tap ground to drive  ·  Tap enemies to fire'
   }
   showDrive(p: Unit, v: View, drive: TouchDrive) {
     const route = drive.route,
@@ -124,6 +166,7 @@ export class Hud {
     el('direction').setAttribute('transform', 'translate(' + end.x + ' ' + end.y + ') rotate(' + a + ')')
   }
   reset(game: Battle) {
+    this.markers(game)
     const s = specs[game.player.model]
     el('model').textContent = s.name
     el('role').textContent = s.role
@@ -132,6 +175,8 @@ export class Hud {
     el('floats').innerHTML = ''
     el('toast').className = ''
     el('damage').className = ''
+    el('spectate').hidden = true
+    el('hud').classList.remove('spectating')
   }
   notify(txt: string) {
     el('toast').textContent = txt
@@ -169,6 +214,31 @@ export class Hud {
       s = specs[p.model],
       hp = p.hp / s.hp,
       load = 1 - p.reload / s.reload
+    const spectating = !p.hp && g.status === 'playing'
+    el('spectate').hidden = !spectating
+    el('hud').classList.toggle('spectating', spectating)
+    if (spectating) {
+      const observer = this.room?.members[g.players.indexOf(g.focus)]
+      el('spectate').textContent =
+        'Watching ' + (observer?.name ?? 'ally') + '  ·  Returning in ' + Math.ceil(p.respawn) + 's'
+    }
+    this.friends.forEach((node, i) => {
+      const friend = g.players[i],
+        info = this.room?.members[i]
+      if (!info || friend === p || friend.departed || !friend.hp) {
+        node.hidden = true
+        return
+      }
+      const pos = v.project(friend, 3.12)
+      node.hidden = !pos.on || pos.y < 48
+      if (node.hidden) return
+      node.style.left = clamp(pos.x, 56, v.width - 56) + 'px'
+      node.style.top = pos.y + 'px'
+      const tag = info.name + (info.online ? '' : ' · Away')
+      const name = node.querySelector('span')!
+      if (name.textContent !== tag) name.textContent = tag
+      node.querySelector('i')!.style.width = (friend.hp / specs[friend.model].hp) * 100 + '%'
+    })
     const yaw = v.rig.yaw,
       deg = (360 - (((yaw * 180) / Math.PI) % 360)) % 360
     el('tape').style.transform = 'translateX(' + -(deg + 180) * 4 + 'px)'
@@ -274,15 +344,16 @@ export class Hud {
     })
   }
   panel(mode: Panel, g: Battle, v: View) {
+    const online = this.room?.inBattle
     const won = mode === 'victory',
       done = won || mode === 'defeat'
     const title = {
       victory: 'Forest secured',
-      defeat: 'Tank knocked out',
+      defeat: online ? 'Platoon knocked out' : 'Tank knocked out',
       guide: 'Field manual',
       map: 'Tactical map',
       garage: 'Choose your tank',
-      pause: 'Battle paused',
+      pause: online ? 'Platoon menu' : 'Battle paused',
     }[mode]
     let html = ''
     const action = (id: string, svg: string, title: string, prime = false) =>
@@ -308,14 +379,37 @@ export class Hud {
         '</div>'
     } else if (mode === 'map') {
       html =
-        '<canvas id="largeMap" width="768" height="768"></canvas><div class="legend"><span>▲ You</span><span>◆ Spotted</span><span>◇ Last seen</span><span>◆ Reported</span></div>'
+        '<canvas id="largeMap" width="768" height="768"></canvas><div class="legend"><span>▲ You</span><span>◆ Spotted</span><span>◇ Last seen</span><span>◆ Reported</span>' +
+        (online ? '<span class="allies">▲ Allies</span>' : '') +
+        '</div>'
     } else if (mode === 'guide')
       html = (matchMedia('(pointer: coarse)').matches ? touchGuide : guide) + notes
-    else {
+    else if (online && this.room) {
+      const host = this.room.host === this.me
+      const team = g.players
+        .map((p, i) => {
+          const m = this.room!.members[i]
+          const state = m.left
+            ? 'Left'
+            : !m.online
+              ? 'Offline'
+              : !p.hp
+                ? 'Knocked out'
+                : Math.ceil((100 * p.hp) / specs[p.model].hp) + '% hull'
+          return `<div style="--friend:${colors[i]}"><strong>${m.name}${m.id === this.me ? ' · You' : ''}</strong><span>${specs[p.model].name}</span><b>${done ? p.fired + ' fired · ' + p.hits + ' hits' : state}</b></div>`
+        })
+        .join('')
+      const again = host ? action('regroup', icon('squad'), 'Back to lobby', true) : ''
+      html = `<p class="battle-note">${done ? g.kills + ' / ' + g.enemies.length + ' cleared  ·  ' + time(g.elapsed) : 'Battle continues  ·  ' + (g.tactical ? 'Tactical' : 'Relaxed') + '  /  ' + (g.winter ? 'Winter' : 'Autumn')}</p>
+        <div class="battle-crew">${team}</div>
+        ${done ? (host ? '' : '<p class="battle-note">Waiting for the host to return to the lobby</p>') : settings(g, v, true)}
+        <div class="actions">${done ? again : action('resume', icon('play'), 'Resume', true) + action('guide', icon('help'), 'Field manual')}
+        ${action('leave-room', icon('close'), 'Leave patrol')}</div>`
+    } else {
       html = `<div class="stats"><div><b>${g.kills} / ${g.enemies.length}</b>Hostiles cleared</div><div><b>${g.fired}</b>Shells fired</div><div><b>${time(g.elapsed)}</b>Mission time</div></div>
     ${done ? '' : settings(g, v)}
     <div class="actions">${done ? action('restart', icon('reset'), 'Play again', true) : action('resume', icon('play'), 'Resume', true)}
-    ${action('garage', icon('swap'), 'Choose tank')}
+    ${action('garage', icon('swap'), 'Choose tank')}${action('open-coop', icon('squad'), 'Co-op')}
     ${!done ? action('guide', icon('help'), 'Field manual') + action('restart', icon('reset'), 'Restart') : ''}</div>`
     }
     el('panel').className = 'plate panel-' + mode

@@ -123,8 +123,12 @@ export const forest = () => {
   // out in the road. Leave the first crossing open to tap-to-drive.
   return kept.filter((o) => !(o.kind === 'rock' && o.x > 1 && o.x < 6.7 && o.z > 26 && o.z < 32))
 }
+// Generation checks every candidate against its neighbors. Reuse the untouched
+// layout when creating a new room, but keep destructible cover private to it.
+let layout: Prop[] | undefined
 export class PropGrid {
-  items = forest()
+  items = (layout ??= forest()).map((o) => ({ ...o }))
+  readonly initialCount = this.items.length
   cells = new Map<number, Prop[]>()
   constructor() {
     for (const p of this.items) this.index(p)

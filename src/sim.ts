@@ -9,7 +9,8 @@ import {
   delta,
   dist,
   offset,
-  origin,
+  formation,
+  reinforcements,
   randomizer,
   sight,
   spawn,
@@ -73,6 +74,12 @@ export interface Unit extends Point {
   mud: number
   traveled: number
   cookoff: boolean
+  fired: number
+  hits: number
+  repair: number
+  respawn: number
+  departed: boolean
+  targetSlot?: number
 }
 export interface Shot extends Point {
   yaw: number
@@ -85,6 +92,7 @@ export interface Shot extends Point {
   slope: number
 }
 export interface Input {
+  ammo?: Ammo
   drive?: DriveOrder
   throttle: number
   steer: number
@@ -117,6 +125,8 @@ export interface Effect extends Point {
   yaw?: number
   label?: string
   enemy?: boolean
+  slot?: number
+  remote?: boolean
 }
 export const unit = (model: Model, x: number, z: number, yaw: number): Unit => ({
   model,
@@ -145,6 +155,11 @@ export const unit = (model: Model, x: number, z: number, yaw: number): Unit => (
   mud: 0,
   traveled: 0,
   cookoff: false,
+  fired: 0,
+  hits: 0,
+  repair: 0,
+  respawn: 0,
+  departed: false,
 })
 export function armor(u: Unit, incoming: number, high = false) {
   const s = specs[u.model]
@@ -159,6 +174,7 @@ export function armor(u: Unit, incoming: number, high = false) {
 }
 export class Battle {
   player: Unit
+  players: Unit[]
   enemies = spawn.map(([model, x, z, a]) => unit(model, x, z, a))
   props = new PropGrid()
   ammo: Ammo = 'AP'
@@ -166,29 +182,44 @@ export class Battle {
   effects: Effect[] = []
   status: 'ready' | 'playing' | 'victory' | 'defeat' = 'ready'
   elapsed = 0
-  repair = 0
+  get repair() {
+    return this.player.repair
+  }
+  get fired() {
+    return this.player.fired
+  }
+  get hits() {
+    return this.player.hits
+  }
+  get focus() {
+    return this.player.hp ? this.player : (this.players.find((u) => u.hp) ?? this.player)
+  }
   kills = 0
-  fired = 0
-  hits = 0
   random = randomizer(73)
   tactical = true
   winter: boolean
   smoke: Smoke[] = []
   craters: Crater[] = []
+  terrainRevision = 0
   reserve = false
   private nextScan = 0
   private nextReport = 0
   private damageRoll = randomizer(183)
-  constructor(model: Allied = 'sherman', winter = false) {
+  private wrecks = new Map<Unit, Prop>()
+  constructor(model: Allied = 'sherman', winter = false, team: Allied[] = []) {
     this.winter = winter
-    this.player = unit(model, origin.x, origin.z, 0)
+    this.players = [model, ...team].map((m, i) => {
+      const { x, z } = formation[i]
+      return unit(m, x, z, 0)
+    })
+    this.player = this.players[0]
+    this.enemies.push(...reinforcements.slice(0, 2 * team.length).map(([m, x, z, a]) => unit(m, x, z, a)))
     this.scan()
   }
   scan() {
-    const p = this.player
     for (const u of this.enemies) {
       if (u.hp <= 0) continue
-      const seen = visible(this, p, u, viewRange(p))
+      const seen = this.players.some((p) => p.hp > 0 && visible(this, p, u, viewRange(p)))
       if (seen) {
         if (
           !u.spotted &&
@@ -205,11 +236,13 @@ export class Battle {
     }
   }
   private events(at: Point, type: Effect['type'], extra: Partial<Effect> = {}) {
-    this.effects.push({ type, x: at.x, z: at.z, ...extra })
+    const slot = this.players.indexOf(at as Unit)
+    this.effects.push({ type, x: at.x, z: at.z, slot: slot >= 0 ? slot : undefined, ...extra })
   }
   private breakProp(o: Prop, yaw: number, he = false) {
     if (o.broken) return
     if (soft(o)) {
+      this.terrainRevision++
       o.broken = true
       if (o.kind === 'pine' || o.kind === 'oak') {
         o.fallen = yaw
@@ -218,6 +251,7 @@ export class Battle {
     } else if (o.kind === 'cabin' || o.kind === 'wall' || o.kind === 'truck') {
       o.hits = (o.hits ?? 0) + (he ? 2 : 1)
       if (o.hits >= (o.kind === 'cabin' ? 3 : 2)) {
+        this.terrainRevision++
         o.broken = true
         if (o.kind === 'cabin') {
           // Solid gable and foundation remain as cover after the roof falls.
@@ -275,7 +309,7 @@ export class Battle {
         p.z += (p.z - o.z) * f
       }
     }
-    for (const v of [this.player, ...this.enemies]) {
+    for (const v of [...this.players, ...this.enemies]) {
       if (v === u || v.hp <= 0) continue
       const d = dist(p, v),
         gap = u.radius + v.radius
@@ -304,7 +338,7 @@ export class Battle {
   }
   shoot(u: Unit, ammo: Ammo, range: number, high = false, aim?: Point) {
     const s = specs[u.model],
-      enemy = u !== this.player
+      enemy = !this.players.includes(u)
     const y0 = height(u.x, u.z) + (u.model === 'squad' ? 1.33 : 1.78)
     const q = aim ?? (enemy ? this.player : offset(u, u.gun, range))
     const slope = (height(q.x, q.z) + (high ? 2.25 : 1.41) - y0) / Math.max(2, dist(q, u))
@@ -316,7 +350,7 @@ export class Battle {
       u.order = undefined
       u.nextDecision = 0
     }
-    if (!enemy) this.fired++
+    if (!enemy) u.fired++
     const light = u.model === 'stuart' || u.model === 'luchs'
     const support = u.model === 'pak' || u.model === 'squad'
     const barrel =
@@ -324,10 +358,17 @@ export class Battle {
     const pivot = support ? u : offset(u, u.yaw, s.length * 0.068)
     const muzzle = offset(pivot, u.gun, barrel)
     const y = height(u.x, u.z) + (support ? 1.45 : light ? 1.99 : 2.34)
-    this.effects.push({ type: 'fire', yaw: u.gun, enemy, ...muzzle, y })
+    this.effects.push({
+      type: 'fire',
+      yaw: u.gun,
+      enemy,
+      ...muzzle,
+      y,
+      slot: enemy ? undefined : this.players.indexOf(u),
+    })
   }
   private disable(u: Unit, shot: Shot, face: number, lateral: number, he: boolean) {
-    const player = u === this.player,
+    const player = this.players.includes(u),
       roll = this.damageRoll()
     let fault: Fault
     // Hit location narrows the possible failures. The crew clears each fault automatically.
@@ -349,7 +390,7 @@ export class Battle {
   }
   private knockout(u: Unit, bail = false) {
     u.hp = u.speed = u.warning = 0
-    const enemy = u !== this.player
+    const enemy = !this.players.includes(u)
     u.abandoned = bail
     const vehicle = u.model !== 'squad'
     if (vehicle) {
@@ -364,7 +405,9 @@ export class Battle {
         scale: 1,
       }
       this.props.items.push(wreck)
+      this.terrainRevision++
       this.props.index(wreck)
+      if (!enemy) this.wrecks.set(u, wreck)
       if (!bail) this.cloud(u, 7, 2.45)
     }
     if (bail) this.events(u, 'bail', { yaw: u.yaw, label: 'Crew bailed out', enemy })
@@ -377,11 +420,46 @@ export class Battle {
     if (enemy) {
       this.kills++
       if (this.kills === this.enemies.length) this.status = 'victory'
-    } else this.status = 'defeat'
+    } else if (this.players.every((p) => p.hp <= 0)) this.status = 'defeat'
+    else u.respawn = 12
+  }
+  withdraw(slot: number) {
+    const p = this.players[slot]
+    p.hp = p.speed = p.respawn = 0
+    p.departed = true
+    const wreck = this.wrecks.get(p)
+    if (wreck) {
+      wreck.broken = true
+      this.terrainRevision++
+    }
+    if (this.status === 'playing' && this.players.every((t) => t.hp <= 0)) this.status = 'defeat'
+  }
+  private reinforce(p: Unit, dt: number) {
+    if (p.departed) return
+    p.wreck += dt
+    p.respawn = Math.max(0, p.respawn - dt)
+    if (p.respawn) return
+    const entry = [p.home, ...formation, { x: 0, z: 56 }].find(
+      (q) =>
+        [...this.players, ...this.enemies].every((t) => !t.hp || dist(t, q) > p.radius + t.radius + 0.4) &&
+        this.props.near(q).every((o) => o.broken || dist(o, q) > p.radius * 0.78 + o.radius)
+    )
+    if (!entry) {
+      p.respawn = 1
+      return
+    }
+    const wreck = this.wrecks.get(p)
+    if (wreck) {
+      wreck.broken = true
+      this.terrainRevision++
+    }
+    this.wrecks.delete(p)
+    Object.assign(p, unit(p.model, entry.x, entry.z, 0), { fired: p.fired, hits: p.hits, home: p.home })
+    this.events(p, 'radio', { label: 'Reinforcements on the southern road' })
   }
   damage(u: Unit, shot: Shot, attenuation = 1) {
     if (!u.hp) return
-    const outgoing = shot.owner === this.player,
+    const outgoing = this.players.includes(shot.owner),
       s = specs[shot.owner.model]
     const hit = armor(u, shot.yaw, shot.high)
     const softTarget = u.model === 'squad' || u.model === 'pak'
@@ -425,7 +503,7 @@ export class Battle {
     }
     u.hp = Math.max(0, u.hp - damage)
     if (!outgoing && damage > 0) {
-      this.repair = 7
+      u.repair = 7
       this.events(u, 'hurt', { yaw: shot.yaw })
     }
     if (!u.hp) {
@@ -450,7 +528,7 @@ export class Battle {
     this.events(u, 'float', { enemy: outgoing, label })
   }
   advance(shot: Shot, dt: number) {
-    const enemy = shot.owner !== this.player,
+    const enemy = !this.players.includes(shot.owner),
       speed = enemy ? (shot.owner.model === 'squad' ? 21 : 43) : 67
     const sin = Math.sin(shot.yaw),
       cos = Math.cos(shot.yaw)
@@ -466,7 +544,7 @@ export class Battle {
         obstacle = o
       }
     }
-    for (const u of enemy ? [this.player] : this.enemies) {
+    for (const u of enemy ? this.players : this.enemies) {
       if (u.hp <= 0) continue
       const d = intersection(shot, u, u.radius, sin, cos)
       if (d < nearest) {
@@ -488,12 +566,13 @@ export class Battle {
     if (he || (!enemy && !obstacle && !target)) {
       if (!bridge(shot.x, shot.z) && !this.craters.some((c) => dist(shot, c) < 0.75)) {
         this.craters.push({ x: shot.x, z: shot.z, radius: he ? 2.18 : 1.12 })
+        this.terrainRevision++
       }
       if (he) this.cloud(shot, 2.6, 2.18)
     }
     if (target) {
       this.damage(target, shot)
-      if (!enemy) this.hits++
+      if (!enemy) shot.owner.hits++
     }
     if (he) {
       for (const u of this.enemies) {
@@ -513,7 +592,8 @@ export class Battle {
     for (const k of Object.keys(u.faults) as Fault[]) {
       if (u.faults[k] <= 0) continue
       u.faults[k] = Math.max(0, u.faults[k] - dt)
-      if (k === 'track' && !u.faults[k] && u === this.player) this.events(u, 'crew', { call: 'fixed' })
+      if (k === 'track' && !u.faults[k] && this.players.includes(u))
+        this.events(u, 'crew', { call: 'fixed' })
     }
     if (u.faults.fire) u.hp = Math.max(1, u.hp - dt * 2)
   }
@@ -556,9 +636,7 @@ export class Battle {
     if (order) this.maneuver(u, order.destination, dt, order.reverse, this.tactical ? 1 : 0.6)
   }
   ai(u: Unit, dt: number) {
-    const p = this.player,
-      s = specs[u.model],
-      d = dist(u, p)
+    const s = specs[u.model]
     this.recover(u, dt)
     u.speed = 0
     const mobile = u.model !== 'pak' && u.model !== 'squad'
@@ -572,13 +650,30 @@ export class Battle {
       return
     }
     u.retreat = Math.max(0, u.retreat - dt)
-    if (u.model === 'tiger' && !this.reserve && (this.kills >= 3 || d < 34)) {
+    if (
+      u.model === 'tiger' &&
+      !this.reserve &&
+      (this.kills >= 3 || this.players.some((p) => p.hp && dist(u, p) < 34))
+    ) {
       this.reserve = true
       this.events(u, 'radio', { label: 'Tiger leaving the northern village' })
     }
     const range = (u.model === 'squad' ? 19 : u.model === 'pak' ? 33 : 31) * (u.faults.optics ? 0.65 : 1)
     const detection = Math.min(viewRange(u), range + 4)
-    if (!u.spotted || !visible(this, u, p, detection)) {
+    // A gun committed to a shot keeps its target until it loses sight of it.
+    // Outside the warning window prefer a nearer contact, with some hysteresis.
+    let p: Unit | undefined
+    let best = Infinity
+    if (u.spotted)
+      for (const [i, candidate] of this.players.entries()) {
+        if (!candidate.hp || !visible(this, u, candidate, detection)) continue
+        const priority = dist(u, candidate) - (i === u.targetSlot ? (u.warning ? 100 : 3) : 0)
+        if (priority < best) {
+          best = priority
+          p = candidate
+        }
+      }
+    if (!p) {
       u.warning = 0
       u.lost += dt
       if (mobile && u.lastContact && u.lost < 4.2 && this.tactical) {
@@ -590,6 +685,14 @@ export class Battle {
       if (mobile) this.patrol(u, dt)
       return
     }
+    const slot = this.players.indexOf(p)
+    if (u.targetSlot !== undefined && slot !== u.targetSlot) {
+      u.warning = u.alert = 0
+      u.order = undefined
+      u.nextDecision = 0
+    }
+    u.targetSlot = slot
+    const d = dist(u, p)
     u.lost = 0
     u.lastContact = { x: p.x, z: p.z }
     u.alert += dt
@@ -616,7 +719,7 @@ export class Battle {
         const error = (this.random() - 0.5) * (this.tactical ? 0.092 : 0.19)
         const aim = u.gun
         u.gun += error
-        this.shoot(u, 'AP', sight + 4, this.random() < 0.25)
+        this.shoot(u, 'AP', sight + 4, this.random() < 0.25, p)
         u.gun = aim
       }
       return
@@ -640,22 +743,8 @@ export class Battle {
     }
     if (mobile && (this.tactical || u.retreat || cooling || blocked || d > range)) this.followOrder(u, dt)
   }
-  step(dt: number, input: Input) {
-    const p = this.player,
-      s = specs[p.model]
-    if (this.status === 'ready' && (input.throttle || input.steer || input.fire || input.drive?.strength))
-      this.status = 'playing'
-    if (this.status === 'victory' || this.status === 'defeat') return
-    const active = this.status === 'playing'
-    if (active) {
-      this.elapsed += dt
-      this.recover(p, dt)
-      for (const f of this.smoke) {
-        f.life -= dt
-        f.x += dt * 0.19
-      }
-      this.smoke = this.smoke.filter((f) => f.life > 0)
-    }
+  private control(p: Unit, dt: number, input: Input) {
+    const s = specs[p.model]
     const grip = this.traction(p)
     if (p.faults.track) p.speed = 0
     else if (input.drive) driveStep(p, input.drive, dt, grip)
@@ -677,22 +766,54 @@ export class Battle {
       turn = dt * (p.faults.ring ? 0.54 : 3.25)
     p.gun += clamp(delta(p.gun, aim), -turn, turn)
     if (input.fire && !p.faults.gun && p.reload <= 0 && Math.abs(delta(p.gun, aim)) < 0.055) {
+      const ammo = input.ammo ?? this.ammo
       this.shoot(
         p,
-        this.ammo,
-        this.ammo === 'HE' ? clamp(dist(p, input.target), 1, sight) : sight + 0.1,
+        ammo,
+        ammo === 'HE' ? clamp(dist(p, input.target), 1, sight) : sight + 0.1,
         input.high,
         input.target
       )
+    }
+  }
+  step(dt: number, input: Input) {
+    this.stepTeam(dt, [input])
+  }
+  stepTeam(dt: number, inputs: (Input | undefined)[]) {
+    if (this.status === 'victory' || this.status === 'defeat') return
+    if (
+      this.status === 'ready' &&
+      inputs.some((i) => i && (i.throttle || i.steer || i.fire || i.drive?.strength))
+    )
+      this.status = 'playing'
+    const active = this.status === 'playing'
+    if (active) {
+      this.elapsed += dt
+      for (const f of this.smoke) {
+        f.life -= dt
+        f.x += dt * 0.19
+      }
+      this.smoke = this.smoke.filter((f) => f.life > 0)
+    }
+    for (const [slot, p] of this.players.entries()) {
+      if (!p.hp) {
+        if (active) this.reinforce(p, dt)
+        continue
+      }
+      if (active) this.recover(p, dt)
+      const input = inputs[slot]
+      if (input) this.control(p, dt, input)
+      else p.speed = 0
+      if (active) {
+        p.repair = Math.max(0, p.repair - dt)
+        const max = specs[p.model].hp
+        if (!p.repair && p.hp < max) p.hp = Math.min(max, p.hp + dt * 5)
+      }
     }
     if (!active) return
     if (this.elapsed >= this.nextScan) {
       this.scan()
       this.nextScan = this.elapsed + 0.066
-    }
-    this.repair = Math.max(0, this.repair - dt)
-    if (!this.repair && p.hp < s.hp) {
-      p.hp = Math.min(s.hp, p.hp + dt * 5)
     }
     for (const u of this.enemies) {
       if (u.hp > 0) this.ai(u, dt)

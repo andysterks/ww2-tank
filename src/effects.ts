@@ -248,7 +248,7 @@ export class Effects {
     const k = (blast ? 1.52 : fire ? 0.91 : collapse ? 1.59 : 1) * (e.size ?? 1)
     if (!fire && !wood) this.scar(e, blast ? 4.6 : 2.27)
     if (!wood && !collapse) {
-      this.shake = Math.max(this.shake, fire && e.enemy ? 0.045 : 0.154 * k)
+      this.shake = Math.max(this.shake, fire && (e.enemy || e.remote) ? 0.045 : 0.154 * k)
       this.flash.position.set(e.x, y + 0.6, e.z)
       this.flash.intensity = 108 * k
       this.puff(e, y, 0xff9126, 1.81 * k, 5.84 * k, 1, 0.33, 0, 0.69, 0, true)
@@ -376,8 +376,8 @@ export class Effects {
     if (this.timer > 0.113) {
       this.timer = 0
       let closest = 31
-      for (const u of [p, ...game.enemies]) {
-        if (u.model === 'squad' || u.abandoned) continue
+      for (const u of [...game.players, ...game.enemies]) {
+        if (u.model === 'squad' || u.abandoned || u.departed) continue
         if ((u === p || u.spotted) && u.hp && u.model !== 'pak') this.exhaust(u)
         if ((u.hp && (!u.faults.fire || !(u.spotted || u === p))) || u.wreck >= 16) continue
         const d = dist(u, p)

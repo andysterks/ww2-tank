@@ -194,6 +194,16 @@ export const offset = (a: Point, yaw: number, d: number) => ({
   z: a.z - Math.cos(yaw) * d,
 })
 export const origin = { x: 0, z: 43 }
+export const formation = [origin, { x: 4, z: 43 }, { x: -2.5, z: 49.8 }, { x: 2, z: 49.8 }]
+// Extra patrols guard the flanking roads. The opening scout stays the same.
+export const reinforcements: typeof spawn = [
+  ['panzer', 30, -16, 3.1],
+  ['squad', -29, 0, 2.96],
+  ['panther', -22, -21, 2.74],
+  ['squad', 15, 13, -1.44],
+  ['luchs', 12, -28, -1.8],
+  ['panzer', -29, 7, 1.47],
+]
 export function randomizer(seed: number) {
   return () => {
     seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0

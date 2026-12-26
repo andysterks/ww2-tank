@@ -1,0 +1,33 @@
+# Forest Patrol deployment
+
+[Deploy to DigitalOcean](../.github/workflows/deploy.yml) builds and tests every push to `main`. The same workflow accepts a manual run on `main`. Pull requests only run checks. The runner installs locked dependencies on Node 24, builds the game, tests the client and server, and packages exactly three files.
+
+The deployment job consumes that tested archive. It has no checkout and uses the `production` GitHub environment restricted to the `main` branch. Configure `SSH_HOST`, `SSH_USER`, `SSH_PRIVATE_KEY` and `SSH_KNOWN_HOSTS` in that environment. The known-hosts entry must match the SSH server's verified Ed25519 public key. Never put private credentials in a release or this repository.
+
+## One-time host files
+
+The administrator authorizes a dedicated key with the forced command `restrict,command="/var/www/ww2-tank/deploy"`. The root-owned files below are installed separately from game releases. Review any future changes to them separately. Pushing a commit does not replace them.
+
+| Repository file | Installed location | Mode |
+| --- | --- | --- |
+| `receive.sh` | `/var/www/ww2-tank/deploy` | 0700 |
+| `unpack.py` | `/var/www/ww2-tank/unpack.py` | 0600 |
+| `launch.cjs` | `/var/www/ww2-tank/launch.cjs` | 0700 |
+| `ecosystem.config.cjs` | `/var/www/ww2-tank/ecosystem.config.cjs` | 0600 |
+| `tanks.sterkowitz.com.conf` | `/etc/nginx/sites-available/tanks.sterkowitz.com` with an enabled symlink | 0644 |
+
+The nginx template is for first-time HTTP bootstrap. Keep the installed HTTPS configuration managed by Certbot. Only reload nginx following a successful configuration test. The normal release workflow leaves nginx, certificates, unrelated apps and system settings alone.
+
+## Releases
+
+The forced command accepts a single SCP upload to `incoming/release.tar`, then `activate <commit> <archive-sha256>`. It checks the digest and validates archive members before switching `current` to a new versioned directory under `releases/`. The game directory and releases are traversable by the runtime. The incoming directory is root-only.
+
+Root PM2 supervises one process named `ww2-tank`. The fixed launcher drops groups and root privileges before loading the game, which binds only to `127.0.0.1:3200`. The build bundles required libraries on the runner. No package installation, database, environment file, or build toolchain is needed on the server. The service keeps match state in memory. Deploy between matches when possible.
+
+The first activation checks the loopback port and saves the PM2 process list after backing up the existing dump. Subsequent activations restart only the named game process. If the new revision fails its local health check or the installed HTTPS proxy check, the helper restores the previous build. The last healthy release stays available. To return to an earlier source revision through CI, revert the relevant commit on `main` and let the checks and deployment run again.
+
+## Verification
+
+- Check the revision at [the health endpoint](https://tanks.sterkowitz.com/healthz) against the workflow commit.
+- Run the built-in two-browser check against the public site with `COOP_ORIGIN=https://tanks.sterkowitz.com npm run test:coop` from a POSIX shell. It creates a temporary private room, verifies shared combat and reconnect, then leaves.
+- Confirm the existing applications and proxy hosts retain their previous status after any server setup.

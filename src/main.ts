@@ -1,9 +1,13 @@
 import './style.css'
+import './coop.css'
 import { soft } from './world.ts'
 import { Battle } from './sim.ts'
 import { View, defaults } from './render.ts'
 import { Hud, el, type Panel } from './hud.ts'
-import { clamp, dist, offset, type Allied, type Ammo, type Point } from './data.ts'
+import { clamp, dist, offset, sight, type Allied, type Ammo, type Point } from './data.ts'
+import { Connection, savedSeat } from './connection.ts'
+import { invite, notice, readEntry, connecting, lobby, entry, share } from './lobby.ts'
+import { validCode } from './protocol.ts'
 import { icon } from './icons.ts'
 import { Sound } from './sound.ts'
 import { TouchDrive, stickHeading, stickStrength } from './drive.ts'
@@ -33,8 +37,10 @@ try {
 }
 const hud = new Hud(game)
 hud.reset(game)
-let panel: Panel | null = null,
+type Screen = Panel | 'coop'
+let panel: Screen | null = null,
   previous: Panel | null = null
+let solo: Battle | undefined
 const keys = new Set<string>()
 let cursor = { x: innerWidth * 0.58, y: innerHeight * 0.42 }
 let aiming = false,
@@ -50,7 +56,69 @@ let joy = { x: 0, y: 0, power: 0 },
 type Drag = { x: number; y: number; startX: number; startY: number; moved: boolean; started: number }
 const drags = new Map<number, Drag>()
 const end = () => game.status === 'victory' || game.status === 'defeat'
+const connection = new Connection({
+  status(text) {
+    show('coop')
+    connecting(text!)
+  },
+  room(room, newGame) {
+    hud.setRoom(room, connection.id)
+    if (!room.inBattle) {
+      show('coop')
+      lobby(view, room, connection.id)
+      view.update(game, 0)
+    } else if (newGame) {
+      solo ??= game
+      switchGame(connection.replica!.game)
+      if (!matchMedia('(pointer: coarse)').matches) hud.notify('Platoon deployed · Move or fire to start')
+    } else if (panel && panel !== 'coop') hud.panel(panel, game, view)
+  },
+  error(text, fatal) {
+    if (fatal) {
+      restoreSolo()
+      show('coop')
+      entry(view, '', text)
+      view.update(game, 0)
+    } else if (panel === 'coop') notice(text)
+    else hud.notify(text)
+  },
+  shot() {
+    pending = 0
+  },
+})
+function restoreSolo() {
+  hud.setRoom()
+  if (solo) {
+    const saved = solo
+    solo = undefined
+    switchGame(saved)
+  }
+}
+function leaveCoop() {
+  const wasPlaying = !!solo
+  const returnTo = previous
+  connection.leave()
+  restoreSolo()
+  show(
+    end() ? (game.status as Panel) : wasPlaying ? (game.status === 'playing' ? 'pause' : null) : returnTo
+  )
+}
+function enterRoom(create: boolean) {
+  const { name, code } = readEntry()
+  if (!create && !validCode(code)) {
+    notice('Enter the six-character code from the host.')
+    el('room-code').focus()
+    return
+  }
+  const tank = game.player.model as Allied
+  connection.connect(
+    create
+      ? { type: 'create', name, tank, winter: game.winter, tactical: game.tactical }
+      : { type: 'join', name, code, tank }
+  )
+}
 function clear() {
+  connection.stop()
   keys.clear()
   drags.clear()
   firing = quick = false
@@ -61,7 +129,7 @@ function clear() {
   el('stick').classList.remove('active')
   el('nub').style.transform = ''
 }
-function show(mode: Panel | null) {
+function show(mode: Screen | null) {
   if (mode === panel || (!mode && end())) return
   clear()
   previous = mode && (panel === 'pause' || panel === 'victory' || panel === 'defeat') ? panel : null
@@ -69,20 +137,26 @@ function show(mode: Panel | null) {
   sound.pause(!!mode)
   el('hud').inert = !!mode
   if (mode) {
-    hud.panel(mode, game, view)
+    if (mode === 'coop') entry(view)
+    else hud.panel(mode, game, view)
     el('panel').scrollTop = 0
-    if (mode === 'garage') view.update(game, 0)
+    if (mode === 'garage' || mode === 'coop') view.update(game, 0)
   } else el('modal').hidden = true
 }
 function back() {
+  if (panel === 'coop') return leaveCoop()
   if (panel === 'victory' || panel === 'defeat') return
   show(previous ?? (end() ? (game.status as Panel) : null))
 }
 function restart(k: Allied) {
+  const next = new Battle(k, game.winter)
+  next.tactical = game.tactical
+  switchGame(next)
+}
+function switchGame(next: Battle) {
+  clear()
   sound.reset()
-  const tactical = game.tactical
-  game = new Battle(k, game.winter)
-  game.tactical = tactical
+  game = next
   endDelay = 0
   view.reset(game)
   hud.reset(game)
@@ -119,11 +193,52 @@ document.addEventListener('click', (e) => {
   const button = (e.target as Element).closest('button')
   if (!button) return
   button.blur()
+  if (button.dataset.vehicle) {
+    connection.send({ type: 'select', tank: button.dataset.vehicle as Allied })
+    return
+  }
+  if (button.dataset.setting && connection.room) {
+    const value = button.dataset.setting
+    const { winter, tactical } = connection.room
+    connection.send({
+      type: 'conditions',
+      winter: value === 'Winter' || (value !== 'Autumn' && winter),
+      tactical: value === 'Tactical' || (value !== 'Relaxed' && tactical),
+    })
+    return
+  }
   if (button.dataset.tank) {
     restart(button.dataset.tank as Allied)
     return
   }
   switch (button.id) {
+    case 'coop':
+    case 'open-coop':
+      show(connection.replica ? 'pause' : 'coop')
+      break
+    case 'new-instead':
+      history.replaceState(null, '', location.pathname + location.search)
+      entry(view, '')
+      break
+    case 'create-room':
+    case 'join-room':
+      enterRoom(button.id === 'create-room')
+      break
+    case 'start-patrol':
+      void sound.start()
+      connection.send({ type: 'start' })
+      break
+    case 'regroup':
+      connection.send({ type: 'lobby' })
+      break
+    case 'copy-invite':
+    case 'share-invite':
+      if (connection.room) void share(connection.room.code, button.id === 'share-invite')
+      break
+    case 'leave-room':
+    case 'cancel-connect':
+      leaveCoop()
+      break
     case 'forest':
     case 'winter':
     case 'relaxed':
@@ -161,7 +276,7 @@ document.addEventListener('click', (e) => {
       break
     case 'tank':
     case 'garage':
-      show('garage')
+      show(connection.replica ? 'pause' : 'garage')
       break
     case 'map':
       toggle('map')
@@ -184,6 +299,14 @@ document.addEventListener('click', (e) => {
 })
 window.addEventListener('keydown', (e) => {
   if (e.altKey || e.metaKey || e.ctrlKey) return
+  if (panel === 'coop') {
+    if (e.code === 'Escape') back()
+    if (e.key === 'Enter' && e.target instanceof HTMLInputElement && !e.repeat) {
+      e.preventDefault()
+      enterRoom(e.target.id === 'callsign' && !readEntry().code)
+    }
+    return
+  }
   if ((e.target as Element).matches('button') && ['Enter', 'Space'].includes(e.code)) return
   if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) e.preventDefault()
   if (e.repeat) return
@@ -198,7 +321,7 @@ window.addEventListener('keydown', (e) => {
       toggle('guide')
       return
     case 'KeyV':
-      toggle('garage')
+      toggle(connection.replica ? 'pause' : 'garage')
       return
     case 'KeyM':
       toggle('map')
@@ -207,7 +330,7 @@ window.addEventListener('keydown', (e) => {
       mute()
       return
   }
-  if (panel || end()) return
+  if (panel || end() || !game.player.hp) return
   keys.add(e.code)
   if (e.code === 'Digit1') ammo('AP')
   if (e.code === 'Digit2') ammo('HE')
@@ -227,7 +350,10 @@ window.addEventListener('resize', () => {
 })
 window.addEventListener('blur', () => {
   clear()
-  if (!panel && game.status === 'playing') show('pause')
+  if (!connection.replica && !panel && game.status === 'playing') show('pause')
+})
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) clear()
 })
 canvas.addEventListener('contextmenu', (e) => e.preventDefault())
 canvas.addEventListener(
@@ -297,6 +423,7 @@ canvas.addEventListener('pointerup', (e) => {
     })
     const self = view.project(game.player, 1.4)
     const pressed = performance.now() - d.started > 410
+    if (!game.player.hp) return drags.clear()
     if (label >= 0 || 'model' in aim.target || pressed || stick !== undefined) {
       aiming = false
       locked = label >= 0 ? game.enemies[label] : aim.target
@@ -361,7 +488,7 @@ el('shoot').onlostpointercapture = () => {
 }
 function nearest() {
   const sorted = game.enemies
-    .filter((u) => u.spotted && u.hp)
+    .filter((u) => u.spotted && u.hp && dist(u, game.player) < sight + u.radius)
     .sort((a, b) => dist(a, game.player) - dist(b, game.player))
   const shootable = sorted.filter((u) => {
     const o = game.cover(u, true)
@@ -371,6 +498,14 @@ function nearest() {
 }
 const key = (a: string, b?: string) => Number(keys.has(a) || (!!b && keys.has(b)))
 function tick(dt: number) {
+  connection.replica?.update(dt)
+  if (
+    !game.player.hp &&
+    (keys.size || driving.order || pending || firing || quick || stick !== undefined)
+  ) {
+    clear()
+    locked = undefined
+  }
   const auto = quick || keys.has('Space')
   const p = game.player
   if (auto) {
@@ -401,7 +536,9 @@ function tick(dt: number) {
   orbit((key('KeyQ') - key('KeyE')) * dt * 220, 0)
   zoom((key('Minus') - key('Equal')) * dt)
   const before = game.fired
-  for (let t = dt; t > 0; t -= 1 / 90) game.step(Math.min(t, 1 / 90), input)
+  if (connection.replica) {
+    if (p.hp && !end() && !document.hidden) connection.drive(input, game.ammo)
+  } else for (let t = dt; t > 0; t -= 1 / 90) game.step(Math.min(t, 1 / 90), input)
   pending = game.fired > before ? 0 : Math.max(0, pending - dt)
   sound.update(game, view.rig.yaw, dt)
   for (const e of game.effects) {
@@ -421,9 +558,20 @@ function animate(now: number) {
   const dt = clamp((now - last) * 0.001, 0, 0.1)
   last = now
   if (!panel) tick(dt)
+  else if (connection.replica && panel !== 'coop') {
+    game.effects.length = 0
+    connection.replica.update(dt)
+    if (panel === 'map') hud.chart.draw(el('largeMap') as HTMLCanvasElement, game, 0, true)
+    if (end() && panel !== game.status) show(game.status as Panel)
+  }
   requestAnimationFrame(animate)
 }
 view.update(game, 0)
 tick(0)
 el('boot').remove()
+if (invite() || location.hash === '#coop') {
+  const session = savedSeat(invite())
+  if (session) connection.connect({ type: 'resume', ...session })
+  else show('coop')
+}
 requestAnimationFrame(animate)

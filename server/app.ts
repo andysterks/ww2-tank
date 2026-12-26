@@ -1,0 +1,159 @@
+import { createServer } from 'node:http'
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { WebSocketServer, WebSocket } from 'ws'
+import { protocol } from '../src/protocol.ts'
+import { Rooms, type Peer } from './rooms.ts'
+
+interface Options {
+  root?: string
+  origin?: string
+  revision?: string
+}
+export function createApp({ root, origin, revision = 'development' }: Options = {}) {
+  const rooms = new Rooms()
+  const html = root ? readFileSync(join(root, 'index.html')) : Buffer.from('Forest Patrol')
+  const packed = root ? readFileSync(join(root, 'index.html.gz')) : undefined
+  const health = JSON.stringify({ ok: true, protocol, revision })
+  const server = createServer({ requestTimeout: 10_000, headersTimeout: 8_000 }, (req, res) => {
+    const url = req.url?.split('?')[0]
+    res.setHeader('X-Content-Type-Options', 'nosniff')
+    res.setHeader('Referrer-Policy', 'no-referrer')
+    res.setHeader('X-Frame-Options', 'DENY')
+    if (req.method !== 'GET' && req.method !== 'HEAD')
+      return res.writeHead(405, { Allow: 'GET, HEAD' }).end()
+    if (url === '/healthz')
+      return res
+        .writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' })
+        .end(health)
+    if (url !== '/' && url !== '/index.html') return res.writeHead(404).end()
+    const useGzip = packed && /\bgzip\b/.test(req.headers['accept-encoding'] ?? '')
+    const bytes = useGzip ? packed : html
+    if (useGzip) res.setHeader('Content-Encoding', 'gzip')
+    res.setHeader('Vary', 'Accept-Encoding')
+    res.setHeader('Cache-Control', 'no-cache')
+    if (revision !== 'development') {
+      const tag = '"' + revision + (useGzip ? '-gz' : '') + '"'
+      res.setHeader('ETag', tag)
+      if (req.headers['if-none-match'] === tag) return res.writeHead(304).end()
+    }
+    res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Content-Length': bytes.length })
+    res.end(bytes)
+  })
+
+  const sockets = new WebSocketServer({ noServer: true, maxPayload: 1024, perMessageDeflate: false })
+  const attempts = new Map<string, { count: number; until: number }>()
+  server.on('upgrade', (req, socket, head) => {
+    const address = origin
+      ? String(req.headers['x-real-ip'] ?? req.socket.remoteAddress)
+      : String(req.socket.remoteAddress)
+    const trusted = origin
+      ? req.headers.origin === origin
+      : req.headers.origin === 'http://' + req.headers.host
+    const fail = (status: string) => socket.end('HTTP/1.1 ' + status + '\r\nConnection: close\r\n\r\n')
+    if (req.url !== '/ws' || !trusted) return fail('403 Forbidden')
+    const now = Date.now()
+    let limit = attempts.get(address)
+    if (!limit || limit.until < now) {
+      limit = { count: 0, until: now + 60_000 }
+      attempts.set(address, limit)
+    }
+    if (++limit.count > 40 || sockets.clients.size >= 56) return fail('429 Too Many Requests')
+    sockets.handleUpgrade(req, socket, head, (ws) => sockets.emit('connection', ws, req))
+  })
+  const heartbeat = new WeakSet<WebSocket>()
+  sockets.on('connection', (ws) => {
+    let closing = false
+    const peer: Peer = {
+      send(data) {
+        if (ws.readyState !== WebSocket.OPEN) return
+        if (ws.bufferedAmount > 256 * 1024) {
+          ws.terminate()
+          return
+        }
+        ws.send(data)
+      },
+      close() {
+        closing = true
+        ws.close(1000)
+      },
+    }
+    const hello = setTimeout(() => {
+      if (!peer.seat) ws.terminate()
+    }, 10_000)
+    ws.on('close', () => {
+      clearTimeout(hello)
+      rooms.disconnect(peer, Date.now())
+    })
+    ws.on('error', () => ws.terminate())
+    ws.on('pong', () => heartbeat.delete(ws))
+    let allowance = 64,
+      previous = Date.now(),
+      menu = 0
+    ws.on('message', (raw, binary) => {
+      if (closing) return
+      const now = Date.now()
+      allowance = Math.min(64, allowance + (now - previous) * 0.05)
+      previous = now
+      if (binary || --allowance < 0) return ws.terminate()
+      let message
+      try {
+        message = JSON.parse(raw.toString())
+      } catch {
+        return ws.close(1007)
+      }
+      if (!peer.seat && message?.version !== protocol) {
+        peer.send(
+          JSON.stringify({
+            type: 'error',
+            fatal: true,
+            message: 'The game has been updated. Reload to join.',
+          })
+        )
+        return peer.close()
+      }
+      if (message?.type === 'leave') {
+        rooms.disconnect(peer, now, true)
+        return peer.close()
+      }
+      if (message?.type !== 'input' && message?.type !== 'stop') {
+        if (now < menu && peer.seat) return
+        menu = now + 50
+      }
+      rooms.handle(peer, message, now)
+      if (!peer.seat) peer.close()
+    })
+  })
+  const pulse = setInterval(() => {
+    for (const ws of sockets.clients) {
+      if (heartbeat.has(ws)) {
+        ws.terminate()
+        continue
+      }
+      heartbeat.add(ws)
+      if (ws.readyState === WebSocket.OPEN) ws.ping()
+    }
+    for (const [address, limit] of attempts) if (limit.until < Date.now()) attempts.delete(address)
+  }, 12_000)
+  // Fixed simulation intervals. Discard long stalls instead of trying to catch up
+  // with a burst of work on the shared host.
+  let last = performance.now(),
+    accumulated = 0
+  const timer = setInterval(() => {
+    const now = performance.now()
+    accumulated = Math.min(accumulated + (now - last), 100)
+    last = now
+    while (accumulated >= 1000 / 30) {
+      accumulated -= 1000 / 30
+      rooms.tick(Date.now())
+    }
+  }, 1000 / 60)
+  const close = () => {
+    clearInterval(timer)
+    clearInterval(pulse)
+    for (const ws of sockets.clients) ws.terminate()
+    sockets.close()
+    server.close()
+  }
+  return { server, close }
+}

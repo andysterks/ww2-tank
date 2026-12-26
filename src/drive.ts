@@ -46,6 +46,8 @@ function obstacles(g: Battle) {
   }
   for (const u of g.enemies)
     if (u.hp > 0 && u.spotted) list.push({ x: u.x, z: u.z, r: u.radius + g.player.radius + 0.34 })
+  for (const u of g.players)
+    if (u !== g.player && u.hp > 0) list.push({ x: u.x, z: u.z, r: u.radius + g.player.radius + 0.34 })
   return list
 }
 function segmentFree(a: Point, b: Point, blocks: Circle[]) {
