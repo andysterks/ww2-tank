@@ -90,7 +90,8 @@ for (const [model, interval] of Object.entries({
     assert.equal(fires.length, 2)
     assert.ok(Math.abs(fires[1] - fires[0] - interval) < 0.05)
     if (specs[model].role === 'Medium' || model === 'luchs') assert.ok(Math.abs(u.x) > 3)
-    if (model === 'squad' || model === 'pak') assert.equal(u.traveled, 0)
+    if (model === 'pak') assert.equal(u.traveled, 0)
+    if (model === 'squad') assert.ok(u.traveled >= 3)
   })
 }
 test('tactical flankers move during reload and the heavy tank keeps its distance', () => {
@@ -172,10 +173,10 @@ test('hits disable tracks, gun, traverse, engine and optics until automatic repa
   const g = duel('pak', 'sherman', -33),
     p = g.player
   strike(g, p, { lateral: 0.85, yaw: Math.PI })
-  assert.ok(p.faults.track)
-  advance(g, 1, { throttle: 1 })
+  assert.equal(p.faults.track, 7)
+  advance(g, 6.95, { throttle: 1 })
   assert.equal(p.z, 43)
-  advance(g, 1.3, { throttle: 1 })
+  advance(g, 0.25, { throttle: 1 })
   assert.ok(p.z < 43)
   assert.ok(g.effects.some((e) => e.call === 'fixed'))
   p.faults.gun = 1

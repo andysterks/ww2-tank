@@ -29,6 +29,11 @@ function pose(u: Unit): Position {
   if (u.fired) result.fired = u.fired
   if (u.hits) result.hits = u.hits
   if (u.repair) result.repair = round(u.repair)
+  if (u.trackSide) result.trackSide = u.trackSide
+  if (u.squad) {
+    const { members, pinned, crouch, spread } = u.squad
+    result.squad = { members, pinned: round(pinned), crouch: round(crouch), spread: round(spread) }
+  }
   const faults = Object.entries(u.faults).filter(([, v]) => v > 0)
   if (faults.length) result.faults = Object.fromEntries(faults.map(([k, v]) => [k, round(v)]))
   if (u.scars.length) result.scars = u.scars

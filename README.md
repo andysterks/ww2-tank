@@ -58,8 +58,21 @@ Choosing a tank restarts the mission. The camera has no first-person mode. The t
 - The countdown above an enemy warns that it is about to fire. Directional countdowns warn of threats beyond the screen. Tanks can flank, retreat after damage, look for a new firing lane and abandon disabled vehicles. A Tiger can join the fighting from the northern village. It counts toward the original eight.
 - Trees and bushes stop shells even if the camera hides the canopy. Crush bushes, drive through small trees at speed, or blast a path. Larger tanks can topple thicker trees. Hills, snow, mud, craters and the ford slow you down. The bridge keeps the tracks dry.
 - AP works best against armor. Aim high for the turret or low for the hull. AP can glance off a sloped plate, leave a scar or ignite stowed rounds. HE bursts on contact or at your aim point and can damage clustered infantry, break walls, knock down trees and collapse farmhouses. Wrecks and surviving walls still block movement and shots.
-- Track, engine, turret ring, gun and optics damage have distinct effects. The crew clears faults and puts out engine fires automatically. Hull repairs begin after seven seconds without further damage. An 88 mm anti-tank gun can destroy the Stuart with one hit.
+- An 88 mm anti-tank gun can destroy a Stuart with one hit. Try taking the western road after the bridge and waiting for the gun to reload before moving into the next clearing.
 - Tracks and craters remain until a restart. Engine sound, track clatter, turret motors, reloads, ricochets, gun echoes, distant artillery and crew calls start after interaction. Press **B** or tap the speaker to mute.
+
+### Rocket teams
+
+Watch the tree line after a rocket flies. Two-soldier teams move while reloading, duck behind cover and come out at a different angle. They can shelter behind trees, bushes, stone walls, wrecks, farmhouses, ruins and in craters. Green, regular and veteran teams differ in accuracy, reaction time and how long they stay pinned. In Tactical, nearby teams share last sightings and take turns engaging the same tank. Each team still needs its own line of sight to fire.
+
+- **HE** can knock out a team behind cover even if you cannot see the soldiers. Aim at a wall or bush near their last position. A close blast can take both soldiers out. A near miss can interrupt an incoming rocket, force the team to duck and briefly reveal them. Watch for **Suppressed**. On touch, a queued HE shot lands at the last sighting if the team disappears during your reload.
+- **AP** must hit a soldier directly. Aim at the figure with the pointer or tap the figure itself. AP can pass through the gap and hit something farther downrange. A single AP hit takes out one soldier and the survivor can still fire. The team counts as one hostile once both are out.
+
+### Field repairs
+
+Stop for **20 seconds** without firing or taking damage. Your crew then restores **1 HP per second** up to **75%** hull strength. Driving, turning the hull, firing or taking damage restarts the wait. You can still turn the turret. Enemy hull damage is permanent.
+
+The wrench shows repair progress. A thrown track stops the tank for 7 seconds. A jammed gun takes 9 seconds to clear, a damaged turret ring takes 10, optics take 12 and the engine takes 15. These repairs continue automatically, including during combat. Crews put out fires in 3.5 seconds.
 
 ### Reloads
 
@@ -97,6 +110,7 @@ npm ci
 npm test
 npm run build
 npm run test:browser
+npm run test:infantry
 npm run test:coop
 npm start
 ```
@@ -107,7 +121,7 @@ The browser checks use a local Chrome installation through Playwright Core. Set 
 
 - [server/rooms.ts](server/rooms.ts) runs each battle using client controls and sends updates to all crew members. [src/replica.ts](src/replica.ts) smooths movement in each browser. [The deployment guide](deploy/README.md) covers GitHub Actions and release checks.
 
-- [src/data.ts](src/data.ts) holds vehicle values, roads, and spawn positions. [src/sim.ts](src/sim.ts) handles movement, armor, projectiles, and repairs. [src/tactics.ts](src/tactics.ts) scores possible maneuvers and [src/visibility.ts](src/visibility.ts) checks spotting.
+- [src/data.ts](src/data.ts) holds vehicle values, roads, and spawn positions. [src/sim.ts](src/sim.ts) handles movement, armor and projectiles. [src/infantry.ts](src/infantry.ts) handles squad decisions and individual hits. [src/repairs.ts](src/repairs.ts) defines repair times and limits. [src/tactics.ts](src/tactics.ts) scores tank maneuvers and [src/visibility.ts](src/visibility.ts) checks spotting.
 - [src/world.ts](src/world.ts) places collision objects deterministically. [src/forest.ts](src/forest.ts) and [src/vehicles.ts](src/vehicles.ts) construct original geometry. [src/render.ts](src/render.ts) handles the camera and instancing. Terrain, atmosphere and moving parts are in [ground.ts](src/ground.ts), [weather.ts](src/weather.ts), [fleet.ts](src/fleet.ts) and [motion.ts](src/motion.ts).
 - [tests/patrol.mjs](tests/patrol.mjs) drives each tank around the roads with touch routing, aiming, and firing inputs. [tests/upgrades.test.mjs](tests/upgrades.test.mjs) also covers cadence, terrain, visibility, damage, movement and winter battles. [tests/browser.mjs](tests/browser.mjs) exercises the packaged game offline.
 - Terrain and audio assets are already built. The optional Python tools use NumPy and Pillow to bake the terrain and NumPy to trim, downmix, and crossfade the original Sound plugin effects and speech. [tools/bank.py](tools/bank.py) rebuilds the 21-clip bank and cue offsets from the recordings and [tools/sound.py](tools/sound.py) builds the original cannon and impact clips. Run them from the repository root. Keep the terrain road functions in sync with the simulation when changing the map.

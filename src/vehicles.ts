@@ -1,5 +1,7 @@
 import * as T from 'three'
-import { specs, roster, type Model, type Allied } from './data.ts'
+import { specs, roster, clamp, type Model, type Allied } from './data.ts'
+import type { Unit } from './sim.ts'
+import { soldierOffset } from './infantry.ts'
 import { Batch, paint, tint, type V } from './mesh.ts'
 const pi = Math.PI,
   half = pi / 2
@@ -21,15 +23,16 @@ function star(b: Batch, x: number, y: number, z: number, r: number, side = 0) {
     b.quad(v(a, 1.13), v(a, 1.24), v(c, 1.24), v(c, 1.13), chalk)
   }
 }
-function suspension(b: Batch, w: number, l: number, n: number, c: number, german: boolean) {
+function suspension(b: Batch, w: number, l: number, n: number, c: number, german: boolean, thrown = 0) {
   const track = w * (german ? 0.205 : 0.176),
     x = (w - track) / 2,
     outer = l * 0.44
   for (const sign of [-1, 1]) {
     const dx = x * sign,
       edge = sign * (w / 2 + 0.01)
-    b.box(rubber, dx, 0.585, 0, track * 0.8, 0.8, l * 0.85)
-    for (const y of [0.115, 1.09]) b.box(steel, dx, y, 0, track, 0.15, 2 * outer)
+    const broken = thrown === sign
+    if (!broken) b.box(rubber, dx, 0.585, 0, track * 0.8, 0.8, l * 0.85)
+    for (const y of broken ? [0.115] : [0.115, 1.09]) b.box(steel, dx, y, 0, track, 0.15, 2 * outer)
     for (let i = 0; i < n; i++) {
       const z = (i - (n - 1) / 2) * ((l * 0.72) / (n - 1)),
         r = Math.min(0.48, (l * 0.34) / (n - 1))
@@ -43,6 +46,7 @@ function suspension(b: Batch, w: number, l: number, n: number, c: number, german
       b.cyl(steel, dx, 0.644, a * outer, 0.446, track, 16, 0, half)
       b.cyl(c, edge, 0.644, a * outer, 0.342, 0.06, 12, 0, half)
       b.cyl(rim, edge + sign * 0.04, 0.644, a * outer, 0.152, 0.1, 10, 0, half)
+      if (broken && a < 0) continue
       for (let i = 0; i < 10; i++) {
         const t = 0.314 * (i + 0.5)
         b.box(
@@ -58,7 +62,31 @@ function suspension(b: Batch, w: number, l: number, n: number, c: number, german
       }
     }
     for (let z = -outer; z < outer; z += 0.208) {
-      for (const y of [1.185, 0.06]) b.box(0x504d43, dx, y, z, track + 0.042, 0.085, 0.155)
+      for (const y of broken ? [0.06] : [1.185, 0.06])
+        b.box(0x504d43, dx, y, z, track + 0.042, 0.085, 0.155)
+    }
+    if (broken) {
+      // The upper run has slipped off the idler and lies alongside the hull.
+      for (let i = 0; i < 18; i++) {
+        const t = i / 17
+        const x = dx + sign * (0.22 + 0.82 * Math.sin(2.2 * t))
+        const y = 0.108 + 1.015 * Math.max(0, 1 - t * 2.5)
+        const z = outer - t * 3.32
+        b.box(steel, x, y, z, track, 0.129, 0.224, t < 0.4 ? -0.63 : 0, -0.39 * sign * Math.cos(2.2 * t))
+        b.box(0x8b7d66, x, y + 0.073, z, track + 0.04, 0.06, 0.093, t < 0.4 ? -0.63 : 0)
+      }
+      for (let j = 0; j < 4; j++)
+        b.box(
+          0x665c4f,
+          dx + sign * j * 0.17,
+          0.09,
+          -outer - 0.18 - j * 0.21,
+          track,
+          0.13,
+          0.155,
+          0,
+          -sign * 0.5
+        )
     }
     b.box(tint(c, 0.83), dx, 1.223, 0, track + 0.095, 0.08, l * 0.993)
     b.box(c, dx, 1.14, -l * 0.505, track + 0.09, 0.1, 0.29, -0.65)
@@ -224,11 +252,9 @@ function tank(model: Model, h: Batch, t: Batch, barrel: Batch, base: Batch) {
   }
   return { top, pivot }
 }
-export function soldier(b: Batch, x: number, z: number, launcher: boolean) {
+function uniform(b: Batch, x: number, z: number) {
   const c = 0x686d52
   for (const a of [-1, 1]) {
-    b.box(0x302e25, x + a * 0.18, 0.158, z - 0.009, 0.19, 0.257, 0.36)
-    b.box(c, x + 0.176 * a, 0.456, z, 0.224, 0.633, 0.24, 0, 0, 0.07 * a)
     b.box(c, x + 0.27 * a, 1.18, z - 0.24, 0.19, 0.184, 0.58, -0.18)
     b.rock(0xc1976e, x + 0.27 * a, 1.234, z - 0.55, 0.095, 0.098, 0.119)
   }
@@ -238,17 +264,91 @@ export function soldier(b: Batch, x: number, z: number, launcher: boolean) {
   b.cyl(0xc79a72, x, 1.472, z, 0.153, 0.312, 8)
   b.cyl(0x434b3b, x, 1.642, z, 0.241, 0.182, 9, 0, 0, 0.68)
   b.cyl(0x393e33, x, 1.56, z, 0.254, 0.068, 10)
+}
+function kit(b: Batch, x: number, z: number, launcher: boolean) {
   if (launcher) {
     b.cyl(0x50553f, x + 0.257, 1.391, z - 0.217, 0.105, 1.82, 10, half)
     b.box(0x686a51, x + 0.32, 1.415, z - 0.657, 0.483, 0.429, 0.04)
     b.cyl(0x23261c, x + 0.257, 1.391, z - 1.13, 0.087, 0.027, 10, half)
   } else b.box(steel, x + 0.13, 1.268, z - 0.556, 0.076, 0.113, 1.073)
 }
+export function soldier(b: Batch, x: number, z: number, launcher: boolean) {
+  uniform(b, x, z)
+  kit(b, x, z, launcher)
+  for (const a of [-1, 1]) {
+    b.box(0x302e25, x + a * 0.18, 0.158, z - 0.009, 0.19, 0.257, 0.36)
+    b.box(0x686d52, x + 0.176 * a, 0.456, z, 0.224, 0.633, 0.24, 0, 0, 0.07 * a)
+  }
+}
+// The feet share the same offsets as AP collision. Bend the hips and knees
+// separately so a team can run, crouch behind cover and stand to aim.
+function rocketTeam(parent: T.Object3D) {
+  const parts: T.BufferGeometry[] = []
+  const create = (build: (b: Batch) => void) => {
+    const batch = new Batch()
+    build(batch)
+    const mesh = batch.mesh()
+    parts.push(mesh.geometry)
+    return mesh
+  }
+  const launcher = create((b) => kit(b, 0, 0, true))
+  launcher.geometry.translate(0, -0.82, 0)
+  const people = [0, 1].map((index) => {
+    const hip = new T.Group()
+    parent.add(hip)
+    const torso = create((b) => uniform(b, 0, 0))
+    torso.geometry.translate(0, -0.82, 0)
+    const rifle = create((b) => kit(b, 0, 0, false))
+    rifle.geometry.translate(0, -0.82, 0)
+    torso.add(rifle)
+    hip.add(torso)
+    const legs = [-1, 1].map((side) => {
+      const thigh = create((b) => b.box(0x686d52, 0, -0.16, 0, 0.218, 0.38, 0.244))
+      const shin = create((b) => {
+        b.box(0x555c46, 0, -0.155, 0, 0.195, 0.38, 0.204)
+        b.box(0x302e25, 0, -0.306, 0, 0.208, 0.219, 0.31)
+        b.box(0x292920, 0, -0.403, -0.076, 0.216, 0.128, 0.395)
+      })
+      thigh.position.x = side * 0.15
+      shin.position.y = -0.35
+      thigh.add(shin)
+      hip.add(thigh)
+      return { thigh, shin, side }
+    })
+    return (u: Unit) => {
+      const s = u.squad!
+      hip.visible = !!(s.members & (1 << index))
+      if (!hip.visible) return
+      const gunner = index === 0 || !(s.members & 1)
+      if (gunner && launcher.parent !== torso) torso.add(launcher)
+      rifle.visible = !gunner
+      const position = soldierOffset(s, index)
+      const stride = u.traveled * 3.9 + index * 1.83
+      const run = clamp(Math.abs(u.speed) / 2.3)
+      const duck = s.crouch
+      hip.position.set(
+        position.x,
+        0.82 - duck * 0.4 - 0.073 * run * Math.abs(Math.sin(stride)),
+        position.z + duck * 0.16
+      )
+      torso.rotation.x = -0.19 * run - 0.45 * duck
+      torso.rotation.z = 0.062 * Math.cos(stride) * run
+      for (const { thigh, shin, side } of legs) {
+        const phase = Math.sin(stride) * side
+        thigh.rotation.x = duck * 1.1 + run * (0.18 + phase * 0.74)
+        shin.rotation.x = -duck * 2.18 - run * (0.37 + 0.72 * Math.max(0, -Math.cos(stride) * side))
+      }
+    }
+  })
+  return {
+    update: (u: Unit) => {
+      for (const update of people) update(u)
+    },
+    dispose: () => parts.forEach((g) => g.dispose()),
+  }
+}
 function support(m: Model, h: Batch, t: Batch) {
-  if (m === 'squad') {
-    soldier(t, -0.633, -0.174, true)
-    soldier(t, 0.634, 0.234, false)
-  } else {
+  if (m !== 'squad') {
     const c = 0x898460
     for (const a of [-1, 1]) {
       h.cyl(rubber, 1.193 * a, 0.582, 0, 0.56, 0.332, 16, 0, half)
@@ -377,7 +477,33 @@ export function vehicle(model: Model) {
   hull.add(turret)
   turret.add(gun)
   turret.position.set(0, top, pivot)
+  const crew = model === 'squad' ? rocketTeam(turret) : undefined
+  const intact = tracks.geometry
+  let side = 0
+  function setTrack(damaged: number) {
+    if (!wheels || side === damaged) return
+    if (side) tracks.geometry.dispose()
+    side = damaged
+    if (!side) {
+      tracks.geometry = intact
+      return
+    }
+    const s = specs[model],
+      batch = new Batch()
+    suspension(
+      batch,
+      s.width,
+      s.length,
+      wheels.points.length / 2,
+      0x565941,
+      !roster.includes(model as Allied),
+      side
+    )
+    tracks.geometry = batch.geo()
+  }
   function dispose() {
+    crew?.dispose()
+    if (side) intact.dispose()
     for (const x of [hull, turret, gun, tracks]) x.geometry.dispose()
     if (wheels) {
       wheels.mesh.dispose()
@@ -385,5 +511,5 @@ export function vehicle(model: Model) {
     }
     body.mat.dispose()
   }
-  return { root, hull, turret, gun, tracks, wheels, mud: body.mud, dispose }
+  return { root, hull, turret, gun, tracks, wheels, mud: body.mud, crew, setTrack, dispose }
 }

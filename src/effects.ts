@@ -302,6 +302,17 @@ export class Effects {
     const age = u.hp ? 0 : u.wreck
     const power = clamp((16 - age) * 0.21)
     const r = random
+    if (u.hp) {
+      // A small localized engine fire stays on the rear deck. Keep the
+      // crew's sightline clear until the much larger wreck fire takes over.
+      this.puff(q, y, 0x1c1a17, 0.84, 2.37, 0.87, 2.15, 0.37, 1.69, 0.19)
+      for (const side of [-1, 1]) {
+        const p = offset(q, u.yaw + Math.PI / 2, side * 0.46)
+        this.puff(p, y + 0.04, 0xff520a, 0.96, 0.32, 0.97, 0.56, r() * 0.32, 1.68, r() * 0.32, true)
+        this.puff(p, y, 0xffbc42, 0.61, 0.14, 1, 0.42, 0, 1.2, 0, true)
+      }
+      return q
+    }
     const rise = 1.72 + r() * 0.53
     this.puff(q, y, 0x242421, 1.93, 4.75, 0.86 * power, 3.84, 0.49 + r() * 0.3, rise, r() * 0.54)
     this.puff(q, y + 0.29, 0x454137, 2.18, 3.21, 0.78 * power, 2.81, r() * 0.84, rise, r() - 0.49)
@@ -335,13 +346,13 @@ export class Effects {
       this.puff(
         src,
         height(src.x, src.z) + 1.431,
-        smoke ? 0x272626 : 0x606660,
+        smoke ? 0x141414 : 0x606660,
         0.34,
         smoke ? 2.33 : 1.45,
-        smoke ? 0.78 : moving ? 0.37 : 0.21,
-        smoke ? 1.57 : 0.83,
+        smoke ? 0.91 : moving ? 0.37 : 0.21,
+        smoke ? 2.18 : 0.83,
         -0.56 * Math.sin(u.yaw) + 0.35,
-        0.6,
+        smoke ? 1.15 : 0.6,
         Math.cos(u.yaw) * 0.58
       )
     }

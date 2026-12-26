@@ -34,6 +34,8 @@ jobs:
         run: npm run build
       - name: Exercise desktop and touch controls
         run: npm run test:browser
+      - name: Verify AP accuracy and HE effects on desktop and touch
+        run: npm run test:infantry
       - name: Verify invites and two-browser co-op
         run: npm run test:coop
       - name: Validate release package and bootstrap scripts

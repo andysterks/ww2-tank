@@ -1,10 +1,11 @@
 import type { Allied, Point } from './data.ts'
 import type { Battle, Crater, Effect, Fault, Input, Scar, Shot, Smoke } from './sim.ts'
 import type { Prop } from './world.ts'
+import type { Squad } from './infantry.ts'
 
 // Use the same version on the self-contained client and the server. A stale
 // browser gets a reload prompt instead of silently misreading an update.
-export const protocol = 1
+export const protocol = 2
 export const maxPlayers = 4
 export const codeAlphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
 export const validCode = (code: string) =>
@@ -49,6 +50,8 @@ export interface Position extends Point {
   abandoned?: boolean
   cookoff?: boolean
   faults?: Partial<Record<Fault, number>>
+  trackSide?: number
+  squad?: Pick<Squad, 'members' | 'pinned' | 'crouch' | 'spread'>
   scars?: Scar[]
   fired?: number
   hits?: number

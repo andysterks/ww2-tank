@@ -66,7 +66,9 @@ class RunningGear {
   previousReload = 0
   marks = new Map<Scar, T.Mesh>()
   update(o: Vehicle, u: Unit, dt: number) {
+    o.crew?.update(u)
     if (!o.wheels) return
+    o.setTrack(u.trackSide)
     const { mesh, points, radius } = o.wheels
     const recoil = clamp(1 - (specs[u.model].reload - u.reload) * 4)
     o.gun.position.z = recoil * 0.41
@@ -93,7 +95,7 @@ class RunningGear {
       this.roll += this.rollRate * d
     }
     o.hull.rotation.x = this.pitch
-    o.hull.rotation.z = this.roll
+    o.hull.rotation.z = this.roll - u.trackSide * 0.036
     o.mud.value = u.mud
     const base = height(u.x, u.z)
     for (let i = 0; i < points.length; i++) {

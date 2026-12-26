@@ -29,19 +29,22 @@ export const path = [
   [mainRoad(-40), -40],
 ].map(([x, z]) => ({ x, z }))
 // Follow the same road circuit with tap-to-drive, including around disabled
-// vehicles. Keep moving during the reload, prioritise guns preparing to fire,
-// and aim over low walls. No access to hidden positions or internal AI orders.
+// vehicles. Prioritise guns preparing to fire and aim over low walls.
+// No access to hidden positions or internal AI orders.
 export function patrol(model, debug = false, winter = false, holdAtJunction = false) {
   const g = new Battle(model, winter),
     p = g.player
   const drive = new TouchDrive()
+  // Only the armored Jumbo drives into the first exposed crossroads. Turn
+  // west at the bridge with the two lighter tanks, skipping the eastern spur.
+  const route = model === 'jumbo' ? path : path.filter((_, i) => i !== 2)
   let holdUntil = 0
   let next = 0,
     timeout = 7
   const rank = (u) =>
     dist(u, p) - (u.model === 'pak' ? 27 : u.model === 'squad' ? 12 : 0) - (u.warning ? 12 : 0)
-  while (next < path.length * 2 && g.elapsed < 200 && p.hp && g.status !== 'victory') {
-    const q = path[next % path.length]
+  while (next < route.length * 3 && g.elapsed < 200 && p.hp && g.status !== 'victory') {
+    const q = route[next % route.length]
     if (dist(q, p) < 3.5 || g.elapsed > timeout || (!drive.route.length && !drive.go(g, q))) {
       next++
       // A cautious alternative is to pause under cover at the northwest
@@ -54,8 +57,12 @@ export function patrol(model, debug = false, winter = false, holdAtJunction = fa
     const seen = g.enemies.filter((u) => u.hp && u.spotted).sort((a, b) => rank(a) - rank(b))
     const u = seen.find((u) => !g.cover(u, true)) ?? seen.find((u) => soft(g.cover(u)))
     g.ammo = u && (u.model === 'pak' || u.model === 'squad') ? 'HE' : 'AP'
+    // Keep the Stuart out of the next encounter until its gun is nearly
+    // ready. If a hostile appears, move immediately, even during reload.
+    const wait = model === 'stuart' && !u && p.reload > 1
+    if (wait) timeout = g.elapsed + 6
     const control = {
-      drive: g.elapsed < holdUntil ? undefined : drive.update(g, 1 / 60),
+      drive: wait || g.elapsed < holdUntil ? undefined : drive.update(g, 1 / 60),
       throttle: 0,
       steer: 0,
       fire: !!u,

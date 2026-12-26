@@ -1,5 +1,6 @@
-import { bounds, specs, roster, clamp, delta, angle, offset, type Point } from './data.ts'
+import { bounds, specs, roster, clamp, delta, angle, offset, dist, type Point } from './data.ts'
 import { type Battle, type Effect, type Unit, type Fault, faultNames } from './sim.ts'
+import { faultTimes, fieldLimit, repairDelay, repairRate, repairLimit } from './repairs.ts'
 import type { TouchDrive } from './drive.ts'
 import { icon, badge, shell } from './icons.ts'
 import { soft } from './world.ts'
@@ -41,7 +42,8 @@ const touchGuide = `<div class="guide">
  <div><h3>Gunnery</h3><p><b>Tap an enemy</b> to fire, even while driving. Tap while reloading to queue the next shot. Hold the crosshair for repeated shots at a nearby enemy.</p><p>To shoot trees or empty ground, press and hold the spot for half a second, then release.</p><p>Use AP against tanks and HE against infantry and cover.</p></div>
  </div><div class="fieldnote">Tap the minimap to see the whole patrol area. Tap your tank's name to choose a vehicle and restart.</div>`
 const notes = `<div class="fieldnote"><b>Spotting</b> &nbsp; Hills, trees and smoke hide enemies. A muzzle flash gives a position away. Hollow diamonds fade where you last saw a unit. Gold marks its reported patrol area.</div>
-<div class="fieldnote"><b>Survival</b> &nbsp; Use wrecks for cover. Trees and bushes stop shells. Run down small trees at speed or clear a path with HE. Your crew fixes damaged parts automatically. Hull repairs start after seven seconds without a hit.</div>
+<div class="fieldnote"><b>Rocket teams</b> &nbsp; Watch where they run after a shot. Fire HE into cover to clear foliage, hit hidden troops and suppress nearby teams. AP must hit an individual soldier. A shot between them passes through.</div>
+<div class="fieldnote"><b>Field repairs</b> &nbsp; Parts recover automatically. Stop for ${repairDelay} seconds without firing or taking damage to repair the hull. The crew restores ${repairRate} HP per second up to ${repairLimit * 100}%. Moving, firing or taking damage restarts the wait.</div>
 <div class="fieldnote"><b>Conditions</b> &nbsp; In Tactical, enemy tanks flank you between shots. Choose Relaxed in Pause for more reaction time. You can also change the season and graphics. Roads and bridges are faster than mud, snow and steep ground.</div>`
 function settings(g: Battle, v: View, online = false) {
   const choice = (id: string, txt: string, on: boolean) =>
@@ -87,8 +89,9 @@ export class Hud {
     <div class="vehicle-name"><span id="model"></span><span class="change">${icon('swap')} ${key('V')}</span></div>
     <div class="hp">${icon('armor')}<div class="meter"><div id="health"></div></div><b id="hp"></b></div>
     <div class="numbers"><span><b id="speed">0</b> km/h</span><span id="role"></span><span id="caliber"></span></div>
+    <div id="hull-work" hidden>${icon('wrench')}<span></span><i></i></div>
    </button>
-   <div id="faults" class="plate" hidden></div>
+   <div id="faults" class="plate" hidden>${icon('wrench')}<span></span><i></i></div>
    <div id="armament"><div id="load"><span id="status">READY</span><div><i id="progress"></i></div></div><div id="shells">${ammo(false)}${ammo(true)}</div></div>
    <div id="controls">${control(key('WASD'), 'Drive')}${control(icon('mouse'), 'Fire')}${control(icon('drag'), 'Orbit')}${control(icon('zoom'), 'Zoom')}</div>
    <button id="map" aria-label="Open tactical map" title="Tactical map [M]"><canvas width="360" height="360" id="radar"></canvas><i id="north">N</i><span>${key('M')}</span></button>
@@ -247,14 +250,38 @@ export class Hud {
     el('health').style.width = hp * 100 + '%'
     el('health').style.background = hp > 0.5 ? '#a9d269' : hp > 0.25 ? '#f1bf53' : '#fc664d'
     el('hp').textContent = Math.ceil(hp * 100) + '%'
-    el('tank').classList.toggle('repairing', hp < 1 && hp > 0 && !g.repair)
+    const cap = fieldLimit(p)
+    const work = el('hull-work')
+    work.hidden = !p.hp || p.hp > cap
+    const active = hp > 0 && p.hp < cap && !g.repair
+    el('tank').classList.toggle('repairing', active)
+    if (!work.hidden) {
+      const label =
+        p.hp >= cap
+          ? 'Field limit · ' + repairLimit * 100 + '%'
+          : active
+            ? 'Hull · +' + repairRate + ' HP/s'
+            : Math.abs(p.speed) > 0.01
+              ? 'Stop to repair'
+              : p.faults.fire
+                ? 'Putting out fire'
+                : 'Hull in ' + Math.ceil(p.repair) + 's'
+      const text = work.querySelector('span')!
+      if (text.textContent !== label) text.textContent = label
+      work.querySelector('i')!.style.width =
+        (g.repair ? 1 - p.repair / repairDelay : p.hp / cap) * 100 + '%'
+    }
     el('speed').textContent = Math.round(Math.abs(p.speed) * 3.6).toString()
     const faults = (Object.keys(p.faults) as Fault[]).filter((k) => p.faults[k] > 0)
     el('faults').hidden = faults.length === 0 || !p.hp
-    if (faults.length)
-      el('faults').textContent = faults
+    if (faults.length) {
+      el('faults').querySelector('span')!.textContent = faults
         .map((k) => faultNames[k] + ' · ' + p.faults[k].toFixed(1) + 's')
         .join('   /   ')
+      const next = faults.reduce((a, b) => (p.faults[a] < p.faults[b] ? a : b))
+      el('faults').querySelector('i')!.style.width =
+        clamp(1 - p.faults[next] / faultTimes[next]) * 100 + '%'
+    }
     el('status').textContent = p.faults.gun
       ? 'Jammed'
       : p.reload > 0
@@ -269,10 +296,23 @@ export class Hud {
     }
     const ret = el('reticle')
     ret.style.transform = 'translate(' + (cursor.x - 28) + 'px,' + (cursor.y - 28) + 'px)'
-    const aiming = g.enemies.some((u) => u === target && u.hp > 0)
+    const aiming = g.enemies.find(
+      (u) => u.spotted && u.hp && (u === target || (u.squad && dist(u, target) < 1.5))
+    )
     const block = aiming ? g.cover(target, high) : undefined
-    ret.className = block ? 'blocked' : aiming ? 'locked' : ''
-    el('blocked').textContent = block ? (soft(block) ? 'Foliage' : 'Blocked') : ''
+    const blastInRange = aiming?.squad && block && g.ammo === 'HE' && g.blastReaches(target, block)
+    ret.className = block && !blastInRange ? 'blocked' : aiming ? 'locked' : ''
+    const recommendHE = aiming?.squad && g.ammo === 'AP'
+    el('blocked').textContent = recommendHE
+      ? 'Use HE'
+      : blastInRange
+        ? 'Blast in range'
+        : block
+          ? soft(block)
+            ? 'Foliage'
+            : 'Blocked'
+          : ''
+    el('HE').classList.toggle('recommended', !!recommendHE)
     ret.style.opacity = p.reload > 0 ? '.61' : '1'
     this.chart.draw(el('radar') as HTMLCanvasElement, g, yaw)
     el('north').style.transform =
@@ -282,7 +322,7 @@ export class Hud {
       -yaw +
       'rad)'
     const reserved = g.enemies.some((u) => u.warning > 0)
-      ? ['mission', 'tank', 'toolbar', 'map', 'stick', 'shoot', 'armament', 'brake', 'controls']
+      ? ['mission', 'tank', 'toolbar', 'map', 'stick', 'shoot', 'armament', 'brake', 'controls', 'faults']
           .map((id) => el(id).getBoundingClientRect())
           .filter((r) => r.width && r.height)
       : []
@@ -326,9 +366,14 @@ export class Hud {
       label.style.left = clamp(pos.x, 56, v.width - 56) + 'px'
       label.style.top = pos.y - 6 + 'px'
       label.classList.toggle('danger', u.warning > 0)
+      label.classList.toggle('pinned', !!u.squad?.pinned)
       label.querySelector('i')!.style.width = (u.hp / specs[u.model].hp) * 100 + '%'
       label.querySelector('span')!.textContent =
-        u.warning > 0 ? '!  Firing in ' + u.warning.toFixed(1) : specs[u.model].name
+        u.warning > 0
+          ? '!  Firing in ' + u.warning.toFixed(1)
+          : u.squad?.pinned
+            ? 'Suppressed'
+            : specs[u.model].name
     })
     this.floats = this.floats.filter((f) => {
       f.age += dt

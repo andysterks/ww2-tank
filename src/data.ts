@@ -162,8 +162,8 @@ export const specs: Record<Model, Spec> = {
     hull: [0, 0, 0],
     slope: [0, 0, 0],
     turret: [0, 0, 0],
-    speed: 1,
-    turn: 1,
+    speed: 3.55,
+    turn: 3.4,
     hp: 26,
     reload: 5.4,
     power: 31,
@@ -213,6 +213,8 @@ export function randomizer(seed: number) {
 export const size = 176
 export const bounds = 59
 export const sight = 36
+// Distances from an HE impact. The outer ring can pin a squad without injury.
+export const blast = { lethal: 4.6, injury: 5.8, suppression: 9, foliage: 4.6, structures: 3.4 }
 export const mainRoad = (z: number) => -3 * Math.sin((43 - z) * 0.119) + 4 * Math.sin((43 - z) * 0.064)
 export const southRoad = (x: number) => 9 + 4 * Math.sin(x * 0.079)
 export const northRoad = (x: number) => -26 - 4 * Math.sin(x * 0.077)

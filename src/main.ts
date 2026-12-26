@@ -1,7 +1,7 @@
 import './style.css'
 import './coop.css'
 import { soft } from './world.ts'
-import { Battle } from './sim.ts'
+import { Battle, type Unit } from './sim.ts'
 import { View, defaults } from './render.ts'
 import { Hud, el, type Panel } from './hud.ts'
 import { clamp, dist, offset, sight, type Allied, type Ammo, type Point } from './data.ts'
@@ -51,7 +51,7 @@ let aiming = false,
   stick: number | undefined
 const driving = new TouchDrive()
 let joy = { x: 0, y: 0, power: 0 },
-  locked: Point | undefined,
+  locked: Point | Unit | undefined,
   highLock = false
 type Drag = { x: number; y: number; startX: number; startY: number; moved: boolean; started: number }
 const drags = new Map<number, Drag>()
@@ -174,6 +174,9 @@ function mute() {
 function ammo(k: Ammo) {
   game.ammo = k
   hud.notify(k === 'AP' ? 'Armor piercing  ·  Tanks' : 'High explosive  ·  Infantry and cover')
+}
+function aimOverWall(q: Point | undefined) {
+  return !!q && !('squad' in q && q.squad) && game.cover(q)?.kind === 'wall'
 }
 function orbit(dx: number, dy: number) {
   view.rig.yaw -= dx * 0.006
@@ -337,7 +340,7 @@ window.addEventListener('keydown', (e) => {
   if (e.code === 'KeyC') resetView()
   if (e.code === 'Space') {
     locked = nearest()
-    highLock = !!locked && game.cover(locked)?.kind === 'wall'
+    highLock = aimOverWall(locked)
     pending = locked ? Math.max(1.18, game.player.reload + 0.46) : 1.18
   }
 })
@@ -424,11 +427,11 @@ canvas.addEventListener('pointerup', (e) => {
     const self = view.project(game.player, 1.4)
     const pressed = performance.now() - d.started > 410
     if (!game.player.hp) return drags.clear()
-    if (label >= 0 || 'model' in aim.target || pressed || stick !== undefined) {
+    if (label >= 0 || 'model' in aim.target || aim.precise || pressed || stick !== undefined) {
       aiming = false
       locked = label >= 0 ? game.enemies[label] : aim.target
-      highLock = label < 0 ? aim.high : game.cover(locked)?.kind === 'wall'
-      pending = 'model' in locked ? Math.max(1.18, game.player.reload + 0.46) : 1.18
+      highLock = label < 0 ? aim.high : aimOverWall(locked)
+      pending = 'model' in locked || aim.precise ? Math.max(1.18, game.player.reload + 0.46) : 1.18
     } else if (Math.hypot(self.x - x, self.y - y) < 32 || dist(aim.target, game.player) < 1.3) {
       driving.stop()
     } else if (!driving.go(game, aim.target)) {
@@ -480,7 +483,7 @@ el('shoot').onpointerdown = (e) => {
   el('shoot').setPointerCapture(e.pointerId)
   quick = true
   locked = nearest()
-  highLock = !!locked && game.cover(locked)?.kind === 'wall'
+  highLock = aimOverWall(locked)
   pending = locked ? Math.max(1.18, game.player.reload + 0.46) : 1.18
 }
 el('shoot').onlostpointercapture = () => {
@@ -490,6 +493,10 @@ function nearest() {
   const sorted = game.enemies
     .filter((u) => u.spotted && u.hp && dist(u, game.player) < sight + u.radius)
     .sort((a, b) => dist(a, game.player) - dist(b, game.player))
+  if (game.ammo === 'HE') {
+    const infantry = sorted.find((u) => u.squad && game.blastReaches(u))
+    if (infantry) return infantry
+  }
   const shootable = sorted.filter((u) => {
     const o = game.cover(u, true)
     return !o || soft(o)
@@ -510,11 +517,19 @@ function tick(dt: number) {
   const p = game.player
   if (auto) {
     locked = nearest() ?? offset(p, p.yaw, 30)
-    highLock = !!locked && game.cover(locked)?.kind === 'wall'
+    highLock = aimOverWall(locked)
   }
-  if (locked && (('hp' in locked && !locked.hp) || ('spotted' in locked && !locked.spotted))) {
-    locked = undefined
-    if (!auto) pending = 0
+  if (locked && 'model' in locked && (!locked.hp || !locked.spotted)) {
+    // A queued HE round can still clear the cover where we last saw the
+    // team. Copy the coordinates so the reticle never follows a hidden unit.
+    if (!auto && pending > 0 && locked.hp && locked.squad && game.ammo === 'HE' && locked.lastSeen) {
+      const { x, z } = locked.lastSeen
+      locked = { x, z }
+      highLock = false
+    } else {
+      locked = undefined
+      if (!auto) pending = 0
+    }
   }
   const aim = locked
     ? { target: locked, high: highLock }

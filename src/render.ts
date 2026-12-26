@@ -1,6 +1,7 @@
 import * as T from 'three'
 import { clamp, height, offset, roster, type Point, type Allied } from './data.ts'
-import type { Battle } from './sim.ts'
+import type { Battle, Unit } from './sim.ts'
+import { bodyRadius, soldierPosition, torsoHeight } from './infantry.ts'
 import type { Prop } from './world.ts'
 import { propGeometry, groundChunk, flourish } from './forest.ts'
 import { vehicle } from './vehicles.ts'
@@ -199,9 +200,9 @@ export class View {
       on: Math.abs(v.x) < 1 && Math.abs(v.y) < 1 && Math.abs(v.z) < 1,
     }
   }
-  aim(x: number, y: number, game: Battle) {
+  aim(x: number, y: number, game: Battle): { target: Point; high: boolean; precise?: boolean } {
     let best = 1,
-      target: Point | undefined,
+      target: Unit | undefined,
       high = false
     for (const u of game.enemies) {
       if (!u.spotted || !u.hp) continue
@@ -214,9 +215,27 @@ export class View {
         high = y < top.y - 4
       }
     }
-    if (target) return { target, high }
+    if (target && !target.squad) return { target, high }
+    if (target && game.ammo === 'HE') return { target, high: false }
     this.ray.setFromCamera(new T.Vector2((x / this.width) * 2 - 1, 1 - (y / this.screenH) * 2), this.camera)
     const ray = this.ray.ray
+    if (target?.squad) {
+      // AP gets no squad-wide aim assist. Only the silhouette under the
+      // cursor counts, and a moving soldier can still outrun the actual shot.
+      const s = target.squad
+      for (let i = 0; i < 2; i++) {
+        if (!(s.members & (1 << i))) continue
+        const q = soldierPosition(target, i)
+        const base = height(q.x, q.z)
+        const feet = new T.Vector3(q.x, base + 0.22, q.z)
+        const head = new T.Vector3(q.x, base + 1.55 - s.crouch * 0.59, q.z)
+        if (ray.distanceSqToSegment(feet, head) <= bodyRadius ** 2)
+          return { target: q, high: false, precise: true }
+      }
+      const y0 = height(target.x, target.z) + torsoHeight(s)
+      ray.at((y0 - ray.origin.y) / ray.direction.y, v)
+      return { target: { x: v.x, z: v.z }, high: false, precise: true }
+    }
     let y0 = 0
     for (let i = 0; i < 4; i++) {
       ray.at((y0 - ray.origin.y) / ray.direction.y, v)

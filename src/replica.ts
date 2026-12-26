@@ -60,6 +60,8 @@ export class Replica {
     u.fired = next.fired ?? 0
     u.hits = next.hits ?? 0
     u.repair = next.repair ?? 0
+    u.trackSide = next.trackSide ?? 0
+    if (u.squad && next.squad) Object.assign(u.squad, next.squad)
     for (const key of Object.keys(u.faults) as Fault[]) u.faults[key] = next.faults?.[key] ?? 0
     if (next.scars) {
       const last = u.scars.at(-1),

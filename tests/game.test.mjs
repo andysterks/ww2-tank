@@ -120,10 +120,10 @@ test('warning before the first shot and a repair delay after taking damage', () 
   assert.ok(g.player.hp < specs.sherman.hp)
   const hp = g.player.hp
   g.enemies[0].z = -55
-  run(g, 4)
+  run(g, 16)
   assert.equal(g.player.hp, hp)
-  run(g, 6)
-  assert.ok(g.player.hp > hp)
+  run(g, 4)
+  assert.ok(g.player.hp > hp && g.player.hp <= hp + 4)
 })
 test('reverse, turning, and map limits', () => {
   const g = fixture()

@@ -1,6 +1,7 @@
 import {
   angle,
   bridge,
+  blast,
   height,
   road,
   wetness,
@@ -24,6 +25,19 @@ import { obstruction, planManeuver, type Order } from './tactics.ts'
 import { PropGrid, soft, type Prop } from './world.ts'
 import { driveStep, type DriveOrder } from './drive.ts'
 import { intersection, visible, viewRange } from './visibility.ts'
+import {
+  bodyRadius,
+  firedFrom,
+  infantryStep,
+  newSquad,
+  soldierPosition,
+  suppress,
+  torsoHeight,
+  traceSoldiers,
+  training,
+  type Squad,
+} from './infantry.ts'
+import { faultTimes, repairDelay, repairHull } from './repairs.ts'
 export type Fault = 'track' | 'engine' | 'fire' | 'ring' | 'gun' | 'optics'
 export const faultNames = {
   track: 'Track off',
@@ -48,6 +62,7 @@ export interface Crater extends Point {
 }
 export interface Unit extends Point {
   model: Model
+  squad?: Squad
   yaw: number
   gun: number
   hp: number
@@ -67,6 +82,7 @@ export interface Unit extends Point {
   flash: number
   lastSeen?: Point & { time: number }
   faults: Record<Fault, number>
+  trackSide: number
   scars: Scar[]
   retreat: number
   patrol: number
@@ -130,6 +146,7 @@ export interface Effect extends Point {
 }
 export const unit = (model: Model, x: number, z: number, yaw: number): Unit => ({
   model,
+  squad: model === 'squad' ? newSquad() : undefined,
   x,
   z,
   yaw,
@@ -148,6 +165,7 @@ export const unit = (model: Model, x: number, z: number, yaw: number): Unit => (
   home: { x, z },
   flash: 0,
   faults: { track: 0, engine: 0, fire: 0, ring: 0, gun: 0, optics: 0 },
+  trackSide: 0,
   scars: [],
   retreat: 0,
   patrol: 1,
@@ -214,6 +232,10 @@ export class Battle {
     })
     this.player = this.players[0]
     this.enemies.push(...reinforcements.slice(0, 2 * team.length).map(([m, x, z, a]) => unit(m, x, z, a)))
+    const experience = ['green', 'veteran', 'regular'] as const
+    let squadIndex = 0
+    for (const u of this.enemies)
+      if (u.squad) u.squad.experience = experience[squadIndex++ % experience.length]
     this.scan()
   }
   scan() {
@@ -263,6 +285,9 @@ export class Battle {
         this.cloud(o, 3.7, 3.2)
       }
     }
+    if (o.broken && o.kind !== 'post')
+      for (const e of this.enemies)
+        if (e.squad && e.hp && dist(o, e) < o.radius + 2.25) suppress(e, o, 0.85, true)
   }
   private cloud(at: Point, life: number, radius: number) {
     this.smoke.push({ x: at.x, z: at.z, life, radius })
@@ -283,6 +308,12 @@ export class Battle {
   }
   cover(target: Point, high = false) {
     return obstruction(this, this.player, target, high)
+  }
+  blastReaches(target: Point, cover = this.cover(target)) {
+    if (!cover) return true
+    const yaw = angle(this.player, target)
+    const impact = intersection(this.player, cover, cover.radius, Math.sin(yaw), Math.cos(yaw))
+    return dist(this.player, target) - impact <= blast.lethal
   }
   move(u: Unit, step: number) {
     if (!step) return
@@ -341,14 +372,17 @@ export class Battle {
       enemy = !this.players.includes(u)
     const y0 = height(u.x, u.z) + (u.model === 'squad' ? 1.33 : 1.78)
     const q = aim ?? (enemy ? this.player : offset(u, u.gun, range))
-    const slope = (height(q.x, q.z) + (high ? 2.25 : 1.41) - y0) / Math.max(2, dist(q, u))
+    const squad = !enemy && !high && ammo === 'AP' && this.infantryAt(q)
+    const aimHeight = high ? 2.25 : squad ? torsoHeight(squad) : 1.41
+    const slope = (height(q.x, q.z) + aimHeight - y0) / Math.max(2, dist(q, u))
     this.shots.push({ owner: u, ammo, x: u.x, z: u.z, yaw: u.gun, range, traveled: 0, high, y0, slope })
-    u.flash = 2.65
+    u.flash = u.squad ? 1.48 : 2.65
     this.nextScan = 0
     u.reload = s.reload * (enemy && !this.tactical ? 1.46 : 1)
     if (enemy) {
       u.order = undefined
       u.nextDecision = 0
+      if (u.squad) firedFrom(u)
     }
     if (!enemy) u.fired++
     const light = u.model === 'stuart' || u.model === 'luchs'
@@ -356,7 +390,8 @@ export class Battle {
     const barrel =
       u.model === 'pak' ? 5.41 : u.model === 'squad' ? 1.19 : light ? 2.15 : enemy ? 4.71 : 3.31
     const pivot = support ? u : offset(u, u.yaw, s.length * 0.068)
-    const muzzle = offset(pivot, u.gun, barrel)
+    const gunner = u.squad ? soldierPosition(u, u.squad.members & 1 ? 0 : 1) : pivot
+    const muzzle = offset(gunner, u.gun, barrel)
     const y = height(u.x, u.z) + (support ? 1.45 : light ? 1.99 : 2.34)
     this.effects.push({
       type: 'fire',
@@ -366,6 +401,9 @@ export class Battle {
       y,
       slot: enemy ? undefined : this.players.indexOf(u),
     })
+  }
+  private infantryAt(target: Point) {
+    return this.enemies.find((u) => u.squad && u.hp && u.spotted && dist(target, u) < 1.5)?.squad
   }
   private disable(u: Unit, shot: Shot, face: number, lateral: number, he: boolean) {
     const player = this.players.includes(u),
@@ -377,9 +415,12 @@ export class Battle {
     else if (face === 2) fault = roll < 0.36 ? 'fire' : 'engine'
     else if (face === 1) fault = roll < 0.52 ? 'track' : 'engine'
     else fault = roll < 0.46 ? 'optics' : 'track'
-    const time = { track: 1.8, gun: 2.35, engine: 4.2, fire: 3.5, ring: 3.55, optics: 4.1 }[fault]
-    u.faults[fault] = Math.max(u.faults[fault], time * (player ? 1 : 2))
-    if (fault === 'track') u.speed = 0
+    const time = faultTimes[fault]
+    u.faults[fault] = Math.max(u.faults[fault], time)
+    if (fault === 'track') {
+      u.speed = 0
+      u.trackSide = (shot.x - u.x) * Math.cos(u.yaw) + (shot.z - u.z) * Math.sin(u.yaw) < 0 ? -1 : 1
+    }
     if (fault === 'gun' || fault === 'ring') u.warning = 0
     if (player)
       this.events(u, 'crew', {
@@ -418,6 +459,9 @@ export class Battle {
         size: vehicle ? (u.cookoff ? 1.42 : 1) : 0.53,
       })
     if (enemy) {
+      for (const ally of this.enemies)
+        if (ally.squad && ally.hp && dist(ally, u) < 10.5)
+          suppress(ally, u, 1.1, !!u.squad || ally.squad.experience !== 'veteran')
       this.kills++
       if (this.kills === this.enemies.length) this.status = 'victory'
     } else if (this.players.every((p) => p.hp <= 0)) this.status = 'defeat'
@@ -457,18 +501,35 @@ export class Battle {
     Object.assign(p, unit(p.model, entry.x, entry.z, 0), { fired: p.fired, hits: p.hits, home: p.home })
     this.events(p, 'radio', { label: 'Reinforcements on the southern road' })
   }
-  damage(u: Unit, shot: Shot, attenuation = 1) {
+  private hitSquad(u: Unit, shot: Shot, attenuation: number, member?: number) {
+    const s = u.squad!
+    const he = shot.ammo === 'HE'
+    if (he && (attenuation === 1 || dist(u, shot) <= blast.lethal)) s.members = 0
+    else {
+      const candidates = [0, 1].filter((i) => s.members & (1 << i))
+      const distance = (i: number) => dist(shot, soldierPosition(u, i))
+      const index = member ?? candidates.sort((a, b) => distance(a) - distance(b))[0]
+      if (!(s.members & (1 << index)) || (!he && member === undefined && distance(index) > bodyRadius))
+        return
+      s.members &= ~(1 << index)
+    }
+    if (!s.members) return this.knockout(u)
+    u.hp = specs.squad.hp / 2
+    suppress(u, shot, 2.15, true)
+    if (u.spotted) this.events(u, 'float', { enemy: true, label: 'One soldier left' })
+  }
+  damage(u: Unit, shot: Shot, attenuation = 1, member?: number) {
     if (!u.hp) return
+    if (u.squad) return this.hitSquad(u, shot, attenuation, member)
     const outgoing = this.players.includes(shot.owner),
       s = specs[shot.owner.model]
     const hit = armor(u, shot.yaw, shot.high)
-    const softTarget = u.model === 'squad' || u.model === 'pak'
+    const softTarget = u.model === 'pak'
     const he = shot.ammo === 'HE'
     const pen = s.pen * (1 - shot.traveled * 0.0023)
     const pierced = softTarget || (!he && pen >= hit.effective)
     let damage = pierced ? s.power : outgoing ? Math.round(s.power * 0.21) : 0
     if (he) damage = softTarget ? 100 : Math.max(5, 27 - hit.effective * 0.19)
-    else if (u.model === 'squad') damage = 15
     if (outgoing && pierced && hit.face === 2 && !he && !softTarget) damage *= 1.28
     damage = Math.round(damage * attenuation)
     const lateral = clamp(
@@ -503,7 +564,7 @@ export class Battle {
     }
     u.hp = Math.max(0, u.hp - damage)
     if (!outgoing && damage > 0) {
-      u.repair = 7
+      u.repair = repairDelay
       this.events(u, 'hurt', { yaw: shot.yaw })
     }
     if (!u.hp) {
@@ -535,9 +596,10 @@ export class Battle {
     const travel = Math.min(dt * speed, shot.range - shot.traveled)
     let nearest = travel,
       obstacle: Prop | undefined,
-      target: Unit | undefined
+      target: Unit | undefined,
+      member: number | undefined
     for (const o of this.props.near(shot, travel + 4)) {
-      if (o.broken || (o.kind === 'wall' && (shot.high || shot.owner.model === 'squad'))) continue
+      if (o.broken || (o.kind === 'wall' && shot.high)) continue
       const d = intersection(shot, o, o.radius, sin, cos)
       if (d <= nearest) {
         nearest = d
@@ -546,10 +608,13 @@ export class Battle {
     }
     for (const u of enemy ? this.players : this.enemies) {
       if (u.hp <= 0) continue
-      const d = intersection(shot, u, u.radius, sin, cos)
+      const precise = u.squad && shot.ammo === 'AP'
+      const body = precise ? traceSoldiers(u, shot, sin, cos, nearest) : undefined
+      const d = precise ? (body?.distance ?? Infinity) : intersection(shot, u, u.radius, sin, cos)
       if (d < nearest) {
         nearest = d
         target = u
+        member = body?.member
         obstacle = undefined
       }
     }
@@ -570,20 +635,31 @@ export class Battle {
       }
       if (he) this.cloud(shot, 2.6, 2.18)
     }
+    let hit = !!target
     if (target) {
-      this.damage(target, shot)
-      if (!enemy) shot.owner.hits++
+      this.damage(target, shot, 1, member)
     }
     if (he) {
       for (const u of this.enemies) {
         if (u.hp <= 0 || u === target) continue
         const d = dist(shot, u)
-        if (d < 5.8) this.damage(u, shot, clamp(1 - d / 6.8))
+        if (u.squad && d < blast.suppression) {
+          suppress(u, shot, 1.25 + (blast.suppression - d) * 0.27, d < 6.4)
+          // The blast flushes the team even if the gunner never spotted them.
+          u.squad.flushed = 2.2
+          this.nextScan = 0
+        }
+        if (d < blast.injury) {
+          this.damage(u, shot, clamp(1 - d / 6.8))
+          hit = true
+        }
       }
       for (const o of this.props.near(shot)) {
-        if (o !== obstacle && !o.broken && dist(o, shot) < 3.4) this.breakProp(o, shot.yaw, true)
+        if (o !== obstacle && !o.broken && dist(o, shot) < (soft(o) ? blast.foliage : blast.structures))
+          this.breakProp(o, shot.yaw, true)
       }
     }
+    if (hit && !enemy) shot.owner.hits++
     return false
   }
   private recover(u: Unit, dt: number) {
@@ -592,8 +668,10 @@ export class Battle {
     for (const k of Object.keys(u.faults) as Fault[]) {
       if (u.faults[k] <= 0) continue
       u.faults[k] = Math.max(0, u.faults[k] - dt)
-      if (k === 'track' && !u.faults[k] && this.players.includes(u))
-        this.events(u, 'crew', { call: 'fixed' })
+      if (k === 'track' && !u.faults[k]) {
+        u.trackSide = 0
+        if (this.players.includes(u)) this.events(u, 'crew', { call: 'fixed' })
+      }
     }
     if (u.faults.fire) u.hp = Math.max(1, u.hp - dt * 2)
   }
@@ -664,7 +742,7 @@ export class Battle {
     // Outside the warning window prefer a nearer contact, with some hysteresis.
     let p: Unit | undefined
     let best = Infinity
-    if (u.spotted)
+    if (u.spotted || u.squad)
       for (const [i, candidate] of this.players.entries()) {
         if (!candidate.hp || !visible(this, u, candidate, detection)) continue
         const priority = dist(u, candidate) - (i === u.targetSlot ? (u.warning ? 100 : 3) : 0)
@@ -673,6 +751,7 @@ export class Battle {
           p = candidate
         }
       }
+    if (u.squad && !infantryStep(this, u, p, dt)) return
     if (!p) {
       u.warning = 0
       u.lost += dt
@@ -697,7 +776,7 @@ export class Battle {
     u.lastContact = { x: p.x, z: p.z }
     u.alert += dt
     const a = angle(u, p),
-      turn = (u.faults.ring ? 0.11 : u.model === 'tiger' ? 0.82 : 1.15) * dt
+      turn = (u.faults.ring ? 0.11 : u.squad ? s.turn : u.model === 'tiger' ? 0.82 : 1.15) * dt
     const warning = this.tactical
       ? u.model === 'pak'
         ? 1.65
@@ -716,7 +795,9 @@ export class Battle {
       }
       u.warning = Math.max(0, u.warning - dt)
       if (!u.warning && u.reload <= dt) {
-        const error = (this.random() - 0.5) * (this.tactical ? 0.092 : 0.19)
+        if (u.squad && obstruction(this, u, p)) return
+        const spread = u.squad ? training[u.squad.experience].error : 0.092
+        const error = (this.random() - 0.5) * spread * (this.tactical ? 1 : 2.06)
         const aim = u.gun
         u.gun += error
         this.shoot(u, 'AP', sight + 4, this.random() < 0.25, p)
@@ -725,9 +806,15 @@ export class Battle {
       return
     }
     u.gun += clamp(delta(u.gun, a), -turn, turn)
-    const reaction = this.tactical ? (u.model === 'pak' ? 2.59 : u.model === 'squad' ? 1.69 : 1.32) : 3.5
+    const reaction = this.tactical
+      ? u.model === 'pak'
+        ? 2.59
+        : u.squad
+          ? training[u.squad.experience].reaction
+          : 1.32
+      : 3.5
     if (u.alert < 0.38) return
-    const lane = obstruction(this, u, p, u.model === 'squad')
+    const lane = obstruction(this, u, p)
     const blocked = !!lane && !soft(lane)
     const cooling = u.reload > warning + dt
     if (
@@ -765,8 +852,10 @@ export class Battle {
     const aim = angle(p, input.target),
       turn = dt * (p.faults.ring ? 0.54 : 3.25)
     p.gun += clamp(delta(p.gun, aim), -turn, turn)
-    if (input.fire && !p.faults.gun && p.reload <= 0 && Math.abs(delta(p.gun, aim)) < 0.055) {
+    if (input.fire && !p.faults.gun && p.reload <= 0) {
       const ammo = input.ammo ?? this.ammo
+      const tolerance = ammo === 'AP' && this.infantryAt(input.target) ? 0.003 : 0.055
+      if (Math.abs(delta(p.gun, aim)) >= tolerance) return
       this.shoot(
         p,
         ammo,
@@ -801,14 +890,12 @@ export class Battle {
         continue
       }
       if (active) this.recover(p, dt)
+      const yaw = p.yaw,
+        shots = p.fired
       const input = inputs[slot]
       if (input) this.control(p, dt, input)
       else p.speed = 0
-      if (active) {
-        p.repair = Math.max(0, p.repair - dt)
-        const max = specs[p.model].hp
-        if (!p.repair && p.hp < max) p.hp = Math.min(max, p.hp + dt * 5)
-      }
+      if (active) repairHull(p, dt, Math.abs(p.speed) > 0.01 || yaw !== p.yaw, p.fired !== shots)
     }
     if (!active) return
     if (this.elapsed >= this.nextScan) {
