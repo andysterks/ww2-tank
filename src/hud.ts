@@ -173,7 +173,15 @@ export class Hud {
     const a = (Math.atan2(end.x - start.x, start.y - end.y) * 180) / Math.PI
     el('direction').setAttribute('transform', 'translate(' + end.x + ' ' + end.y + ') rotate(' + a + ')')
   }
+  private updateScore(game: Battle) {
+    const score = el('score')
+    const value = game.kills + ' / ' + game.enemies.length
+    if (score.textContent !== value) score.textContent = value
+  }
   reset(game: Battle) {
+    // Switching battles can also return to a paused solo game. Its score
+    // must be correct before the next animation frame, even if paused.
+    this.updateScore(game)
     this.markers(game)
     const s = specs[game.player.model]
     el('model').textContent = s.name
@@ -256,7 +264,7 @@ export class Hud {
     const yaw = v.rig.yaw,
       deg = (360 - (((yaw * 180) / Math.PI) % 360)) % 360
     el('tape').style.transform = 'translateX(' + -(deg + 180) * 4 + 'px)'
-    el('score').textContent = g.kills + ' / ' + g.enemies.length
+    this.updateScore(g)
     el('edge').hidden = Math.max(Math.abs(p.x), Math.abs(p.z)) < bounds - 2.6
     el('health').style.width = hp * 100 + '%'
     el('health').style.background = hp > 0.5 ? '#a9d269' : hp > 0.25 ? '#f1bf53' : '#fc664d'

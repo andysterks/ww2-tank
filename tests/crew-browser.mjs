@@ -194,8 +194,9 @@ try {
   for (const p of [b, c]) {
     await p.locator('#leave-room').click()
     await p.waitForSelector('#hud:not(.online):not(.crew)')
+    clients.splice(clients.indexOf(p), 1)
+    await p.close()
   }
-  clients.splice(1)
   await a.waitForSelector('#start-patrol:has-text("practice")')
   await selectView(a, 'first')
   await a.locator('#start-patrol').tap()
@@ -209,8 +210,19 @@ try {
   await a.locator('#fire-gun').tap()
   await a.waitForSelector('#score:has-text("1 / 8")')
   await a.locator('#station-chooser').tap()
+  // Sample in the exit event to catch stale scores even on fast renderers.
+  await a.evaluate(() => {
+    window.addEventListener(
+      'click',
+      () => {
+        window.scoreAtExit = document.getElementById('score').textContent
+      },
+      { once: true }
+    )
+  })
   await a.locator('#leave-room').tap()
   await a.waitForSelector('#hud:not(.online):not(.crew)')
+  assert.equal(await a.evaluate(() => window.scoreAtExit), '0 / 8')
   assert.equal(await a.innerText('#score'), '0 / 8')
   assert.equal(await a.isVisible('#glass'), false)
   assert.deepEqual(errors, [])
