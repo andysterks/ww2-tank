@@ -191,7 +191,8 @@ void Sherman::Move(Field& world, Driver input, Battle* battle)
     {
         if (impactCooldown <= 0.)
         {
-            events.push_back({obstacle < 0 ? EventType::Limit : EventType::Strike, start, obstacle});
+            events.push_back({obstacle < 0 ? EventType::Limit : EventType::Strike, start,
+                obstacle<int(world.objects.size()) ? obstacle : -1});
             if (speed > 1.) hull.pitch.velocity -= Clamp(old * .08, -.32, .42);
             impactCooldown = 1.15;
         }
@@ -261,11 +262,12 @@ void Sherman::Operate(Field& world, Gunner input, Battle* battle)
     const Vec start = gun.travel == 0. ? Pivot() : gun.projectile;
     gun.projectile = gun.projectile + gun.velocity * Step - Vec{0, 0, 4.905 * Square(Step)};
     gun.velocity.z -= 9.81 * Step;
-    gun.travel += MuzzleSpeed * Step;
+    gun.travel += gun.velocity.Length()*Step;
     const Contact contact = battle ? battle->Trace(world,start,gun.projectile) : world.Trace(start,gun.projectile);
     if (contact.hit)
     {
         gun.inFlight = false;
+        gun.travel=std::max(0.,gun.travel-(gun.projectile-contact.point).Length());
         gun.projectile = contact.point;
         const double direction = std::atan2(gun.velocity.y, gun.velocity.x);
         const Burst response=battle ? battle->Impact(world,*this,contact) : Burst::Ground;

@@ -82,6 +82,10 @@ struct FOverlay
     void MissionHUD() const;
     void TraverseDial() const;
     void Briefing() const;
+    void AmbushHUD() const;
+    void AmbushChart() const;
+    void AmbushGuide() const;
+    void AmbushResult() const;
     void Binoculars() const;
     void Vision() const;
     void Station() const;
@@ -92,21 +96,9 @@ struct FOverlay
         const double X = W*.5, Y=H*.5, R=H*.453;
         if (Sim.Mode==EPatrolView::Commander)
         {
-            if (Sim.War.mg.Busy())
-            {
-                if (Sim.War.mg.Manned())
-                {
-                    FVector2D At;
-                    if (PC.ProjectWorldLocationToScreen(Patrol::View::Cm(Sim.Impact),At,true))
-                    {
-                        At/=Scale;
-                        Ring(At.X,At.Y,8.,Shadow,3.);
-                        Ring(At.X,At.Y,8.,Ivory,1.);
-                        Rect(At.X-1.,At.Y-1.,2.,2.,Gold);
-                    }
-                }
-            }
-            else if (Sim.Zoom>1.) Binoculars();
+            // The mounted gun has a physical post. No projected hit marker.
+            if (Sim.War.mg.Busy()) return;
+            if (Sim.Zoom>1.) Binoculars();
             else { Ring(X,Y,3.,Shadow,2.); Rect(X-1.,Y-1.,2.,2.,Ivory); }
             return;
         }
@@ -146,8 +138,8 @@ struct FOverlay
         }
         Line(X-7,Y+6,X,Y-2,Cross,3.4);
         Line(X,Y-2,X+7,Y+6,Cross,3.4);
-        Rect(X-1.5,Y-1.5,3,3,Sim.IsHit?Gold:Ivory);
-        Label(FString::Printf(TEXT("%.0fx    %03d m"),Sim.Zoom,int32(FMath::RoundToInt(Sim.Range))),X,Y+R*.661,13,Gold,true,true);
+        if (!Sim.Ambushing)
+            Label(FString::Printf(TEXT("%.0fx    %03d m"),Sim.Zoom,int32(FMath::RoundToInt(Sim.Range))),X,Y+R*.661,13,Gold,true,true);
     }
     void Compass() const
     {
@@ -173,6 +165,7 @@ struct FOverlay
         }
         Line(X-6,59,X,52,Gold,3.2);
         Line(X,52,X+6,59,Gold,3.2);
+        if (Sim.Ambushing) return;
         // A brass diamond on the heading tape points to the nearest board.
         double Best = 1.e9, Bearing = 0.;
         for (const int I : Sim.Land.targets)

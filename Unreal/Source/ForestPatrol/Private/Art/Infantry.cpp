@@ -91,6 +91,7 @@ void Assemble(const Enemy& e, Formation& rig)
         if (!gun) return;
     }
     if (wreck) return;
+    if (gun && !e.members) return;
     for (int i=0;i<2;++i)
     {
         if (squad && !(e.members&(1<<i))) continue;
@@ -99,11 +100,19 @@ void Assemble(const Enemy& e, Formation& rig)
         const bool crouch=gun || e.Low();
         const bool moving=std::abs(e.drive)>.13;
         const double cycle=e.travelled*4.85+1.79*i;
+        if (e.player && e.prone)
+        {
+            const Vec waist=pos-f*.51+Vec{0,0,.236};
+            add(e.rifle ? Layer::Loader : Layer::Commander,{waist,e.aim,-1.338,0.});
+            for (double s:{-1.,1.})
+                add(Layer::Leg,{waist+f.Right()*(s*.105),e.aim-.195*s,-1.392+s*.05*std::sin(cycle),0.});
+            continue;
+        }
         const double hop=moving ? std::abs(std::sin(cycle))*.116 : 0.;
         const Vec hip=Surface(pos.x,pos.y)+Vec{0,0,(crouch?.453:.866)+hop};
         const double lean=crouch ? -.283 : moving ? -.182 : -.026;
-        add(squad && (i==0 || !(e.members&1)) ? Layer::Commander : Layer::Loader,
-            {hip,e.aim,lean,0.});
+        add(squad && !e.rifle && (i==0 || !(e.members&1)) ? Layer::Commander : Layer::Loader,
+            {hip,e.aim,lean,e.lean*1.38});
         for (double s : {-1.,1.})
         {
             const double swing=crouch ? .61*s : moving ? .688*std::sin(cycle)*s : .099*s;

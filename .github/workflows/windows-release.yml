@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: Signed Windows version (such as 0.3.0)
+        description: Signed Windows version (such as 0.4.0)
         required: true
         type: string
 
@@ -62,7 +62,7 @@ jobs:
           $tag = "windows-v$env:BUILD_VERSION"
           $folder = Join-Path $env:RUNNER_TEMP 'signed'
           $live = Invoke-RestMethod -Uri https://tanks.sterkowitz.com/healthz -TimeoutSec 15
-          if (!$live.ok -or $live.windows -ne 4 -or $live.revision -cne $env:GITHUB_SHA) { throw 'Matching server not yet live' }
+          if (!$live.ok -or $live.windows -ne 4 -or $live.ambush -ne 1 -or $live.revision -cne $env:GITHUB_SHA) { throw 'Matching server not yet live' }
           $published = gh release list --exclude-drafts --exclude-pre-releases --limit 100 --json tagName | ConvertFrom-Json
           if ($LASTEXITCODE) { throw 'Could not check previous versions' }
           foreach ($release in $published) {

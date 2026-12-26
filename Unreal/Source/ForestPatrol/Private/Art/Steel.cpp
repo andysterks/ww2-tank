@@ -248,7 +248,7 @@ Mesh RoofReceiver()
         m.Box({-.328,y,.055},{.093,.049,.031},Black);
         m.Box({-.328,y,-.109},{.093,.049,.031},Black);
         m.Box({-.142,s*.057,.119},{.059,.012,.054},Steel);
-        m.Box({.538,s*.018,.11},{.033,.006,.119},Black);
+        m.Box({.538,s*.018,.118},{.033,.006,.136},Black);
         m.Tube({-.19,s*.071,0.},{.125,s*.071,0.},.009,Black,8);
         for (int k=0;k<5;++k)
             m.Tube({-.239+.083*k,s*.069,.049},{-.239+.083*k,s*.077,.049},.008,Bright,6);
@@ -256,8 +256,10 @@ Mesh RoofReceiver()
     // Open rear leaf and hooded front post. The notch leaves room to see
     // the impact of a burst beyond the end of the barrel.
     m.Box({-.143,0,.132},{.024,.115,.023},Steel);
-    m.Box({.538,0,.146},{.011,.006,.051},Black);
-    m.Box({.538,0,.17},{.011,.006,.007},Chalk);
+    // Eye at (-.618,0,.184). The tip sits just below the line through
+    // the centre of the group at 55 m, leaving the target visible.
+    m.Box({.538,0,.145},{.011,.005,.042},Black);
+    m.Box({.538,0,.173},{.011,.0028,.014},Steel);
     m.Box({.538,0,.112},{.04,.043,.033},Black);
     return m;
 }

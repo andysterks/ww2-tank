@@ -1,4 +1,5 @@
 #include "Crew.h"
+#include "Ambush.h"
 #include <bit>
 
 namespace Patrol
@@ -92,6 +93,10 @@ struct Packet
         Number(c.view,0,1);
         Flag(c.underway);
         if (!c.Valid() || c.seats[slot]<0) { ok=false; return; }
+        Vehicle(s,c.mission);
+    }
+    void Vehicle(Snapshot& s,Mission mission)
+    {
         Chassis& h=s.hull;
         Point(h.position); Float(h.yaw); Float(h.yawRate); Float(h.speed,12.);
         Float(h.distance); Float(h.rpm); Number(h.gear,-1,3);
@@ -107,7 +112,7 @@ struct Packet
         Flag(g.inFlight);
         if (g.inFlight) Point(g.projectile);
         Battle& b=s.battle;
-        b.mission=c.mission;
+        b.mission=mission;
         Number(b.outcome,0,3); Number(b.count,1,MaxEnemies);
         Number(b.health,0,MaxHealth); Number(b.damage,0,7);
         Flag(b.commanderAlive); Flag(b.hatchOpen); Float(b.hatch,1.);
@@ -141,9 +146,86 @@ struct Packet
             if (e.kind==Unit::Rocket || e.kind==Unit::Gun88)
                 for (auto& f:e.fallen) Fallen(f);
         }
-        if (b.count!=(c.mission==Mission::Contact ? 1 : MaxEnemies)) ok=false;
+        const int expected=mission==Mission::Contact ? 1 : mission==Mission::Ambush ?
+            Ambush::FirstGun+Ambush::GunCount : MaxEnemies;
+        if (b.count!=expected) ok=false;
+    }
+    void Skirmish(Ambush::Frame& frame,int& slot)
+    {
+        using namespace Ambush;
+        int format=1;
+        Number(format);
+        Number(slot,0,Capacity-1);
+        if (format!=1 || !ok) { ok=false; return; }
+        U(frame.scene.serial,4);
+        auto& s=frame.state;
+        Number(s.revision,0,65535); Number(s.round,0,65535);
+        Number(s.host,0,Capacity-1); Flag(s.active);
+        Number(s.result,0,4); Number(s.ready,0,ReadyTicks); Number(s.ticks,0,RoundTicks);
+        Number(s.bodies,0,7); Number(s.used,0,MineCount);
+        for (auto& p:s.people)
+        {
+            Number(p.role,-1,Capacity-1); Flag(p.dead); Number(p.station,-1,2); Number(p.next,-1,2);
+            if (p.next>=0) Float(p.transfer,ClearSeconds+.01);
+        }
+        for (auto& f:s.feet)
+        {
+            Number(f.stance,0,2); Number(f.kit,0,2); Number(f.task,0,5);
+            Number(f.gun,-1,GunCount-1); Number(f.target,-1,GunCount-1);
+            Number(f.rockets,0,RocketCount); Number(f.rounds,0,Magazine); Number(f.clips,0,2);
+            Flag(f.loaded); Flag(f.running);
+            Float(f.remaining,5.); Float(f.delay,1.3); Float(f.ads,1.); Float(f.lean,.31);
+            Float(f.breath,1.); Float(f.travel); Float(f.yaw,3.16); Float(f.pitch,1.32);
+            Float(f.winded,3.); Float(f.shock,1.);
+            Point(f.velocity);
+            if (f.task==Task::Plant) Point(f.plant);
+        }
+        for (auto& mine:s.mines)
+        {
+            Flag(mine.active);
+            if (mine.active) { Point(mine.p); Float(mine.arming,2.); }
+        }
+        if (!ok || !s.Valid(slot)) { ok=false;return; }
+        Vehicle(frame.scene,Mission::Ambush);
+        auto& battle=frame.scene.battle;
+        if (s.Finished()!=battle.Finished()) ok=false;
+        for (int i=0;i<FirstGun+GunCount;++i)
+        {
+            auto& actor=battle.units[i];
+            if (i<FirstGun)
+            {
+                const auto& f=s.feet[i];
+                if (actor.kind!=Unit::Rocket) ok=false;
+                actor.player=true;
+                actor.rifle=f.kit!=Kit::Launcher || f.gun>=0;
+                actor.lean=f.lean;
+                actor.prone=f.stance==Stance::Prone;
+            }
+            else if (actor.kind!=Unit::Gun88) ok=false;
+        }
     }
 };
+}
+
+std::vector<uint8_t> Ambush::Frame::Encode(int slot) const
+{
+    Wire::Packet w;
+    Frame copy=*this;
+    w.Skirmish(copy,slot);
+    if (!w.ok || w.out.size()>1600) return {};
+    return std::move(w.out);
+}
+bool Ambush::Frame::Decode(std::span<const uint8_t> bytes,int& slot)
+{
+    if (bytes.empty() || bytes.size()>1600) return false;
+    Wire::Packet w(bytes);
+    int who=0;
+    Frame copy;
+    w.Skirmish(copy,who);
+    if (!w.ok || w.pos!=bytes.size()) return false;
+    slot=who;
+    *this=copy;
+    return true;
 }
 
 std::vector<uint8_t> Snapshot::Encode(int slot) const

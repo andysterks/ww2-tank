@@ -5,6 +5,7 @@
 #include "Art/Opposition.h"
 #include "Art/Fallen.h"
 #include "Art/Impact.h"
+#include "Art/AmbushArt.h"
 
 class APatrolTank;
 class UMaterialInterface;
@@ -65,9 +66,18 @@ public:
     void Start(const Field& Land, const Sherman& Tank);
     void Reset(const Field& Land);
     void Update(const Field& Land, const Sherman& Tank, Vec Camera, bool Overhead, double Delta);
-    void Opposition(const Field& Land, const Battle& War, const Sherman& Tank, bool ObserverView, double Dt);
+    void Opposition(const Field& Land, const Battle& War, const Sherman& Tank, bool ObserverView, double Dt,
+        int Operator=-1,int Gun=-1);
+    void Roadblock(const Ambush::State* State);
+    void Hands(const Ambush::Foot* Body,const FTransform& Camera,const Art::Handling& Motion);
+    void EnterSeat(int Target,bool Blocked,double Progress);
     void OnEvent(const Field& Land, const Sherman& Tank, const Battle& War, const Event& What);
     bool HasTrace() const { return Shots[0].tail>0.; }
+    bool HasBeltTrace() const
+    {
+        for (const auto& Trace:Belt) if (Trace.Showing()) return true;
+        return false;
+    }
     std::span<const int> HiddenByCamera() const { return {Concealed.GetData(),size_t(Concealed.Num())}; }
 
 private:
@@ -79,6 +89,14 @@ private:
     UProceduralMeshComponent* Flashes = nullptr;
     UProceduralMeshComponent* FallenMesh = nullptr;
     UProceduralMeshComponent* Shards = nullptr;
+    UProceduralMeshComponent* Equipment[3]{};
+    UProceduralMeshComponent* Sleeves=nullptr;
+    UProceduralMeshComponent* Bulkhead=nullptr;
+    UProceduralMeshComponent* Crewman=nullptr;
+    UProceduralMeshComponent* Roadside=nullptr;
+    UProceduralMeshComponent* Explosives[Ambush::MineCount]{};
+    UPointLightComponent* Lamp=nullptr;
+    int SeatShown=-1, ItemShown=-1;
     UInstancedStaticMeshComponent* Lid = nullptr;
     UInstancedStaticMeshComponent* Lookout = nullptr;
     UInstancedStaticMeshComponent* Receiver = nullptr;
@@ -86,7 +104,10 @@ private:
     double RoofRecoil=0.;
     DamageView Damage[MaxEnemies+1];
     Art::Flight Shots[MaxEnemies+1];
-    Art::Flight Bullets[MaxEnemies+1];
+    Art::Flight Bullets[MaxEnemies];
+    Art::BeltTrace Belt[5];
+    int BeltCursor=0;
+    double SinceBurst=1.;
     TArray<Fragment> Flecks;
     bool Interior=false;
     int BrokenSide=0;

@@ -27,4 +27,16 @@ struct Flight
 };
 void Streak(Mesh& m, Vec a, Vec b, Vec camera, double r, Color start, Color end);
 void Glow(Mesh& m, Vec p, Vec camera, double r, Color tint);
+
+// The roof gun resolves each hit in a simulation step. Render the visible
+// burn separately so the observer still sees the flight along the barrel.
+struct BeltTrace
+{
+    Vec muzzle,impact;
+    double age=0.,duration=0.;
+    bool bright=false;
+    void Start(Vec from,Vec to,bool tracer);
+    bool Showing() const { return duration>0. && age<duration+.046; }
+    void Paint(Mesh& light,Vec camera,double dt);
+};
 }

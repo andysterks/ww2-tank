@@ -26,7 +26,7 @@ void FPatrolRuntime::HangUp()
     RemoteError.Reset();
 }
 
-void FPatrolRuntime::Dial(const FString& Code)
+void FPatrolRuntime::Dial(const FString& Code,bool CreateAmbush)
 {
     if (Online || (!Code.IsEmpty() && Code.Len()!=Channel::CodeSize)) return;
     auto* Instance=Owner.GetGameInstance<UPatrolInstance>();
@@ -35,6 +35,8 @@ void FPatrolRuntime::Dial(const FString& Code)
     Online=true;
     Host=HasFrame=false;
     Team={};
+    Raid={};
+    Ambushing=false;
     Slot=0;
     LastSend=-2.;
     Invite.Reset();
@@ -47,15 +49,16 @@ void FPatrolRuntime::Dial(const FString& Code)
     Headers.Add(TEXT("X-Forest-Patrol"),TEXT("windows"));
     Remote=FWebSocketsModule::Get().CreateWebSocket(Url,FString(),Headers);
     const TWeakPtr<FPatrolRuntime> Weak=Owner.PatrolState;
-    Remote->OnConnected().AddLambda([Weak,Code]()
+    Remote->OnConnected().AddLambda([Weak,Code,CreateAmbush]()
     {
         if (auto Game=Weak.Pin(); Game && Game->Remote)
         {
-            uint8 Bytes[6+Channel::CodeSize]{};
+            uint8 Bytes[7+Channel::CodeSize]{};
             Channel::Output Out{Bytes};
             Out.Byte(Channel::Hello);
             Out.Byte(Snapshot::Version);
             Out.Long(Game->Land.LayoutId());
+            Out.Byte(Channel::AmbushCapability+int(CreateAmbush));
             for (const TCHAR C:Code) Out.Byte(int(C));
             Game->Remote->Send(Bytes,Out.size,true);
         }
@@ -68,7 +71,8 @@ void FPatrolRuntime::Dial(const FString& Code)
     Remote->OnClosed().AddLambda([Weak](int32, const FString&, bool)
     {
         if (auto Game=Weak.Pin(); Game && Game->RemoteError.IsEmpty())
-            Game->RemoteError=TEXT("Connection ended. Rejoin with the room code.");
+            Game->RemoteError=Game->Ambushing && Game->Raid.active ? TEXT("Disconnected. You can rejoin in the next lobby.") :
+                TEXT("Connection ended. Rejoin with the room code.");
     });
     Remote->OnRawMessage().AddLambda([Weak](const void* Data,SIZE_T Size,SIZE_T Left)
     {
@@ -82,7 +86,8 @@ void FPatrolRuntime::RemoteSample()
     if (!Remote || !Remote->IsConnected()) return;
     uint8 Bytes[Channel::MotionSize]{};
     Channel::Output Out{Bytes};
-    Out.Sample(Team.revision,Order);
+    if (OnFoot()) Out.FootPacket(Team.revision,FootInput);
+    else Out.Sample(Team.revision,Order);
     Remote->Send(Bytes,Out.size,true);
 }
 
@@ -112,7 +117,8 @@ void FPatrolRuntime::RemoteMessage(const void* Data, SIZE_T Length, SIZE_T Remai
         {
             case Channel::Mismatch: RemoteError=TEXT("A new version is required. Run the launcher."); break;
             case Channel::Missing: RemoteError=TEXT("Room not found. Check the code with your crew."); break;
-            case Channel::Full: RemoteError=TEXT("This Sherman already has three crew."); break;
+            case Channel::Full: RemoteError=TEXT("Room full. All positions are taken."); break;
+            case Channel::InProgress: RemoteError=TEXT("Ambush in progress. Join once the round ends."); break;
             case Channel::Capacity: RemoteError=TEXT("All crews are busy. Try again in a minute."); break;
             case Channel::Expired: RemoteError=TEXT("The room closed after ten minutes of inactivity."); break;
             default: RemoteError=TEXT("Online co-op unavailable. Try again shortly."); break;
@@ -121,7 +127,8 @@ void FPatrolRuntime::RemoteMessage(const void* Data, SIZE_T Length, SIZE_T Remai
     }
     if (Type==Channel::Hello)
     {
-        if (In.Byte()!=Snapshot::Version || Complete.Num()!=Channel::CodeSize+2 || !Invite.IsEmpty())
+        const bool Extended=Complete.Num()==Channel::CodeSize+3;
+        if (In.Byte()!=Snapshot::Version || (!Extended && Complete.Num()!=Channel::CodeSize+2) || !Invite.IsEmpty())
         { Reject(); return; }
         for (int I=0;I<Channel::CodeSize;++I)
         {
@@ -130,6 +137,8 @@ void FPatrolRuntime::RemoteMessage(const void* Data, SIZE_T Length, SIZE_T Remai
             if (I==4) Invite.AppendChar('-');
             Invite.AppendChar(TCHAR(C));
         }
+        if (Extended && In.Byte()!=Channel::AmbushCapability+1) { Reject(); return; }
+        Ambushing=Extended;
         JoinText=Invite;
         Owner.GetGameInstance<UPatrolInstance>()->LastInvite=Invite;
         return;
@@ -139,8 +148,8 @@ void FPatrolRuntime::RemoteMessage(const void* Data, SIZE_T Length, SIZE_T Remai
     {
         const int Count=In.Short();
         const int Extra=Complete.Num()-3-Count;
-        if (Count<2 || Count>1000 || Extra<0 || Extra%2 || (Type==Channel::State && Extra) ||
-            Complete[3]!=Snapshot::Version) { Reject(); return; }
+        if (Count<2 || Count>(Ambushing?1600:1000) || Extra<0 || Extra%2 || (Type==Channel::State && Extra) ||
+            Complete[3]!=(Ambushing?1:Snapshot::Version)) { Reject(); return; }
         TArray<uint8> Packet(Complete.GetData()+3,Count);
         In.pos+=Count;
         TArray<uint16> Broken;
@@ -150,7 +159,11 @@ void FPatrolRuntime::RemoteMessage(const void* Data, SIZE_T Length, SIZE_T Remai
             if (Id>=Land.objects.size()) { Reject(); return; }
             Broken.Add(Id);
         }
-        ReceiveState(Packet,Type==Channel::Baseline ? &Broken : nullptr);
+        if (Ambushing)
+        {
+            if (!ReceiveAmbush(Packet,Type==Channel::Baseline ? &Broken : nullptr)) Reject();
+        }
+        else ReceiveState(Packet,Type==Channel::Baseline ? &Broken : nullptr);
         if (!HasFrame) Reject();
         return;
     }

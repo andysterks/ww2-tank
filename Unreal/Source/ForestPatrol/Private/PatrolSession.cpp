@@ -39,9 +39,13 @@ void FPatrolRuntime::GoHome(APlayerController& PC)
     GI->Code.Reset();
     GI->Dialing=false;
     GI->Silent=Muted;
-    if (Remote)
+    if (Remote || Drill)
     {
-        HangUp();
+        if (Remote) HangUp();
+        Drill.Reset();
+        Ambushing=false;
+        Raid={};
+        FootInput={};
         Online=Host=HasFrame=false;
         Team={};
         Slot=0;
@@ -134,6 +138,14 @@ void FPatrolRuntime::Report(const FString& Text)
 
 void FPatrolRuntime::ChooseCamera()
 {
+    if (Ambushing)
+    {
+        const auto& Person=Player();
+        if (Out() || MovingSeat()) View(EPatrolView::Interior);
+        else if (OnFoot()) View(EPatrolView::Foot);
+        else View(EPatrolView(Person.station+1));
+        return;
+    }
     if (!Online || Team.view==TeamView::Overhead || Team.Count()==1)
     {
         View(EPatrolView::Overhead);
@@ -169,7 +181,14 @@ void FPatrolRuntime::ApplyTeam(const Crew& Roster)
 
 void FPatrolRuntime::Submit(Action What, Vec Data)
 {
-    if (Remote) { if (HasFrame) RemoteAction(What,Data); }
+    if (Drill)
+    {
+        auto& Local=Drill->match;
+        Local.Move(Slot,Raid.revision,FootInput);
+        Local.Command(Slot,Raid.revision,What,Data);
+        PracticeEvents();
+    }
+    else if (Remote) { if (HasFrame) RemoteAction(What,Data); }
     else if (!Online || Host) HostAction(Slot,Team.revision,What,Data);
     else if (HasFrame)
         CastChecked<APatrolController>(Owner.GetController())->ServerOrder(Team.revision,uint8(What),FVector(Data.x,Data.y,Data.z));
@@ -299,7 +318,7 @@ void FPatrolRuntime::CrewFrame(double Dt)
     }
     else if (Page==EPanel::Game)
     {
-        if (NetTime-LastSend>=.026)
+        if (NetTime-LastSend>=.026 && (!Ambushing || (Raid.Fighting() && Player().Alive() && !MovingSeat())))
         {
             LastSend=NetTime;
             if (Remote) RemoteSample();

@@ -2,18 +2,27 @@ param(
     [Parameter(Mandatory)][string]$Archive,
     [string]$Bundle = (Join-Path $PSScriptRoot "..\..\dist\server.cjs"),
     [ValidateRange(1024,65535)][int]$Port = 17893,
+    [ValidateSet(0,2,6)][int]$AmbushPlayers = 0,
     [switch]$Live
 )
 $ErrorActionPreference = "Stop"
 $Game = Join-Path $Archive "Windows\ForestPatrol\Binaries\Win64\ForestPatrol-Win64-Shipping.exe"
 if (-not (Test-Path -LiteralPath $Game)) { throw "Build the Windows package before this check." }
 $Output = Join-Path (Split-Path -Parent $PSScriptRoot) $(if ($Live) { "Saved\LiveCheck" } else { "Saved\HostedCheck" })
+if ($AmbushPlayers) { $Output = Join-Path $Output "Ambush$AmbushPlayers" }
+$Tag = if ($AmbushPlayers) { 'PatrolAmbushCheck' } else { 'PatrolCrewCheck' }
 $Processes = [System.Collections.Generic.List[object]]::new()
 $Service = $null
 function Start-HostedClient([string]$Name, [string]$Code="") {
     $HomeFolder = Join-Path $Output $Name
     [void][IO.Directory]::CreateDirectory($HomeFolder)
-    $Options = '-PatrolHostedCheck={0} -UserDir="{1}" -MULTIHOME=127.0.0.1 -RenderOffscreen -d3d11 -unattended -nop4 -nosplash -nosound -windowed -ResX=1152 -ResY=648 -ForceRes -NoVSync -corelimit=3' -f $Name,$HomeFolder
+    $Options = '-UserDir="{0}" -MULTIHOME=127.0.0.1 -RenderOffscreen -d3d11 -unattended -nop4 -nosplash -nosound -windowed -ForceRes -NoVSync' -f $HomeFolder
+    if ($AmbushPlayers) {
+        $Options += " -PatrolAmbushCheck=$Name -PatrolPlayers=$AmbushPlayers -PatrolIndex=$($Processes.Count)"
+        $Options += if ($AmbushPlayers -eq 6) { ' -ResX=960 -ResY=540 -corelimit=2' } else { ' -ResX=1280 -ResY=720 -corelimit=3' }
+    } else {
+        $Options += " -PatrolHostedCheck=$Name -ResX=1152 -ResY=648 -corelimit=3"
+    }
     if ($Live) { $Options += ' -PatrolLiveCheck' } else { $Options += " -PatrolLocalPort=$Port" }
     if ($Code) {
         if ($Code -cnotmatch '^[A-HJ-NP-Z2-9]{4}-[A-HJ-NP-Z2-9]{4}$') { throw "Invalid test room code." }
@@ -35,7 +44,7 @@ function Wait-HostedFile($Peer, [string]$Name, [int]$Timeout) {
             return (Get-Content -LiteralPath $Path -Raw).Trim()
         }
         if ($Peer.Process.HasExited) {
-            $Report = Join-Path $Peer.Folder "PatrolCrewCheck.txt"
+            $Report = Join-Path $Peer.Folder "$Tag.txt"
             if (Test-Path -LiteralPath $Report) { Write-Host (Get-Content -LiteralPath $Report -Raw) }
             throw "$($Peer.Name) exited before producing $Name."
         }
@@ -62,25 +71,27 @@ try {
             if ($Service.HasExited) { throw "Standalone server failed to start." }
             try {
                 $Status = Invoke-RestMethod -Uri "http://127.0.0.1:$Port/healthz" -TimeoutSec 2
-                $Ready = ($Status.windows -eq 4)
+                $Ready = ($Status.windows -eq 4 -and (-not $AmbushPlayers -or $Status.ambush -eq 1))
             } catch { $Ready=$false }
         }
         if (-not $Ready -or $Service.HasExited) { throw "Wrong or unavailable Windows game service." }
     }
     $Founder = Start-HostedClient "Founder"
     $Code = Wait-HostedFile $Founder "PatrolInvite.txt" 45
-    $Gunner = Start-HostedClient "Gunner" $Code
-    if ((Wait-HostedFile $Gunner "PatrolInvite.txt" 45) -cne $Code) { throw "Gunner entered the wrong crew." }
-    $Commander = Start-HostedClient "Commander" $Code
-    if ((Wait-HostedFile $Commander "PatrolInvite.txt" 45) -cne $Code) { throw "Commander entered the wrong crew." }
+    $Roles = if ($AmbushPlayers -eq 6) { 'Defender','Gunner','Rockets','Commander','Scout' }
+        elseif ($AmbushPlayers -eq 2) { 'Defender' } else { 'Gunner','Commander' }
+    foreach ($Role in $Roles) {
+        $Client = Start-HostedClient $Role $Code
+        if ((Wait-HostedFile $Client "PatrolInvite.txt" 45) -cne $Code) { throw "$Role entered the wrong crew." }
+    }
     foreach ($Peer in $Processes) {
-        $Result = Wait-HostedFile $Peer "PatrolCrewCheck.txt" 129
+        $Result = Wait-HostedFile $Peer "$Tag.txt" 139
         Write-Host $Result
-        if (-not $Peer.Process.WaitForExit(18000) -or $Peer.Process.ExitCode -ne 0 -or $Result -notmatch '^PatrolCrewCheck PASS') {
+        if (-not $Peer.Process.WaitForExit(18000) -or $Peer.Process.ExitCode -ne 0 -or $Result -notmatch "^$Tag PASS") {
             throw "Hosted test failed. Inspect $Output."
         }
     }
-    Write-Host "Three hosted Windows clients passed. Reports and screenshots are under $Output."
+    Write-Host "$($Processes.Count) hosted Windows clients passed. Reports and screenshots are under $Output."
 }
 finally {
     foreach ($Peer in $Processes) {

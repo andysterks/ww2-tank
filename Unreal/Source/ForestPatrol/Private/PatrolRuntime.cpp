@@ -16,6 +16,7 @@ using namespace Patrol;
 void FPatrolRuntime::Start()
 {
     Land.Generate();
+    Ambush::AddBarricades(Land);
     Tank.Place();
     Scenery.Start(Land,Tank);
     Sound.Start(Owner);
@@ -31,6 +32,7 @@ void FPatrolRuntime::Start()
         if (FParse::Value(FCommandLine::Get(),TEXT("PatrolLocalPort="),Requested) && Requested>=1024 && Requested<=65535)
             LocalPort=Requested;
         HostedChecking=FParse::Value(FCommandLine::Get(),TEXT("PatrolHostedCheck="),TestRole);
+        AmbushChecking=FParse::Value(FCommandLine::Get(),TEXT("PatrolAmbushCheck="),TestRole);
     }
     TestStart=FPlatformTime::Seconds();
 #if WITH_EDITOR
@@ -85,6 +87,11 @@ void FPatrolRuntime::Reset()
     War.Start(Land,Tank,Mission);
     Scenery.Reset(Land);
     Order = {};
+    FootInput={};
+    StanceEye=AimBlend=Stride=StepsAt=KickTime=LostTime=TurnLag=LiftLag=0.;
+    Footfalls=0;
+    for (double& Distance:OtherSteps) Distance=0.;
+    Exerted=false;
     Order.shell=Tank.gun.round;
     if (!War.Active())
     {
@@ -127,10 +134,11 @@ void FPatrolRuntime::View(EPatrolView NewMode)
 {
     if (NewMode==EPatrolView::Commander && !War.commanderAlive)
         NewMode=Can(Seat::Driver) && !Can(Seat::Gunner) ? EPatrolView::Driver : EPatrolView::Gunner;
-    if (AtRoof() && NewMode!=Mode && Page==EPanel::Game &&
+    if (!Ambushing && AtRoof() && NewMode!=Mode && Page==EPanel::Game &&
         (War.hatchOpen || (Online && !LocalAuthority() && HasFrame))) Submit(Action::Hatch,{-1.});
     Mode = NewMode;
     TraverseKeys=ElevationKeys={};
+    MountYaw=MountPitch={};
     Order.spotter.fire=false;
     Glance = GlanceUp = 0.;
     Zoom = 1.;
@@ -156,17 +164,19 @@ void FPatrolRuntime::Input(APlayerController& PC,double Dt)
     if (Tap(EKeys::M))
     {
         Muted = !Muted;
-        Sound.Mute(Muted||Paused);
+        Sound.Mute(Muted||Paused||Out());
         Notice(Muted?TEXT("Sound off"):TEXT("Sound on"));
     }
     if (Tap(EKeys::Escape) || Tap(EKeys::H) || Tap(EKeys::P))
     {
         Paused = !Paused;
         TraverseKeys=ElevationKeys={};
+        MountYaw=MountPitch={};
         Menu = 0;
-        Sound.Mute(Muted||Paused);
+        Sound.Mute(Muted||Paused||Out());
         Order.gunner.fire = Order.repair = false;
         Order.driver={0.,0.,true};
+        FootInput={0.,0.,FootInput.yaw,FootInput.pitch};
         MenuPointer={-1.,-1.};
         return;
     }
@@ -180,22 +190,25 @@ void FPatrolRuntime::Input(APlayerController& PC,double Dt)
         if (Inside) MenuPointer = Cursor;
         if (Tap(EKeys::Up)||Tap(EKeys::Left)||Tap(EKeys::W)||Tap(EKeys::A)) Menu = (Menu+2)%3;
         if (Tap(EKeys::Down)||Tap(EKeys::Right)||Tap(EKeys::S)||Tap(EKeys::D)) Menu = (Menu+1)%3;
-        if (Tap(EKeys::R)) { if (Host) Submit(Action::Start); else if (!Online) Reset(); return; }
+        if (!Ambushing && Tap(EKeys::R)) { if (Host) Submit(Action::Start); else if (!Online) Reset(); return; }
         if (Tap(EKeys::Enter)||Tap(EKeys::SpaceBar)||(Clicking && Hover!=INDEX_NONE))
         {
             if (Menu == 2) GoHome(PC);
             else if (Menu == 1)
             {
-                if (Host) Submit(Action::Lobby);
+                if (Drill) StartPractice(true);
+                else if (Ambushing) { Paused=false; Sound.Mute(Muted||Out()); if (!Out()) Chart=!Chart; }
+                else if (Host) Submit(Action::Lobby);
                 else if (Online) { Paused=false; Sound.Mute(Muted); Chart=!Chart; }
                 else Reset();
             }
-            else { Paused=false; Sound.Mute(Muted); }
+            else { Paused=false; Sound.Mute(Muted||Out()); }
         }
         return;
     }
 
-    if (Tap(EKeys::R))
+    if (Ambushing && AmbushInput(PC,Dt)) return;
+    if (!Ambushing && Tap(EKeys::R))
     {
         if (Host) Submit(Action::Start);
         else if (!Online) Reset();
@@ -203,8 +216,8 @@ void FPatrolRuntime::Input(APlayerController& PC,double Dt)
         return;
     }
     if (Tap(EKeys::Tab)) HideUI = !HideUI;
-    const bool FreeView=!Online || Team.Count()==1;
-    const bool Stations=Online && Team.view==TeamView::Stations;
+    const bool FreeView=!Ambushing && (!Online || Team.Count()==1);
+    const bool Stations=!Ambushing && Online && Team.view==TeamView::Stations;
     const bool Drive=Can(Seat::Driver), Aim=Can(Seat::Gunner), Spot=Can(Seat::Commander);
     if (Watching())
     {
@@ -217,7 +230,7 @@ void FPatrolRuntime::Input(APlayerController& PC,double Dt)
         Order.gunner={Tank.gun.bearing,Tank.gun.elevation};
         return;
     }
-    if (Tap(EKeys::V))
+    if (!Ambushing && Tap(EKeys::V))
     {
         if (FreeView) View(EPatrolView((int(Mode)+1)%(War.Active() && War.commanderAlive?4:3)));
         else if (Stations)
@@ -290,6 +303,10 @@ void FPatrolRuntime::Input(APlayerController& PC,double Dt)
     const bool KeyAim=Aim && !Roof && (AtSight || Mode==EPatrolView::Overhead);
     const bool Letters=AtSight || (!Drive && KeyAim);
     const auto Pressed=[&](FKey K) { return double(Held(K) || Tap(K)); };
+    const bool Over=Mode==EPatrolView::Overhead;
+    const bool LayMG=Roof && (!Over || !RightClick);
+    const double MX=MountYaw.Move(DX,LayMG ? Pressed(EKeys::Right)-Pressed(EKeys::Left) : 0.,Dt,Fine,false,Over);
+    const double MY=MountPitch.Move(DY,LayMG ? Pressed(EKeys::Up)-Pressed(EKeys::Down) : 0.,Dt,Fine,true,Over);
     const auto Lever=[&](FKey ArrowA,FKey ArrowB,FKey LetterA,FKey LetterB) {
         if (!KeyAim) return 0.;
         return Clamp(Pressed(ArrowA)-Pressed(ArrowB)+(Letters ? Pressed(LetterA)-Pressed(LetterB) : 0.),-1.,1.);
@@ -317,17 +334,18 @@ void FPatrolRuntime::Input(APlayerController& PC,double Dt)
         }
         else if (OnlySpot || Roof)
         {
-            if ((Aim || Spot) && (FMath::Abs(DX)+FMath::Abs(DY) > .001 || (OnlySpot && (Twist||Lift))))
+            if (Roof ? (MX||MY) : (FMath::Abs(DX)+FMath::Abs(DY) > .001 || Twist || Lift))
             {
                 // Pick up the current line of fire when the mouse first moves.
                 // An offscreen impact falls back to the forward aim position.
                 FVector2D Bore;
-                if (!Pointing && PC.ProjectWorldLocationToScreen(Patrol::View::Cm(Impact),Bore,true)
+                if (!Pointing && PC.ProjectWorldLocationToScreen(Patrol::View::Cm(Roof ? War.SightMG(Land,Tank).point : Impact),Bore,true)
                     && Bore.X>Width*.05 && Bore.X<Width*.95 && Bore.Y>Height*.09 && Bore.Y<Height*.91)
                     Pointer = {Bore.X/Width,Bore.Y/Height};
                 Pointing = true;
-                Pointer.X = Clamp(Pointer.X+DX*1.24/Width+Twist*Dt*.4,.01,.99);
-                Pointer.Y = Clamp(Pointer.Y-DY*1.24/Height-Lift*Dt*.55,.01,.99);
+                const double Scale=Height/1080.;
+                Pointer.X = Clamp(Pointer.X+(Roof ? MX*Scale/Width : DX*1.24/Width+Twist*Dt*.4),.01,.99);
+                Pointer.Y = Clamp(Pointer.Y-(Roof ? MY*Scale/Height : DY*1.24/Height+Lift*Dt*.55),.01,.99);
             }
             FVector Start, Forward;
             if (Pointing && PC.DeprojectScreenPositionToWorld(float(Pointer.X*Width),float(Pointer.Y*Height),Start,Forward))
@@ -351,10 +369,10 @@ void FPatrolRuntime::Input(APlayerController& PC,double Dt)
     }
     else if (Mode == EPatrolView::Driver)
     {
-        if (Wheel) Zoom = Wheel>0 ? 1.55 : 1.;
-        Glance = Wrap(Glance+(DX*.0023+Twist*Dt*1.35)*Adjust);
-        GlanceUp = Clamp(GlanceUp+(DY*.0021+Lift*Dt*.54)*Adjust,-.425,.611);
-        if (Tap(EKeys::RightMouseButton)) Glance = GlanceUp = 0.;
+        // The driver's aperture is fixed to the hull. Traversing the
+        // turret or moving the mouse cannot swing the whole vision block.
+        Glance=GlanceUp=0.;
+        Zoom=1.;
     }
     else if (Mode==EPatrolView::Commander)
     {
@@ -371,9 +389,22 @@ void FPatrolRuntime::Input(APlayerController& PC,double Dt)
             else if ((Raise || Wheel) && !War.hatchOpen) Notice(TEXT("Open the hatch with O for binoculars"));
         }
         const double Rate=Adjust/std::sqrt(Zoom);
-        Glance=Wrap(Glance+(DX*.0026+Twist*Dt*1.55)*Rate);
-        GlanceUp=Clamp(GlanceUp+(DY*.0019+Lift*Dt*.78)*Rate,BehindGlass()?-.26:-.82,BehindGlass()?.26:.64);
-        if (Roof) GlanceUp=Clamp(GlanceUp,MGDepression,MGElevation);
+        if (Roof)
+        {
+            Glance=Wrap(Glance+MX);
+            GlanceUp=Clamp(GlanceUp+MY,MGDepression,MGElevation);
+            // Limit queued travel after a large flick, including online.
+            // Only clamp on input so the gun can finish lining up at mount.
+            if (War.mg.Manned() && MX)
+                Glance=Wrap(War.mg.bearing+Clamp(Wrap(Glance-War.mg.bearing),-11.*Deg,11.*Deg));
+            if (War.mg.Manned() && MY)
+                GlanceUp=Clamp(GlanceUp,War.mg.elevation-6.*Deg,War.mg.elevation+6.*Deg);
+        }
+        else
+        {
+            Glance=Wrap(Glance+(DX*.0026+Twist*Dt*1.55)*Rate);
+            GlanceUp=Clamp(GlanceUp+(DY*.0019+Lift*Dt*.78)*Rate,BehindGlass()?-.26:-.82,BehindGlass()?.26:.64);
+        }
         Order.spotter={Glance,GlanceUp};
     }
     else
@@ -421,7 +452,24 @@ void FPatrolRuntime::ProcessEvent(const Event& Event)
 {
     if (Event.type!=EventType::Destroyed || Event.index<0 || Event.index>=War.count ||
         War.units[Event.index].kind!=Unit::Rocket) Scenery.OnEvent(Land,Tank,War,Event);
+    if (Out()) return;
+    if (OnFoot())
+    {
+        const bool Fired=Event.type==EventType::SmallArms || Event.type==EventType::EnemyShot;
+        const int Weapon=Soldier().gun>=0 ? Ambush::FirstGun+Soldier().gun : Player().Man();
+        const bool Own=Fired && Event.index==Weapon;
+        const Vec Source=Fired && Event.index>=0 && Event.index<War.count ? War.units[Event.index].Breech() :
+            Event.type==EventType::MachineGun ? War.mg.Muzzle(Tank) : Event.point;
+        Sound.OnFootEvent(Tank,Event,Patrol::View::Metres(Lens.Location),Source,Own);
+        if (Own)
+        {
+            Flash=Soldier().kit==Ambush::Kit::Rifle && Soldier().gun<0 ? .036 : .089;
+            KickTime=.001;
+        }
+        return;
+    }
     Sound.OnEvent(Tank,Event,Mode!=EPatrolView::Overhead);
+    if (Ambushing && (Event.type==EventType::Hit || Event.type==EventType::Destroyed)) return;
     switch (Event.type)
     {
         case EventType::Shot: Shake = 1.; Flash = .076; break;
@@ -445,7 +493,7 @@ void FPatrolRuntime::ProcessEvent(const Event& Event)
             break;
         case EventType::MachineGun:
             if (AtRoof()) Shake=std::max(.17,Shake);
-            if (Event.amount==3) Notice(TEXT("Infantry hit"),.95f);
+            if (Event.amount==3 && !Ambushing) Notice(TEXT("Infantry hit"),.95f);
             break;
         case EventType::SmallArms:
             if (Mode==EPatrolView::Commander)
@@ -456,7 +504,7 @@ void FPatrolRuntime::ProcessEvent(const Event& Event)
             break;
         case EventType::CommanderLost:
             Linger=0.;
-            Notice(TEXT("Commander killed   /   Spotting lost"),4.f);
+            Notice(Ambushing ? TEXT("Commander lost   /   4 to clear station") : TEXT("Commander killed   /   Spotting lost"),4.f);
             break;
         case EventType::Glance: Notice(TEXT("Ricochet   /   Try the turret or flank")); break;
         case EventType::GlancingHE: Notice(TEXT("Armor held   /   B to load AP")); break;
@@ -519,6 +567,8 @@ void FPatrolRuntime::Camera(double Dt)
         Eye=Focus-Facing*11.48;
         FovY=37.;
     }
+    else if (Mode==EPatrolView::Foot || Mode==EPatrolView::Interior)
+        AmbushCamera(Eye,Facing,FovY,Tilt,Dt);
     else if (Mode == EPatrolView::Overhead)
     {
         const double Bearing = Heading+Orbit;
@@ -532,10 +582,10 @@ void FPatrolRuntime::Camera(double Dt)
     else if (Mode == EPatrolView::Driver)
     {
         Eye = H.Point({1.879,-.553,1.979+Rattle});
-        Facing = H.Local(Direction(Glance,GlanceUp-.093+Kick*.008));
+        Facing = H.Local(Direction(0.,-.075+Kick*.006));
         Tilt = H.roll.value/Deg;
         const double Factor=std::min(Width/2048.,Height/1152.);
-        FovY = 2.*std::atan(std::tan(32.*Deg)*Height/(2.*702.*Factor*Zoom))/Deg;
+        FovY = 2.*std::atan(std::tan(32.*Deg)*Height/(2.*702.*Factor))/Deg;
     }
     else if (Mode==EPatrolView::Commander)
     {
@@ -627,6 +677,7 @@ void FPatrolRuntime::Frame(APlayerController& PC, float Seconds)
     PC.GetViewportSize(W,H);
     if (W>0 && H>0) { Width=W; Height=H; }
     double Dt = Clamp(Seconds,0.,.1);
+    if (AmbushChecking && (Studying() || TestRole==TEXT("Practice"))) Dt=1./60.;
     if (Checking)
     {
         if (!CheckDrive(PC)) return;
@@ -650,7 +701,8 @@ void FPatrolRuntime::Frame(APlayerController& PC, float Seconds)
         Dt=1./60.;
         if (!CheckCombat(PC)) return;
     }
-    if (HostedChecking) { if (!HostedCheck(PC)) return; }
+    if (AmbushChecking) { if (!AmbushCheck(PC)) return; }
+    else if (HostedChecking) { if (!HostedCheck(PC)) return; }
     else if (!TestRole.IsEmpty() && !CrewCheck(PC)) return;
 #if WITH_EDITOR
     if (Recording)
@@ -660,7 +712,10 @@ void FPatrolRuntime::Frame(APlayerController& PC, float Seconds)
     }
     else
 #endif
-    if (Page!=EPanel::Game || War.Finished()) FrontInput(PC);
+    if (Drill && (PC.WasInputKeyJustPressed(EKeys::F5) || PC.WasInputKeyJustPressed(EKeys::F6) ||
+                  (Out() && !Paused && PC.WasInputKeyJustPressed(EKeys::Enter))))
+        StartPractice(!PC.WasInputKeyJustPressed(EKeys::F6));
+    else if (Page!=EPanel::Game || War.Finished()) FrontInput(PC);
     else Input(PC,Dt);
 
     if ((!ModeSet || CursorVisible!=WantsMouse()) && !Checking)
@@ -677,17 +732,23 @@ void FPatrolRuntime::Frame(APlayerController& PC, float Seconds)
         ModeSet=true;
     }
     if (Paused && !Online) return;
-    if (Online) CrewFrame(Dt);
+    if (Studying()) Clock+=Dt;
+    else if (Drill) PracticeFrame(Dt);
+    else if (Online) CrewFrame(Dt);
     else if (Page==EPanel::Game) Advance(Dt);
     if (Mode==EPatrolView::Commander)
     {
-        if (!War.commanderAlive) View(EPatrolView::Gunner);
+        if (!Ambushing && !War.commanderAlive) View(EPatrolView::Gunner);
         else if (!War.Outside() || War.mg.Busy()) Zoom=1.;
     }
     if (War.Finished()) DeathTime+=Dt;
     Camera(Dt);
-    if (Page==EPanel::Game) TraceSight();
-    Scenery.Opposition(Land,War,Tank,Mode==EPatrolView::Commander,Dt);
+    if (Page==EPanel::Game && !OnFoot() && !MovingSeat() && !Out()) TraceSight();
+    const bool Infantry=OnFoot() && Page==EPanel::Game;
+    Scenery.Opposition(Land,War,Tank,Mode==EPatrolView::Commander,Dt,Infantry?Player().Man():-1,
+        Infantry && Soldier().gun>=0 && AimBlend>.18 ? Ambush::FirstGun+Soldier().gun : -1);
     Scenery.Update(Land,Tank,Patrol::View::Metres(Lens.Location),Mode==EPatrolView::Overhead,Dt);
-    Sound.Update(Tank,Mode!=EPatrolView::Overhead,Dt);
+    AmbushVisuals(Dt);
+    Sound.Listen(Infantry,Patrol::View::Metres(Lens.Location));
+    Sound.Update(Tank,!Infantry && Mode!=EPatrolView::Overhead,Dt);
 }

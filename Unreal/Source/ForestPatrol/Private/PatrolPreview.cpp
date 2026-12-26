@@ -5,9 +5,96 @@
 #include "GameFramework/PlayerController.h"
 #include "HAL/FileManager.h"
 #include "HAL/PlatformMisc.h"
+#include "Misc/CommandLine.h"
+#include "Misc/Parse.h"
 #include "Misc/Paths.h"
 #include "ShaderCompiler.h"
 #include "UnrealClient.h"
+
+// Editor-only visual regression pass. The first two takes use the offline
+// drill. The last take changes stations on the same road as the room tests.
+static bool RecordAmbush(FPatrolRuntime& R,APlayerController& PC,int I)
+{
+    using namespace Patrol;
+    using namespace Patrol::Ambush;
+    const FString Directory=FPaths::ConvertRelativePathToFull(FPaths::ProjectSavedDir()/TEXT("AmbushFootage"));
+    if (I<0) return true;
+    if (I==0)
+    {
+        IFileManager::Get().MakeDirectory(*Directory,true);
+        UAudioMixerBlueprintLibrary::StartRecordingOutput(&PC,23.f);
+        R.StartPractice();
+        R.Drill->seed=24;
+        R.StartPractice(true);
+        R.CheckAim.elevation=R.FootInput.pitch;
+    }
+    if (I<141)
+    {
+        R.FootInput.aiming=I>=31 && I<111;
+        R.FootInput.pitch=R.CheckAim.elevation+.017*Smooth(1.42,2.04,I/30.);
+        if (I==82) R.Submit(Action::FireFoot);
+        if (I==119) R.Submit(Action::Reload);
+    }
+    if (I==141) { R.StartPractice(true); R.Submit(Action::UseGun); }
+    if (I>=141 && I<282)
+    {
+        R.FootInput.aiming=I>188;
+        if (I==228) R.Submit(Action::FireFoot);
+    }
+    if (I==282)
+    {
+        R.Drill.Reset();
+        R.Slot=0;
+        R.Reset();
+        Match Local(R.Land,R.Tank,R.War);
+        Local.Init(451328);
+        for (int J=1;J<6;++J) Local.Join();
+        Local.Restart(true);
+        Local.Kill(2);
+        R.Raid=Local.state;
+        R.Raid.ready=0;
+        R.War.outcome=Outcome::Fighting;
+        R.Order.driver.throttle=.55;
+        R.ChooseCamera();
+    }
+    if (I>=282) R.Raid.ticks=1160+(I-282)*10/3;
+    if (I==308) R.Order.driver={0.,0.,true};
+    if (I==325)
+    {
+        R.Raid.people[0].next=1;
+        R.SeatStart=R.NetTime;
+        R.SeatOffset=0.;
+        R.ChooseCamera();
+    }
+    if (I>=325 && I<487) R.Raid.people[0].transfer=ClearSeconds-(I-325)/30.;
+    if (I==487)
+    {
+        R.Raid.people[0]={0,1};
+        R.Raid.bodies=0;
+        R.ChooseCamera();
+    }
+    if (I==515)
+    {
+        R.Slot=4;
+        R.War.hatchOpen=true;
+        R.War.hatch=1.;
+        R.War.mg.state=MountState::Manned;
+        R.ChooseCamera();
+    }
+    if (I>=515)
+    {
+        const double Aim=Smooth(524.,574.,I);
+        R.Order.spotter={-.024+.10*Aim,-.028+.017*Aim,I>=534 && I<584};
+    }
+    if (I<600) FScreenshotRequest::RequestScreenshot(Directory/FString::Printf(TEXT("Frame-%04d.png"),I),false,false);
+    if (I==600) UAudioMixerBlueprintLibrary::StopRecordingOutput(&PC,EAudioRecordingExportType::WavFile,TEXT("Ambush"),TEXT(""));
+    if (I==641)
+    {
+        UE_LOG(LogTemp,Display,TEXT("AMBUSH_PREVIEW frames=600 cleared=%d belt=%d"),!R.Raid.Blocked(1),R.War.mg.rounds);
+        FPlatformMisc::RequestExitWithStatus(false,0);
+    }
+    return true;
+}
 
 // An editor-only capture run. All movement, recoil, particles, visibility and
 // sound come from the live game. Only orders and the camera are scripted.
@@ -16,6 +103,7 @@ bool FPatrolRuntime::RecordPreview(APlayerController& PC)
     using namespace Patrol;
     if (PreviewFrame<0 && GShaderCompilingManager && GShaderCompilingManager->IsCompiling()) return false;
     const int32 I = ++PreviewFrame;
+    if (FParse::Param(FCommandLine::Get(),TEXT("AmbushFilm"))) return RecordAmbush(*this,PC,I);
     const double T = I/30.;
     const FString Directory = FPaths::ConvertRelativePathToFull(FPaths::ProjectSavedDir()/TEXT("PatrolFootage2"));
     if (I==0)

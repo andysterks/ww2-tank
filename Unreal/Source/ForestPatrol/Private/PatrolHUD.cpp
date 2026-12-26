@@ -11,6 +11,7 @@ void APatrolHUD::DrawHUD()
     const float S = Patrol::Layout::Scale(Canvas->SizeX,Canvas->SizeY);
     const PatrolUI::FOverlay UI{*this,*Canvas,*PC,Sim,DisplayFont,DataFont,S,Canvas->SizeX/S,Canvas->SizeY/S};
     if (Sim.Page!=EPanel::Game) { UI.Front(); return; }
+    if (Sim.Ambushing) { UI.AmbushHUD(); return; }
     const bool Glass=Sim.Mode==EPatrolView::Driver || Sim.BehindGlass();
     if (Glass) UI.Vision();
     if (!Sim.HideUI)

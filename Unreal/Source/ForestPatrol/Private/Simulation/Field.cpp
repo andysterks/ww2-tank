@@ -157,6 +157,7 @@ uint32_t Field::LayoutId() const
     uint32_t id=2166136261u;
     for (const auto& object:objects)
     {
+        if (object.barricade) continue;
         for (double part:{double(object.kind),object.base.x,object.base.y,object.base.z,
                           object.yaw,object.scale,object.radius,object.height})
             id=(id^uint32_t(int(std::round(part*100.))))*16777619u;

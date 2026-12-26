@@ -219,8 +219,8 @@ void Battle::Advance(Field& world, Sherman& tank)
         {
             bot.reload=std::max(0.,bot.reload-Step);
             bot.gunDisabled=std::max(0.,bot.gunDisabled-Step);
-            MoveEnemy(world,tank,bot);
-            if (bot.Up())
+            if (mission!=Mission::Ambush) MoveEnemy(world,tank,bot);
+            if (bot.Up() && mission!=Mission::Ambush)
             {
                 Engage(world,tank,i);
                 if (Exposed() || bot.watch>0.) Suppress(world,tank,i);
@@ -228,6 +228,6 @@ void Battle::Advance(Field& world, Sherman& tank)
         }
         Fly(world,tank,bot);
     }
-    if (health && !Remaining()) outcome=Outcome::Won;
+    if (mission!=Mission::Ambush && health && !Remaining()) outcome=Outcome::Won;
 }
 }

@@ -94,7 +94,7 @@ void FOverlay::Station() const
         Label(FString::Printf(TEXT("HULL   %03d / %03d"),War.health,MaxHealth),
             X+350.,B+17,11,War.health>65?Brass:Warn,true,true);
         Label(Sim.Watching()?TEXT("Commander lost   /   V  Change spectator view"):
-            TEXT("Mouse  Look     RMB  Forward     H  Controls"),X,B+29.,11,Marking,true,true);
+            TEXT("WASD  Drive     Space  Brake     H  Controls"),X,B+29.,11,Marking,true,true);
         if (War.damage)
         {
             const TCHAR* Part=(War.damage&TrackFault)?TEXT("Track"):(War.damage&EngineFault)?TEXT("Engine"):TEXT("Turret");

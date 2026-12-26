@@ -8,19 +8,19 @@ The launcher verifies the signed version, byte count and SHA-256 digest using th
 
 The Windows development machine builds the licensed Unreal game and signs its manifest. Back up the publishing Windows profile and its protected key in `%LOCALAPPDATA%\ForestPatrol\Publishing` separately from source control. The key is protected with current-user DPAPI. Never upload it to CI or a release. The optional **InitKey** command is only for a new distribution with a different trust root. Shipped launchers require the existing signing identity.
 
-1. Increase the three-part version in `Config/DefaultGame.ini`. Run the [build and gameplay checks](../README.md), including hosted co-op. Use the same archive folder for all commands.
+1. Increase the three-part version in `Config/DefaultGame.ini`. Run the [build and gameplay checks](../README.md), including hosted co-op and Ambush. Use the same archive folder for all commands.
 2. From the repository root run the following PowerShell commands. **Test** verifies the full signed ZIP when the update manifest is present.
 
 ```powershell
-$folder = (Resolve-Path Unreal/Builds/Phase3).Path
-$version = '0.3.0'
+$folder = (Resolve-Path Unreal/Builds/Phase4).Path
+$version = '0.4.0'
 ./Unreal/Build.ps1 Zip -Archive $folder
 ./Unreal/Launcher/Release.ps1 Build -Archive $folder
 ./Unreal/Launcher/Release.ps1 Sign -Version $version -Archive $folder
 ./Unreal/Launcher/Release.ps1 Test -Archive $folder
 ```
 
-3. Push the tested commit to main. Wait for the DigitalOcean workflow to deploy the matching server. Verify the public game in a new private room using `./Unreal/Tests/Hosted.ps1 -Archive $folder -Live`.
+3. Push the tested commit to main. Wait for the DigitalOcean workflow to deploy the matching server. Verify the public game in fresh private rooms using `./Unreal/Tests/Hosted.ps1 -Archive $folder -Live` for co-op. Add `-AmbushPlayers 2` or `-AmbushPlayers 6` for Ambush.
 4. Upload the game and signed manifest to a draft. Set the target to the full main commit ID and use the same version as the project. Prepare the public notes in a file.
 
 ```powershell

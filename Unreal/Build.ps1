@@ -1,9 +1,9 @@
 param(
-    [ValidateSet("Editor", "Assets", "Play", "Package", "Test", "Check", "Verify", "Preview", "BattleCheck", "CrewCheck", "HostedCheck", "Zip")]
+    [ValidateSet("Editor", "Assets", "Play", "Package", "Test", "Check", "Verify", "Preview", "AmbushPreview", "BattleCheck", "CrewCheck", "HostedCheck", "AmbushCheck", "Zip")]
     [string] $Task = "Editor",
     [string] $EngineRoot = $env:UE_59_ROOT,
     [string] $Python = "python",
-    [string] $Archive = (Join-Path $PSScriptRoot "Builds\Phase3"),
+    [string] $Archive = (Join-Path $PSScriptRoot "Builds\Phase4"),
     [switch] $UHD
 )
 $ErrorActionPreference = "Stop"
@@ -50,6 +50,28 @@ if ($Task -eq "CrewCheck") {
 
 if ($Task -eq "HostedCheck") {
     & (Join-Path $PSScriptRoot "Tests\Hosted.ps1") -Archive $Archive
+    return
+}
+if ($Task -eq "AmbushCheck") {
+    $Executable = Join-Path $Archive "Windows\ForestPatrol\Binaries\Win64\ForestPatrol-Win64-Shipping.exe"
+    $CheckHome = Join-Path $PSScriptRoot "Saved\AmbushPractice"
+    $Report = Join-Path $CheckHome "Saved\PatrolAmbushCheck.txt"
+    $Options = '-PatrolAmbushCheck=Practice -MULTIHOME=127.0.0.1 -UserDir="{0}" -RenderOffscreen -d3d11 -unattended -nop4 -nosplash -nosound -windowed -ResX=1440 -ResY=810 -ForceRes -NoVSync -corelimit=4 -UseFixedTimeStep -FPS=60' -f $CheckHome
+    $Started = [DateTime]::UtcNow
+    $Game = Start-Process -FilePath $Executable -ArgumentList $Options -WindowStyle Hidden -PassThru
+    if (-not $Game.WaitForExit(150000)) {
+        Stop-Process -InputObject $Game -ErrorAction SilentlyContinue
+        throw "Ambush practice timed out. Inspect $CheckHome."
+    }
+    $Info = Get-Item -LiteralPath $Report -ErrorAction SilentlyContinue
+    if ($Info -and $Info.LastWriteTimeUtc -ge $Started) { Get-Content -LiteralPath $Report }
+    if ($Game.ExitCode -ne 0 -or -not $Info -or $Info.LastWriteTimeUtc -lt $Started -or
+        -not (Select-String -LiteralPath $Report -Pattern '^PatrolAmbushCheck PASS' -Quiet)) {
+        throw "Ambush practice failed (exit $($Game.ExitCode)). Inspect $CheckHome."
+    }
+    foreach ($Count in 2,6) {
+        & (Join-Path $PSScriptRoot "Tests\Hosted.ps1") -Archive $Archive -AmbushPlayers $Count
+    }
     return
 }
 
@@ -108,13 +130,14 @@ if ($Task -eq "Editor") { return }
 if ($Task -eq "Assets" -or -not (Test-Path -LiteralPath "$PSScriptRoot\Content\Patrol\M_Solid.uasset") -or
     -not (Test-Path -LiteralPath "$PSScriptRoot\Content\Patrol\S_crash.uasset") -or
     -not (Test-Path -LiteralPath "$PSScriptRoot\Content\Patrol\S_ring.uasset") -or
+    -not (Test-Path -LiteralPath "$PSScriptRoot\Content\Patrol\S_pull.uasset") -or
     -not (Test-Path -LiteralPath "$PSScriptRoot\Content\Patrol\T_Cupola.uasset") -or
     -not (Test-Path -LiteralPath "$PSScriptRoot\Content\Patrol\T_Periscopic.uasset")) {
     & $Python "$PSScriptRoot\Tools\Prepare.py"
     Confirm-PatrolCommand "Texture and audio preparation"
     & "$Bin\UnrealEditor-Cmd.exe" $Project -run=pythonscript "-script=$PSScriptRoot\Tools\Bake.py" -unattended -nop4 -nosplash -nullrhi -corelimit=4 -nosound -stdout -FullStdOutLogOutput
     Confirm-PatrolCommand "Asset import"
-    foreach ($RequiredAsset in 'M_Solid','S_crash','S_ring','T_Cupola','T_Periscopic') {
+    foreach ($RequiredAsset in 'M_Solid','S_crash','S_ring','S_pull','S_step1','S_step2','S_step3','S_bolt','T_Cupola','T_Periscopic') {
         if (-not (Test-Path -LiteralPath "$PSScriptRoot\Content\Patrol\$RequiredAsset.uasset")) {
             throw "Asset import is missing $RequiredAsset."
         }
@@ -129,24 +152,39 @@ if ($Task -eq "Check") {
     }
     Write-Output "Range check passed. See $PSScriptRoot\Saved\Screenshots."
 }
-if ($Task -eq "Preview") {
-    $Report = Join-Path $PSScriptRoot "Saved\Logs\Preview.log"
-    & "$Bin\UnrealEditor-Cmd.exe" $Project -game -PatrolPreview -RenderOffscreen -d3d11 -unattended -nop4 -nosplash -windowed -ResX=1600 -ResY=900 -ForceRes -NoVSync -corelimit=6 -UseFixedTimeStep -FPS=30 -DeterministicAudio "-abslog=$Report"
+if ($Task -in "Preview","AmbushPreview") {
+    $Report = Join-Path $PSScriptRoot "Saved\Logs\$Task.log"
+    $Extra = @()
+    $Title = "ForestPatrol"
+    $Source = "PatrolFootage2"
+    $Expected = "PATROL_PREVIEW frames=870 shots=3 hits=3 cleared=2"
+    $Duration = 29
+    if ($Task -eq "AmbushPreview") {
+        $Extra += "-AmbushFilm"
+        $Title = "Ambush"
+        $Source = "AmbushFootage"
+        $Expected = "AMBUSH_PREVIEW frames=600 cleared=1 belt=[1-9][0-9]"
+        $Duration = 20
+    }
+    $Started = [DateTime]::UtcNow
+    & "$Bin\UnrealEditor-Cmd.exe" $Project -game -PatrolPreview @Extra -RenderOffscreen -d3d11 -unattended -nop4 -nosplash -windowed -ResX=1600 -ResY=900 -ForceRes -NoVSync -corelimit=6 -UseFixedTimeStep -FPS=30 -DeterministicAudio "-abslog=$Report"
     Confirm-PatrolCommand "Gameplay capture"
-    if (-not (Select-String -LiteralPath $Report -Pattern "PATROL_PREVIEW frames=870 shots=3 hits=3 cleared=2" -Quiet)) {
+    if (-not (Select-String -LiteralPath $Report -Pattern $Expected -Quiet)) {
         throw "The preview did not complete. Inspect $Report."
     }
-    $Frames = Join-Path $PSScriptRoot "Saved\PatrolFootage2"
-    $Sound = Join-Path $PSScriptRoot "Saved\BouncedWavFiles\ForestPatrol.wav"
-    if ((Get-ChildItem -LiteralPath $Frames -Filter 'Frame-*.png' | Measure-Object).Count -ne 870 -or
+    $Frames = Join-Path $PSScriptRoot "Saved\$Source"
+    $Sound = Join-Path $PSScriptRoot "Saved\BouncedWavFiles\$Title.wav"
+    $Fresh = Get-ChildItem -LiteralPath $Frames -Filter 'Frame-*.png' | Where-Object { $_.LastWriteTimeUtc -ge $Started }
+    if ($Fresh.Count -ne ($Duration * 30) -or (Get-Item -LiteralPath $Sound).LastWriteTimeUtc -lt $Started -or
         (Get-Item -LiteralPath $Sound).Length -lt 100000) {
-        throw "Expected 870 frames and the in-game audio recording."
+        throw "Expected $($Duration * 30) frames and the in-game audio recording."
     }
     $FFmpeg = & $Python -c 'import imageio_ffmpeg;print(imageio_ffmpeg.get_ffmpeg_exe())'
     Confirm-PatrolCommand "Finding FFmpeg in the supplied Python environment"
     [void][IO.Directory]::CreateDirectory($Archive)
-    $Movie = Join-Path $Archive "ForestPatrol-Preview.mp4"
-    & $FFmpeg -hide_banner -loglevel error -y -framerate 30 -start_number 0 -i "$Frames\Frame-%04d.png" -i $Sound -t 29 -c:v libx264 -threads 6 -preset medium -crf 17 -pix_fmt yuv420p -movflags +faststart -c:a aac -b:a 192k -af 'afade=t=in:st=0:d=0.2,afade=t=out:st=28.55:d=0.45' $Movie
+    $Movie = Join-Path $Archive "$Title-Preview.mp4"
+    $Fades = "afade=t=in:st=0:d=0.2,afade=t=out:st=$($Duration - 1).55:d=0.45"
+    & $FFmpeg -hide_banner -loglevel error -y -framerate 30 -start_number 0 -i "$Frames\Frame-%04d.png" -i $Sound -t $Duration -c:v libx264 -threads 6 -preset medium -crf 17 -pix_fmt yuv420p -movflags +faststart -c:a aac -b:a 192k -af $Fades $Movie
     Confirm-PatrolCommand "Gameplay encoding"
     Write-Output "Recorded $Movie"
 }

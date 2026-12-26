@@ -45,7 +45,7 @@ export async function startHosted(file: string): Promise<Hosted> {
   return {
     ...info,
     accept(ws) {
-      if (closed || sockets.size >= 18) return ws.close(1013)
+      if (closed || sockets.size >= 28) return ws.close(1013)
       const id = ++next
       sockets.set(id, ws)
       const hello = setTimeout(() => ws.terminate(), 8_000)
@@ -70,7 +70,7 @@ export async function startHosted(file: string): Promise<Hosted> {
           (first ? data[0] !== 1 : data[0] === 1)
         )
           return ws.close(1008)
-        budget -= data[0] === 3 ? 1 : 6
+        budget -= data[0] === 3 || data[0] === 9 ? 1 : 6
         if (budget < 0) return ws.terminate()
         first = false
         clearTimeout(hello)

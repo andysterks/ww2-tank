@@ -30,6 +30,20 @@ try {
   const res = await fetch(base + '/healthz', { signal })
   const status = await res.json()
   assert.equal(status.ok, true)
+  assert.equal(status.windows, 4)
+  assert.equal(status.ambush, 1)
+  const installer = await fetch(base + '/download', { signal })
+  assert.equal(installer.status, 200)
+  const page = await installer.text()
+  assert.ok(
+    page.includes(
+      'https://github.com/andysterks/ww2-tank/releases/latest/download/ForestPatrol-Launcher.exe'
+    )
+  )
+  assert.ok(page.includes('data:font/woff2;base64,'))
+  const photo = await fetch(base + '/download/forest-patrol.jpg', { signal })
+  assert.equal(photo.headers.get('content-type'), 'image/jpeg')
+  assert.ok((await photo.arrayBuffer()).byteLength > 10000)
   assert.equal(status.revision, process.env.GITHUB_SHA || 'development')
   const web = await fetch(base + '/', { signal })
   assert.equal(web.headers.get('content-encoding'), 'gzip')

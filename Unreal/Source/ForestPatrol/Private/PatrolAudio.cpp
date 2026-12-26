@@ -1,5 +1,6 @@
 #include "PatrolAudio.h"
 #include "PatrolMode.h"
+#include "PatrolScene.h"
 #include "Components/AudioComponent.h"
 #include "Sound/SoundWave.h"
 
@@ -9,7 +10,8 @@ void Soundscape::Start(APatrolTank& Owner)
 {
     const TCHAR* Names[] = {TEXT("medium"),TEXT("tracks"),TEXT("servo"),TEXT("birds"),TEXT("wind"),
         TEXT("gun"),TEXT("impact"),TEXT("explosion"),TEXT("wood"),TEXT("case"),TEXT("reload"),TEXT("bounce"),
-        TEXT("crash"),TEXT("ring"),TEXT("impact"),TEXT("gun")};
+        TEXT("crash"),TEXT("ring"),TEXT("impact"),TEXT("gun"),TEXT("pull"),TEXT("step1"),TEXT("step2"),
+        TEXT("step3"),TEXT("medium"),TEXT("tracks"),TEXT("bolt"),TEXT("step1"),TEXT("step2"),TEXT("step3"),TEXT("gun")};
     static_assert(UE_ARRAY_COUNT(Names)==int(Cue::Count));
     for (int Id=0; Id<int(Cue::Count); ++Id)
     {
@@ -18,7 +20,18 @@ void Soundscape::Start(APatrolTank& Owner)
         ensureAlwaysMsgf(Sound,TEXT("Missing Forest Patrol sound %s."),*Path);
         auto* Channel = NewObject<UAudioComponent>(&Owner);
         Channel->bAutoActivate = false;
-        Channel->bAllowSpatialization = false;
+        const bool World=Id>=int(Cue::EngineWorld);
+        Channel->bAllowSpatialization=World;
+        if (World)
+        {
+            Channel->bOverrideAttenuation=true;
+            FSoundAttenuationSettings Settings;
+            Settings.bAttenuate=false;
+            Settings.bSpatialize=true;
+            Settings.NonSpatializedRadiusStart=240.f;
+            Settings.NonSpatializedRadiusEnd=110.f;
+            Channel->SetAttenuationOverrides(Settings);
+        }
         Channel->SetSound(Sound);
         Channel->SetVolumeMultiplier(.001f);
         Channel->RegisterComponent();
@@ -47,6 +60,7 @@ void Soundscape::Mute(bool Value)
 void Soundscape::Reset()
 {
     CaseDelay = BurstDelay = ImpactGain = CrackDelay = RingTime = 0.;
+    Outside=false;
     for (int Id=int(Cue::Cannon); Id<int(Cue::Count); ++Id)
         if (Clips[Id]) Clips[Id]->Stop();
 }
@@ -120,6 +134,57 @@ void Soundscape::OnEvent(const Sherman& Tank, const Event& What, bool Inside)
     }
 }
 
+void Soundscape::Listen(bool Infantry,Vec Eyes)
+{
+    if (!Infantry && Outside)
+    {
+        Clips[int(Cue::EngineWorld)]->Stop();
+        Clips[int(Cue::TracksWorld)]->Stop();
+    }
+    Outside=Infantry;
+    Position=Eyes;
+}
+
+void Soundscape::Walk(int StepNumber,double Speed,Vec At,double Distance)
+{
+    if (Quiet || Distance>22.) return;
+    const bool Far=Distance>.01;
+    const Cue Sound=Cue(int(Far?Cue::DistantStep1:Cue::Step1)+StepNumber%3);
+    if (Far) Clips[int(Sound)]->SetWorldLocation(Cm(At));
+    const double Strength=Clamp(.05+Speed*.092,.08,.54)*(Far?.54*Clamp(1.-Distance/22.):1.);
+    Play(Sound,float(Strength),float(.91+.053*std::sin(StepNumber*7.62)+.036*Speed));
+}
+
+void Soundscape::OnFootEvent(const Sherman& Tank,const Event& What,Vec Ear,Vec Source,bool OwnShot)
+{
+    if (Quiet) return;
+    const double Range=(Source-Ear).Length();
+    const float Falloff=float(1./(1.+.019*Range));
+    if (What.type==EventType::SmallArms)
+    {
+        Clips[int(Cue::Bolt)]->SetWorldLocation(Cm(Source));
+        Play(Cue::Bolt,OwnShot?.91f:.58f*Falloff);
+    }
+    else if (What.type==EventType::EnemyShot || What.type==EventType::Shot || What.type==EventType::MachineGun)
+    {
+        const bool MG=What.type==EventType::MachineGun;
+        Clips[int(Cue::Report)]->SetWorldLocation(Cm(Source));
+        Play(Cue::Report,(MG?.54f:.98f)*Falloff,MG?1.86f:What.type==EventType::Shot?.86f:What.index<3?1.32f:.96f);
+    }
+    else if (What.type==EventType::Blast)
+    {
+        ImpactGain=Clamp(1.-(What.point-Ear).Length()/186.,.085,.96);
+        BurstDelay=std::max(.017,(What.point-Ear).Length()/343.);
+    }
+    else if (What.type==EventType::Crack && CrackDelay<=0. && (What.point-Ear).Length()<11.)
+    {
+        Play(Cue::Wood,.42f,.89f);
+        CrackDelay=.38;
+    }
+    else if ((What.type==EventType::Deflect || What.type==EventType::Wounded || What.type==EventType::CrewLost) &&
+        (Tank.hull.position-Ear).Length()<71.) Play(Cue::Clank,.62f*Falloff,.66f);
+}
+
 void Soundscape::Update(const Sherman& Tank, bool Inside, double Delta)
 {
     if (Quiet)
@@ -141,9 +206,18 @@ void Soundscape::Update(const Sherman& Tank, bool Inside, double Delta)
         if (Inside) Channel->SetLowPassFilterFrequency(Cutoff);
         if (!Channel->IsPlaying()) Channel->Play();
     };
-    Layer(Cue::Engine,(Inside?.31:.211)+.147*Power,.76+Power*.54,2160.f);
-    Layer(Cue::Tracks,.38*std::sqrt(Motion),.58+Motion*.72,2800.f);
-    Layer(Cue::Servo,.155*Clamp(std::abs(Tank.gun.traverse)/(.39)),.87,3110.f);
+    if (Outside)
+    {
+        const double Distance=(H.position-Position).Length();
+        const double Weight=Clamp(1.-Distance/165.)/(1.+Distance*.039);
+        Clips[int(Cue::EngineWorld)]->SetWorldLocation(Cm(H.position-H.Forward()*1.34));
+        Clips[int(Cue::TracksWorld)]->SetWorldLocation(Cm(H.position));
+        Layer(Cue::EngineWorld,Weight*(.26+.31*Power),.76+Power*.54,2160.f);
+        Layer(Cue::TracksWorld,Weight*.51*std::sqrt(Motion),.58+Motion*.72,2800.f);
+    }
+    Layer(Cue::Engine,Outside?0.:(Inside?.31:.211)+.147*Power,.76+Power*.54,2160.f);
+    Layer(Cue::Tracks,Outside?0.:.38*std::sqrt(Motion),.58+Motion*.72,2800.f);
+    Layer(Cue::Servo,Outside?0.:.155*Clamp(std::abs(Tank.gun.traverse)/(.39)),.87,3110.f);
     Layer(Cue::Birds,Inside?.037:.127,1.,2100.f);
     Layer(Cue::Breeze,Inside?.051:.145,.89,1030.f);
 

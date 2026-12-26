@@ -10,6 +10,8 @@ Sherman tank;
 Battle war;
 Crew team;
 Controls controls;
+Ambush::Match match(land,tank,war);
+bool ambush=false;
 double clockNow=0.;
 uint32_t serial=0;
 std::array<uint8_t,Channel::MaxFrame> packet;
@@ -47,14 +49,17 @@ void roster(int previous)
 #define ROOM(NAME) extern "C" __attribute__((export_name(#NAME)))
 ROOM(version) int version() { return Snapshot::Version; }
 ROOM(address) uint8_t* address() { return packet.data(); }
-ROOM(init) uint32_t init()
+ROOM(init) uint32_t init(int mode,uint32_t seed)
 {
     land.Generate();
-    reset();
+    ambush=mode==1;
+    if (ambush) match.Init(seed);
+    else reset();
     return land.LayoutId();
 }
 ROOM(join) int join()
 {
+    if (ambush) return match.state.active ? -2 : match.Join();
     const int before=commander();
     const int slot=team.Join();
     if (slot>=0) roster(before);
@@ -62,6 +67,12 @@ ROOM(join) int join()
 }
 ROOM(leave) int leave(int slot)
 {
+    if (ambush)
+    {
+        match.Depart(slot);
+        collect();
+        return -1;
+    }
     const int before=commander();
     const int promoted=team.Depart(slot);
     roster(promoted==before ? 0 : before==0 && promoted>0 ? -1 : before);
@@ -69,11 +80,37 @@ ROOM(leave) int leave(int slot)
 }
 ROOM(receive) int receive(int slot, int length)
 {
-    if (slot<0 || slot>2 || team.seats[slot]<0 ||
-        (length!=Channel::MotionSize && length!=Channel::OrderSize)) return -1;
+    if (length!=Channel::MotionSize && length!=Channel::OrderSize) return -1;
     Channel::Input in{{packet.data(),size_t(length)}};
     const int type=in.Byte();
     const uint16_t revision=in.Short();
+    if (ambush)
+    {
+        if (slot<0 || slot>=Ambush::Capacity || !match.state.people[slot].Present()) return -1;
+        if (type==Channel::FootMotion)
+        {
+            Ambush::Input command;
+            if (!in.FootPacket(command)) return -1;
+            match.Move(slot,revision,command);
+        }
+        else if (type==Channel::Motion)
+        {
+            Orders command;
+            if (!in.Sample(command)) return -1;
+            match.Sample(slot,revision,command);
+        }
+        else
+        {
+            const Action action=Action(in.Byte());
+            const Vec data=in.Point();
+            if (type!=Channel::Order || !in.Done() || action>Action::FireFoot) return -1;
+            const bool publish=match.Command(slot,revision,action,data);
+            collect();
+            return publish;
+        }
+        return 0;
+    }
+    if (slot<0 || slot>2 || team.seats[slot]<0) return -1;
     if (revision!=team.revision) return 0;
     if (type==Channel::Motion)
     {
@@ -103,6 +140,15 @@ ROOM(receive) int receive(int slot, int length)
 }
 ROOM(tick) int tick(int steps)
 {
+    if (ambush)
+    {
+        for (int i=0;i<std::min(steps,10) && match.state.active && !match.state.Finished();++i)
+        {
+            match.Advance();
+            collect();
+        }
+        return match.state.active && !match.state.Finished();
+    }
     for (int i=0;i<std::min(steps,10) && team.underway && !war.Finished();++i)
     {
         clockNow+=Step;
@@ -120,14 +166,15 @@ ROOM(effect) int effect()
         return 0;
     }
     Channel::Output out{packet.data()};
-    out.Cue(team.round,effects[nextEffect++]);
+    out.Cue(ambush ? match.state.round : team.round,effects[nextEffect++]);
     return out.size;
 }
 ROOM(frame) int frame(int slot, int baseline)
 {
-    if (slot<0 || slot>2 || team.seats[slot]<0) return 0;
+    if (slot<0 || (ambush ? slot>=Ambush::Capacity || !match.state.people[slot].Present() :
+        slot>2 || team.seats[slot]<0)) return 0;
     Snapshot snapshot{team,++serial,tank.hull,tank.gun,war};
-    const auto bytes=snapshot.Encode(slot);
+    const auto bytes=ambush ? Ambush::Frame{match.state,snapshot}.Encode(slot) : snapshot.Encode(slot);
     if (bytes.empty()) return 0;
     Channel::Output out{packet.data()};
     out.Byte(baseline ? Channel::Baseline : Channel::State);

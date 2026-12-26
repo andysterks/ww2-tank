@@ -2,9 +2,11 @@
 
 ## Windows playtest
 
-[Download the Windows launcher](https://github.com/andysterks/ww2-tank/releases/latest/download/ForestPatrol-Launcher.exe) · [Playtest terms](Unreal/Playtest.txt) · [Controls and build instructions](Unreal/README.md)
+[Windows download and setup](https://tanks.sterkowitz.com/download) · [Direct launcher download](https://github.com/andysterks/ww2-tank/releases/latest/download/ForestPatrol-Launcher.exe) · [Playtest terms](Unreal/Playtest.txt) · [Controls and build instructions](Unreal/README.md)
 
 Open **ForestPatrol-Launcher.exe** on a 64-bit Windows PC. Use this launcher each time you play to get game updates. For online co-op, select **Create online crew**, copy the private code with **C** and have your teammates enter it under **Join crew**. Two or three people share a Sherman. Choose individual stations or overhead cameras before starting. Players need the same Windows version. The browser edition uses separate rooms.
+
+**Ambush** pits 1–3 Sherman crew against 1–3 infantry. Choose **Create Ambush** and share a private code the same way. Everyone plays in first person and has one life to reach or defend the checkpoint in three minutes. To try the infantry controls on your own, choose **Solo mission → Ambush practice**. See [Ambush controls and rules](Unreal/Design/Ambush.md).
 
 ## Browser game
 

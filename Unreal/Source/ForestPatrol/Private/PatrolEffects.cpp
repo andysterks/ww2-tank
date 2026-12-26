@@ -44,6 +44,8 @@ void Scene::Tracers(Art::Mesh& Flames,Vec Camera,double Delta)
     auto Show=[&](Art::Flight& Trail) { Trail.Paint(Flames,Camera); Trail.Age(Delta); };
     for (auto& Round:Shots) Show(Round);
     for (auto& Bullet:Bullets) Show(Bullet);
+    for (auto& Tracer:Belt) Tracer.Paint(Flames,Camera,Delta);
+    SinceBurst+=Delta;
     Art::Mesh Steel;
     for (int I=Flecks.Num()-1;I>=0;--I)
     {
@@ -81,9 +83,10 @@ void Scene::OnEvent(const Field& Land, const Sherman& Tank, const Battle& War, c
     if (What.type==EventType::MachineGun)
     {
         const Vec Source=War.mg.Muzzle(Tank);
-        auto& Tracer=Bullets[MaxEnemies];
-        Tracer.Fire(Source,true);
-        Tracer.Visit(What.point,true);
+        const bool Bright=SinceBurst>.32 || BeltCursor%3==0;
+        Belt[BeltCursor%5].Start(Source,What.point,Bright);
+        BeltCursor=(BeltCursor+1)%15;
+        SinceBurst=0.;
         RoofRecoil=.022;
         Puff(Source,{.04,.05,.46},.161,.053,0xffad3c,true);
         Puff(Source,{.17,.13,.33},.091,.41,0xafafa8);
@@ -162,17 +165,23 @@ void Scene::OnEvent(const Field& Land, const Sherman& Tank, const Battle& War, c
     {
         const Burst Response=Burst(What.amount);
         const bool Bounce=Response==Burst::Ricochet, HE=Response==Burst::HighExplosive;
+        // Keep the pyrotechnics tied to the type of impact. Only kinetic
+        // penetrations gain the extra close-range burst of incandescent metal.
+        const bool Kinetic=!Bounce && !HE && (What.index<0 ||
+            (What.index<War.count && War.units[What.index].kind!=Unit::Rocket));
+        const Vec OriginPoint=What.index>=0 && What.index<War.count?War.units[What.index].p:Tank.hull.position;
+        const double Force=Kinetic?1.+.42*(1.-Smooth(8.,125.,(OriginPoint-What.point).Length())):1.;
         const Vec Out=Direction(What.direction+Pi);
         const Vec P=What.point+Out*.08;
         Light->SetWorldLocation(Cm(P+Out*.19));
-        FlashTime=Bounce?.073:.128;
+        FlashTime=(Bounce?.073:.128)*Force;
         Scatter(P,What.direction,Response);
-        for (int I=0;I<(Bounce?4:HE?26:12);++I)
+        for (int I=0;I<(Bounce?4:HE?26:int(12*Force));++I)
         {
             const Vec V=Direction(Seed.Range(-Pi,Pi),Seed.Range(-.2,1.43))*Seed.Range(.98,5.4)+Out*.84;
             Puff(P,V*.74,Seed.Range(.24,HE?1.3:.73),Seed.Range(.55,HE?2.35:1.45),
                 Bounce?0xaba594:Art::Tint(0x493d33,Seed.Range(.65,1.57)));
-            Puff(P,V,Seed.Range(.31,HE?1.62:.94),Seed.Range(.09,Bounce?.137:.26),
+            Puff(P,V*Force,Seed.Range(.31,HE?1.62:.94)*Force,Seed.Range(.09,Bounce?.137:.26),
                 I%2?0xff7c13:0xffdc7d,true);
         }
         return;

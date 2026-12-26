@@ -69,7 +69,7 @@ struct Prop
     double scale;
     double radius;
     double height;
-    bool broken = false;
+    bool broken = false, barricade = false;
     bool Tree() const { return kind == Kind::Spruce || kind == Kind::Beech || kind == Kind::Sapling; }
     bool Solid() const { return kind == Kind::Spruce || kind == Kind::Beech || kind == Kind::Rock || kind == Kind::Cottage || kind == Kind::Logs; }
 };

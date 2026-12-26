@@ -28,7 +28,7 @@ struct RoofGun
     Vec Eye(const Sherman& tank) const;
     Gunner Lay(const Sherman& tank, Vec target) const;
 };
-enum class Mission : uint8_t { Range, Contact, Patrol };
+enum class Mission : uint8_t { Range, Contact, Patrol, Ambush };
 enum class Outcome : uint8_t { Waiting, Fighting, Won, Lost };
 enum class Unit : uint8_t { Panzer, Rocket, Gun88, Luchs, Panther, Tiger, Sherman };
 enum Fault : uint8_t { TrackFault = 1, EngineFault = 2, TraverseFault = 4 };
@@ -63,6 +63,8 @@ struct Profile
     std::array<int,3> hull, slope, turret;
 };
 const Profile& Stats(Unit type);
+struct ShotStrength { int penetration, power; };
+ShotStrength StrengthAt(Unit gun,double travel);
 struct Penetration
 {
     Plate side;
@@ -101,8 +103,10 @@ struct Enemy
     uint8_t damage = 0;
     Maneuver intent = Maneuver::Hold;
     bool sees = false, inFlight = false;
+    bool player=false, prone=false, rifle=false;
+    double lean=0.;
     Vec projectile, velocity;
-    double flight = 0.;
+    double flight = 0., shotDistance=0.;
     bool Tank() const { return kind!=Unit::Rocket && kind!=Unit::Gun88; }
     bool Up() const { return hp>0; }
     bool Low() const { return intent==Maneuver::Crouched; }
@@ -133,6 +137,7 @@ public:
     double elapsed = 0., sinceHit = 30., repair = 0.;
     Wear wear;
     bool commanderAlive = true, hatchOpen = false;
+    int struckSeats=0;
     RoofGun mg;
     double hatch = 0.;
     bool Exposed() const { return commanderAlive && hatch>.57; }
@@ -158,6 +163,7 @@ public:
     void Advance(Field& world, Sherman& tank);
     Burst Impact(const Field& world, Sherman& tank, const Contact& hit);
     Burst Incoming(Sherman& tank, const Enemy& source, Vec hit, Vec velocity);
+    void RifleShot(const Field& world,Sherman& tank,int index,Vec from,Vec axis);
 
 private:
     Random random{0x123cc986};

@@ -97,8 +97,8 @@ void Battle::OperateMG(const Field& world, Sherman& tank, Gunner request)
     if (mg.state!=MountState::Dismounting)
     {
         const double delta=Wrap(request.bearing-mg.bearing);
-        mg.bearing=Wrap(mg.bearing+Clamp(delta,-Step*1.94,Step*1.94));
-        mg.elevation=Approach(mg.elevation,Clamp(request.elevation,MGDepression,MGElevation),Step*.929);
+        mg.bearing=Wrap(mg.bearing+Clamp(delta,-Step*74.*Deg,Step*74.*Deg));
+        mg.elevation=Approach(mg.elevation,Clamp(request.elevation,MGDepression,MGElevation),Step*39.*Deg);
     }
     if (!mg.Manned())
     {

@@ -61,7 +61,8 @@ void Scene::Armor(DamageView& State,Unit Kind,const Wear& Hits,int Health,uint8 
         Puff(P+Vec{0,0,.06},{0.,-.25,1.5},Wreck?.99:Seed.Range(.21,.44),.48,0xff6812,true);
 }
 
-void Scene::Opposition(const Field& Land, const Battle& War, const Sherman& Tank, bool ObserverView, double Dt)
+void Scene::Opposition(const Field& Land, const Battle& War, const Sherman& Tank, bool ObserverView, double Dt,
+    int Operator,int Gun)
 {
     const auto& H=Tank.hull;
     const FTransform Hull=Transform({H.position,H.yaw,H.pitch.value,H.roll.value});
@@ -108,7 +109,15 @@ void Scene::Opposition(const Field& Land, const Battle& War, const Sherman& Tank
             FallenCrew.AddDefaulted_GetRef().Start(Loss,uint32(Id*137+I+271),&Land);
             UpdateFallen=true;
         }
-        const bool Visible=Id<War.count && (E.p-Tank.hull.position).FlatSq()<Square(158.);
+        const Vec Sight=Operator>=0 ? War.units[Operator].p : Tank.hull.position;
+        const bool Visible=Id<War.count && Id!=Operator && Id!=Gun && (E.p-Sight).FlatSq()<Square(158.);
+        // A single world can now run both mission sets. The same index can
+        // refer to a Panzer, a soldier or a field gun in the next match.
+        if (D.Built && D.Last.kind!=E.kind && Id<War.count)
+        {
+            for (auto* Component:D.Pieces) if (Component) Component->DestroyComponent();
+            D=Defender{};
+        }
         if (!Visible)
         {
             if (D.Visible)
@@ -147,7 +156,8 @@ void Scene::Opposition(const Field& Land, const Battle& War, const Sherman& Tank
         const Enemy& Last=D.Last;
         const bool BaseChanged=!D.Visible || E.hp!=Last.hp || E.members!=Last.members || E.damage!=Last.damage || E.wear!=Last.wear || E.travelled!=Last.travelled ||
             (E.p-Last.p).FlatSq()>.00001 || Last.yaw!=E.yaw || E.intent!=Last.intent;
-        const bool Changed=BaseChanged || Last.aim!=E.aim || Last.elevation!=E.elevation || Last.recoil!=E.recoil;
+        const bool Changed=BaseChanged || Last.aim!=E.aim || Last.elevation!=E.elevation || Last.recoil!=E.recoil ||
+            Last.rifle!=E.rifle || Last.prone!=E.prone || Last.lean!=E.lean;
         if (Changed) Art::Assemble(E,D.Rig);
         if (E.kind!=Unit::Rocket)
         {

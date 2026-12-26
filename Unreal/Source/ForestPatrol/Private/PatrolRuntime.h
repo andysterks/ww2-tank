@@ -3,13 +3,13 @@
 #include "PatrolAudio.h"
 #include "PatrolAim.h"
 #include "PatrolScene.h"
-#include "Simulation/Crew.h"
+#include "Simulation/Practice.h"
 #include "Camera/CameraTypes.h"
 
 class APlayerController;
 class IWebSocket;
 
-enum class EPatrolView : uint8 { Overhead, Driver, Gunner, Commander };
+enum class EPatrolView : uint8 { Overhead, Driver, Gunner, Commander, Foot, Interior };
 enum class EPanel : uint8 { Home, Solo, Join, Pending, Lobby, Game };
 struct FPatrolButton
 {
@@ -38,17 +38,36 @@ struct FPatrolRuntime
     void GoHome(APlayerController& PC);
     void HostRoom(APlayerController& PC);
     void JoinRoom(APlayerController& PC);
-    void Dial(const FString& Code);
+    void Dial(const FString& Code, bool CreateAmbush=false);
     void HangUp();
     void RemoteMessage(const void* Data, SIZE_T Length, SIZE_T Remaining);
     void RemoteSample();
     void RemoteAction(Patrol::Action What, Patrol::Vec Data);
+    bool ReceiveAmbush(const TArray<uint8>& Packet,const TArray<uint16>* Broken);
+    bool AmbushInput(APlayerController& PC,double Dt);
+    void AmbushCamera(Patrol::Vec& Eye,Patrol::Vec& Facing,double& Field,double& Roll,double Dt);
+    void AmbushVisuals(double Dt);
+    bool AmbushCheck(APlayerController& PC);
+    bool AmbushStudy();
+    void StartPractice(bool Repeat=false);
+    void PracticeEvents();
+    void PracticeFrame(double Dt);
+    bool PracticeCheck(APlayerController& PC);
+    bool Studying() const { return AmbushChecking && TestRole==TEXT("Study"); }
+    const Patrol::Ambush::Player& Player() const { return Raid.people[Slot]; }
+    const Patrol::Ambush::Foot& Soldier() const { return Raid.feet[Player().Man()]; }
+    bool OnFoot() const { return Ambushing && Player().Defender(); }
+    bool Out() const { return Ambushing && Player().dead; }
+    bool MovingSeat() const { return Ambushing && Player().next>=0; }
+    bool Clearing() const { return MovingSeat() && Raid.Blocked(Player().next); }
+    double SeatProgress() const;
     bool HostedCheck(APlayerController& PC);
     void FrontInput(APlayerController& PC);
     void ApplyTeam(const Patrol::Crew& Roster);
     void ChooseCamera();
     bool Can(Patrol::Seat Job) const
     {
+        if (Ambushing) return Raid.Can(Slot,int(Job));
         if (Job==Patrol::Seat::Commander && !War.commanderAlive) return false;
         return !Online || Team.Can(Slot,Job);
     }
@@ -82,6 +101,14 @@ struct FPatrolRuntime
     int32 LocalPort=0;
     bool LocalAuthority() const { return Host && !Remote; }
     bool Online=false, Host=false, HasFrame=false, CursorVisible=false, ModeSet=false;
+    bool Ambushing=false, AmbushChecking=false, Exerted=false;
+    Patrol::Ambush::State Raid;
+    Patrol::Ambush::Input FootInput;
+    double StanceEye=0., AimBlend=0., Stride=0., StepsAt=0., KickTime=0., LostTime=0., TurnLag=0., LiftLag=0.;
+    double SeatStart=0., SeatOffset=0.;
+    int Footfalls=0;
+    double OtherSteps[Patrol::Ambush::DefenderCount]{};
+    int NearbySteps=0;
     bool Chart=false;
     int32 Slot=0;
     Patrol::Crew Team;
@@ -114,8 +141,10 @@ struct FPatrolRuntime
     APatrolTank& Owner;
     Patrol::Field Land;
     Patrol::Sherman Tank;
+    TUniquePtr<Patrol::Ambush::Practice> Drill;
     Patrol::Orders Order;
     Patrol::Handwheel TraverseKeys, ElevationKeys;
+    Patrol::PintleAim MountYaw, MountPitch;
     Patrol::Gunner CheckAim;
     Patrol::View::Scene Scenery;
     Patrol::View::Soundscape Sound;

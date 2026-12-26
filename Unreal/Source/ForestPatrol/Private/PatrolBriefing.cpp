@@ -16,7 +16,15 @@ void FOverlay::Buttons() const
         const double U=B.X+21;
         Rect(B.X,B.Y,B.W,B.H,Highlight ? Gold : B.Enabled ? Dark : Ink);
         if (!Highlight) Rect(B.X,B.Y+B.H-1.,B.W,1.,Color(.27f,.33f,.23f,.47f));
-        if (Lobby && (I==1||I==2))
+        if (Lobby && Sim.Ambushing && I>=1 && I<=6)
+        {
+            const bool Yours=Sim.Player().role==I-1;
+            Label(FString::FromInt(I),U-5,V,12,Highlight?Text:Gold,false,true);
+            Label(B.Label,U+16,V,15,B.Enabled?Text:Pale);
+            Label(B.Detail,B.X+B.W-41,V,12,Highlight?Text:Yours?Ready:Ivory,true,true);
+            if (Yours) Rect(B.X,B.Y,4,B.H,Ready);
+        }
+        else if (Lobby && (I==1||I==2))
         {
             Label(B.Detail,U,V-14,10,Highlight?Text:Gold,false,true);
             Label(B.Label,U,V+10,17,Text);
@@ -29,10 +37,10 @@ void FOverlay::Buttons() const
             Label(B.Detail,B.X+B.W-98,V,12,Highlight?Text:Yours?Ready:Ivory,true,true);
             if (Yours) Rect(B.X,B.Y,4,B.H,Ready);
         }
-        else if (Lobby && I==6)
+        else if (Lobby && I==(Sim.Ambushing?7:6))
         {
             Label(B.Label,U,V,15,Text);
-            if (Sim.Remote) Label(B.Detail,U+355,V,19,Highlight?Text:Gold,true,true);
+            if (Sim.Remote || Sim.Ambushing) Label(B.Detail,U+355,V,19,Highlight?Text:Gold,true,true);
             else Label(B.Detail,U+162,V,B.Detail.Len()>30?10:12,Highlight?Text:Gold,false,true);
         }
         else if (Sim.Page==EPanel::Game || Sim.Page==EPanel::Join || Lobby)
@@ -44,6 +52,11 @@ void FOverlay::Buttons() const
             const bool Two=!B.Detail.IsEmpty();
             Label(B.Label,U,V-(Two?10.:0.),Two ? 19 : 16,Text);
             if (Two) Label(B.Detail,U,V+14,12,Sub);
+            if (Sim.Page==EPanel::Home && I==3)
+            {
+                Rect(B.X,B.Y,4,B.H,Highlight?Dark:Gold);
+                Label(TEXT("P V P"),B.X+B.W-68,V-9,11,Highlight?Text:Gold,true,true);
+            }
             if (Highlight)
             {
                 Line(B.X+B.W-35,V-7,B.X+B.W-28,V,Text,2.);
@@ -76,8 +89,9 @@ void FOverlay::Front() const
         const double A=Pi*(.5+.8*I), B=A+.8*Pi;
         Line(U+21+15*std::cos(A),Top-15*std::sin(A),U+21+15*std::cos(B),Top-15*std::sin(B),Gold,1.8);
     }
-    Label(Lobby?TEXT("CREW ROSTER     /     CO-OP"):TEXT("BELGIUM     /     DECEMBER 1944"),U+60,Top,12,Gold,false,true);
-    const TCHAR* PageTitle=Title?TEXT("ARDENNES"):Lobby?TEXT("CREW LOBBY"):
+    const bool Raid=Lobby && Sim.Ambushing;
+    Label(Raid?TEXT("PRIVATE MATCH    /    FIRST PERSON"):Lobby?TEXT("CREW ROSTER     /     CO-OP"):TEXT("BELGIUM     /     DECEMBER 1944"),U+60,Top,12,Gold,false,true);
+    const TCHAR* PageTitle=Title?TEXT("ARDENNES"):Raid?TEXT("AMBUSH"):Lobby?TEXT("CREW LOBBY"):
         Sim.Page==EPanel::Solo?TEXT("SOLO MISSION"):Sim.Page==EPanel::Pending?TEXT("CONNECTING"):TEXT("JOIN CREW");
     Label(PageTitle,U-3,Y-(Title?225.:244.),Title?57:39,Ivory);
     if (Title)
@@ -87,12 +101,12 @@ void FOverlay::Front() const
     }
     else if (Sim.Page==EPanel::Solo)
     {
-        Label(TEXT("One M4A3 Sherman. Take command of all three stations."),U,Y-176,13,Ivory);
-        Label(TEXT("Move or fire when you're ready to begin."),U,Y-148,13,Pale);
+        Label(TEXT("Command a Sherman or practise defending the road."),U,Y-176,13,Ivory);
+        Label(TEXT("Play offline. Press H for controls."),U,Y-148,13,Pale);
     }
     else if (Sim.Page==EPanel::Join)
     {
-        Label(TEXT("Enter the eight characters from the crew lobby."),U,Y-177,14,Ivory);
+        Label(TEXT("Enter the eight characters from either online lobby."),U,Y-177,14,Ivory);
         Label(TEXT("ROOM CODE   /   LAN INVITE"),U,Y-109,11,Gold,false,true);
         Rect(U,Y-84,450,62,Ink);
         Rect(U,Y-23,450,2,Gold);
@@ -107,6 +121,16 @@ void FOverlay::Front() const
         Label(Sim.Online ? TEXT("Synchronising the crew...") : TEXT("Opening a connection..."),U,Y-107,16,Ivory);
         Rect(U,Y-42,438,4,Dark);
         Rect(U+345.*(.5+.5*std::sin(Sim.PageTime*3.14)),Y-42,93,4,Gold);
+    }
+    else if (Raid)
+    {
+        Label(TEXT("Three minutes. One life each. No reinforcements."),U,Y-190,15,Ivory);
+        Label(TEXT("Drive the Sherman to the checkpoint or stop it on the forest road."),U,Y-158,12,Pale);
+        Label(FString::Printf(TEXT("US   /   SHERMAN    %d/3"),Sim.Raid.Count(false)),U,Y-99,12,Gold,false,true);
+        Label(FString::Printf(TEXT("DE   /   DEFENCE    %d/3"),Sim.Raid.Count(true)),U+261,Y-99,12,Gold,false,true);
+        Label(!Sim.Raid.Ready()?TEXT("At least one player on each side is needed to start."):
+            Sim.OnFoot()?TEXT("Use a launcher, a rifle, three shared mines or one of two 88s."):
+            TEXT("Change to an empty station during play with 2, 3 or 4."),U,Y+196,13,Sim.Raid.Ready()?Ivory:Gold);
     }
     else if (Lobby)
     {
@@ -126,6 +150,8 @@ void FOverlay::Front() const
         Rect(U-9,Footer-19,Lobby?538:486,39,Ink);
         Label(Sim.Alert,U,Footer,12,Gold);
     }
+    else if (Raid)
+        Label(TEXT("1-6   POSITION      C   COPY CODE      ESC   LEAVE"),U,Footer,11,Pale,false,true);
     else if (Lobby)
         Label(Sim.Host ? (Sim.Invites.Num()>1 ? TEXT("1-3  SEAT    V  VIEW    A  ADDRESS    C  COPY") :
             TEXT("1-3  SEAT    V  VIEW    C  INVITE    N  DECLINE")) :

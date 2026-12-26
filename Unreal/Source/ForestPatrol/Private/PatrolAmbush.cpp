@@ -1,0 +1,236 @@
+#include "PatrolRuntime.h"
+#include "GameFramework/PlayerController.h"
+#include "InputCoreTypes.h"
+
+using namespace Patrol;
+using namespace Patrol::Ambush;
+
+bool FPatrolRuntime::ReceiveAmbush(const TArray<uint8>& Packet,const TArray<uint16>* Broken)
+{
+    Ambush::Frame Next;
+    int Who=-1;
+    if (!Next.Decode({Packet.GetData(),size_t(Packet.Num())},Who) ||
+        (!Broken && (!HasFrame || Next.state.round!=Raid.round || Who!=Slot))) return false;
+    if (HasFrame && int32(Next.scene.serial-Latest.serial)<=0) return true;
+    const bool StartRound=!HasFrame || Raid.round!=Next.state.round;
+    const bool Leader=HasFrame && !Host && Next.state.host==Who;
+    const int OldGun=OnFoot()?Soldier().gun:-1;
+    const auto Before=Player();
+    Slot=Who;
+    Raid=Next.state;
+    const auto& P=Player();
+    Host=Slot==Raid.host;
+    HasFrame=true;
+    LastReceive=NetTime;
+    Latest=Next.scene;
+    Team.round=Raid.round;
+    Team.revision=Raid.revision;
+    Team.view=TeamView::Stations;
+    Team.mission=Mission::Ambush;
+    Team.underway=Raid.active;
+    if (StartRound)
+    {
+        Open(Raid.active ? EPanel::Game : EPanel::Lobby);
+        Mission=Mission::Ambush;
+        Reset();
+        if (!Raid.active) Menu=Host?0:P.role+1;
+    }
+    if (Broken)
+    {
+        bool Changed=false;
+        for (const uint16 I:*Broken)
+        {
+            if (I>=Land.objects.size()) return false;
+            Changed|=!Land.objects[I].broken;
+            Land.objects[I].broken=true;
+        }
+        if (Changed) Scenery.Reset(Land);
+    }
+    if (Leader)
+    {
+        if (!Raid.active) { Menu=0; Report(TEXT("You now lead this room.")); }
+        else Notice(TEXT("You now lead this room."),2.2f);
+    }
+    if (!Raid.active)
+    {
+        if (StartRound) Latest.Present(Tank,War,0.,true);
+        return true;
+    }
+    const bool Changed=StartRound || Before.next!=P.next || Before.station!=P.station || Before.dead!=P.dead;
+    if (Changed || (Raid.Finished() && !War.Finished()))
+    {
+        Order={};
+        Latest.Present(Tank,War,0.,true);
+        Order.shell=Tank.gun.round;
+        Exerted=false;
+        SeatStart=NetTime;
+        SeatOffset=Raid.Progress(P);
+        Linger=0.;
+        LastSend=-2.;
+        ChooseCamera();
+        if (P.dead || Raid.Finished())
+        {
+            Chart=Paused=false;
+            Menu=0;
+            Sound.Mute(Muted || P.dead);
+        }
+        if (P.dead) LostTime=0.;
+    }
+    if (OnFoot() && (Changed || OldGun!=Soldier().gun))
+    {
+        const auto& Body=Soldier();
+        FootInput={0.,0.,Body.yaw,Body.pitch};
+        if (Body.gun>=0)
+        {
+            const Enemy& Gun=Latest.battle.units[FirstGun+Body.gun];
+            FootInput.yaw=Gun.aim;
+            FootInput.pitch=Gun.elevation;
+        }
+        TurnLag=LiftLag=0.;
+        StanceEye=Body.EyeHeight();
+        StepsAt=Stride=Body.travel;
+    }
+    return true;
+}
+
+double FPatrolRuntime::SeatProgress() const
+{
+    // Interpolate between snapshots, never unlock control until the server
+    // has actually put this survivor in the new seat.
+    if (!MovingSeat()) return 0.;
+    const double Duration=Raid.Duration(Player());
+    const double Local=SeatOffset+(NetTime-SeatStart)/Duration;
+    // Clamped frame times (a stall or a backgrounded window) must not
+    // leave the survivor halfway through the lift when the seat unlocks.
+    const double Confirmed=Raid.Progress(Player());
+    return Clamp(Clamp(Local,Confirmed,Confirmed+.1/Duration));
+}
+
+bool FPatrolRuntime::AmbushInput(APlayerController& PC,double Dt)
+{
+    const auto Tap=[&](FKey K) { return PC.WasInputKeyJustPressed(K); };
+    const auto Held=[&](FKey K) { return PC.IsInputKeyDown(K); };
+    const auto Axis=[&](FKey A,FKey B) { return double(Held(A))-double(Held(B)); };
+    if (!Raid.Fighting() || MovingSeat() || Out()) return true;
+    if (!OnFoot())
+    {
+        const int Target=Tap(EKeys::Two)?0:Tap(EKeys::Three)?1:Tap(EKeys::Four)?2:-1;
+        if (Target>=0 && Target!=Player().station)
+        {
+            if (Raid.Busy(Target)) Notice(TEXT("Station occupied"),1.25f);
+            else
+            {
+                if (AtRoof() && (War.mg.Busy() || War.hatchOpen || War.hatch>.01))
+                    Notice(TEXT("Closing up. Select your station again when below."),2.1f);
+                Submit(Action::Transfer,{double(Target)});
+            }
+        }
+        return false;
+    }
+    if (Tap(EKeys::Tab)) HideUI=!HideUI;
+    if (Tap(EKeys::N)) Chart=!Chart;
+    if (Drill && Tap(EKeys::V))
+    {
+        Drill->hold=!Drill->hold;
+        Notice(Drill->hold ? TEXT("Sherman braking   /   V   Resume") : TEXT("Sherman moving"),1.4f);
+    }
+    const auto& Body=Soldier();
+    const bool Gun=Body.gun>=0;
+    const bool Shift=Held(EKeys::LeftShift)||Held(EKeys::RightShift);
+    auto& Cmd=FootInput;
+    Cmd.forward=Axis(EKeys::W,EKeys::S);
+    Cmd.side=Axis(EKeys::D,EKeys::A);
+    Cmd.lean=Axis(EKeys::E,EKeys::Q);
+    Cmd.aiming=Held(EKeys::RightMouseButton);
+    Cmd.steady=Shift && Cmd.aiming;
+    Cmd.sprint=Shift && !Cmd.aiming;
+    Cmd.use=Held(EKeys::LeftMouseButton);
+    double DX=0.,DY=0.;
+    PC.GetInputMouseDelta(DX,DY);
+    const double Speed=(Gun?.00168:.00218)*(1.-(Gun?.71:.46)*AimBlend)*(Cmd.steady?.61:1.);
+    const double Yaw=DX*Speed+Axis(EKeys::Right,EKeys::Left)*Dt*(Shift?.19:1.36);
+    const double Pitch=DY*Speed+Axis(EKeys::Up,EKeys::Down)*Dt*(Shift?.12:.78);
+    Cmd.yaw=Wrap(Cmd.yaw+Yaw);
+    Cmd.pitch=Clamp(Cmd.pitch+Pitch,Gun?-.14:-1.31,Gun?.32:1.31);
+    TurnLag=Clamp(TurnLag*std::exp(-Dt*13.)+Yaw,-.15,.15);
+    LiftLag=Clamp(LiftLag*std::exp(-Dt*13.)+Pitch,-.16,.16);
+    if (Gun)
+    {
+        const double Center=War.units[FirstGun+Body.gun].yaw;
+        Cmd.yaw=Wrap(Center+Clamp(Wrap(Cmd.yaw-Center),-.89,.89));
+    }
+    if (Tap(EKeys::F))
+    {
+        if (!Gun && Raid.NearGun(War,Player().Man())<0) Notice(TEXT("Move closer to an unmanned gun"),1.25f);
+        else Submit(Action::UseGun);
+    }
+    if (!Gun)
+    {
+        if (Tap(EKeys::C)) Submit(Action::Posture,{Body.stance==Stance::Crouch?0.:1.});
+        if (Tap(EKeys::Z)) Submit(Action::Posture,{Body.stance==Stance::Prone?0.:2.});
+        if (Tap(EKeys::One)) Submit(Action::Equip,{0.});
+        if (Tap(EKeys::Two)) Submit(Action::Equip,{1.});
+        if (Tap(EKeys::Three)) Submit(Action::Equip,{2.});
+        if (Tap(EKeys::R)) Submit(Action::Reload);
+    }
+    if (Tap(EKeys::LeftMouseButton) && !Body.Busy() && (Gun || Body.kit!=Kit::Mine))
+    {
+        if (!Gun && Body.kit==Kit::Launcher && Body.stance==Stance::Prone)
+            Notice(TEXT("Kneel or stand to shoulder the launcher"),1.35f);
+        else if (!Gun && Body.kit==Kit::Launcher && Body.ads<.90)
+            Notice(TEXT("Hold RMB to shoulder the launcher"),1.25f);
+        else
+        {
+            // Send the look sample before the trigger instead of letting
+            // the last mouse movement wait for the next motion packet.
+            RemoteSample();
+            LastSend=NetTime;
+            Submit(Action::FireFoot);
+        }
+    }
+    return true;
+}
+
+void FPatrolRuntime::AmbushCamera(Vec& Eye,Vec& Facing,double& Field,double& Roll,double Dt)
+{
+    if (Mode==EPatrolView::Interior)
+    {
+        const double T=SeatProgress();
+        const double Pull=Clearing()?Smooth(.19,.76,T):0.;
+        const double Dip=std::sin(Pi*T);
+        const double Bob=std::sin(Pi*4.*T)*Dip;
+        Eye={-2.65-.14*Pull+.12*Bob,.052*Bob-.15*Pull,-54.88-.071*Dip-.032*Bob};
+        Facing=Direction(-.05-.081*Pull+.049*Bob,-.285-.25*Pull-.056*Bob);
+        Roll=4.4*Bob-2.8*Dip;
+        Field=64.;
+        return;
+    }
+    const auto& Body=Soldier();
+    const Enemy& Man=War.units[Player().Man()];
+    const double K=1.-std::exp(-Dt*18.);
+    StanceEye+=(Body.EyeHeight()-StanceEye)*K;
+    AimBlend+=(Smooth(0.,1.,Body.ads)-AimBlend)*(1.-std::exp(-Dt*32.));
+    Stride+=(Body.travel-Stride)*K;
+    const double Speed=Clamp(Body.velocity.Length()/3.1);
+    const double Sway=1.-.94*AimBlend;
+    const double StepMotion=Stride*(Body.running?3.55:4.83);
+    const double Kick=KickTime>0.?std::exp(-KickTime*10.)*std::sin(KickTime*32.):0.;
+    const double Jolt=.029*Body.shock*std::sin(Clock*48.);
+    if (Body.gun>=0)
+    {
+        const Enemy& Gun=War.units[FirstGun+Body.gun];
+        Eye=GunEye(Gun)+(Direction(Gun.aim).Right()*.483-Direction(Gun.aim)*.68+Vec{0.,0.,.611})*(1.-AimBlend);
+        Facing=Direction(Gun.aim,Gun.elevation+.059*Kick+Jolt-.088*(1.-AimBlend));
+        Field=51.-33.*AimBlend;
+        Roll=Kick*1.1;
+        return;
+    }
+    const double Steady=FootInput.steady && !Body.winded && Body.ads>.95?.32:1.;
+    const Vec Side=Direction(FootInput.yaw).Right();
+    Eye=Man.p+Side*(Body.lean+.018*Speed*std::sin(StepMotion)*Sway)+
+        Vec{0,0,StanceEye-.14*std::abs(Body.lean)+Speed*Sway*.024*std::sin(2.*StepMotion)};
+    const double Vertical=FootInput.pitch+WeaponSway(Body,War.elapsed,false)*AimBlend*Steady+.048*Kick+Jolt;
+    Facing=Direction(FootInput.yaw+WeaponSway(Body,War.elapsed,true)*AimBlend*Steady,Vertical);
+    Roll=Body.lean*24.+Speed*Sway*.63*std::sin(StepMotion)+Jolt*57.+Kick;
+    Field=62.-AimBlend*(Body.kit==Kit::Rifle?26.:20.)+4.*Speed*Sway;
+}

@@ -1,0 +1,148 @@
+#pragma once
+
+#include "Crew.h"
+
+// Time, seat changes, player movement and all combat are resolved by the
+// same portable simulation on the game server and in the native tests.
+namespace Patrol::Ambush
+{
+constexpr int Capacity=6, DefenderCount=3, GunCount=2, MineCount=3;
+constexpr int RoundTicks=18000, ReadyTicks=400;
+constexpr int FirstGun=DefenderCount;
+constexpr double StartRoad=-26., FinishRoad=396., FinishRadius=8.25;
+constexpr double ChangeSeconds=1.8, ClearSeconds=5.4, PlantSeconds=2.65;
+constexpr double MountFieldGun=1.3, LeaveFieldGun=.95, RocketLoad=4.8, RifleLoad=3.15;
+constexpr int RocketCount=3, Magazine=5;
+constexpr double EyeStand=1.595, EyeCrouch=1.014, EyeProne=.405;
+enum class Stance : uint8_t { Stand, Crouch, Prone };
+enum class Kit : uint8_t { Launcher, Rifle, Mine };
+enum class Result : uint8_t { Playing, Reached, Destroyed, NoCrew, Time };
+enum class Task : uint8_t { None, Equip, Reload, Plant, Mount, Leave };
+
+struct Input
+{
+    double forward=0., side=0., yaw=0., pitch=0., lean=0.;
+    bool sprint=false, aiming=false, use=false, steady=false;
+};
+
+struct Foot
+{
+    Stance stance=Stance::Stand;
+    Kit kit=Kit::Launcher;
+    Task task=Task::None;
+    int gun=-1, target=-1;
+    int rockets=RocketCount, rounds=Magazine, clips=2;
+    bool loaded=true, running=false;
+    double remaining=0., delay=0., ads=0., lean=0., breath=1., travel=0.;
+    double yaw=0., pitch=0., winded=0., shock=0.;
+    Vec velocity, plant;
+    double EyeHeight() const;
+    double Duration() const;
+    bool Busy() const { return task!=Task::None; }
+};
+
+struct Mine
+{
+    Vec p;
+    bool active=false;
+    double arming=0.;
+};
+struct Player
+{
+    // The assigned lobby role is a stable identity for one round. Moving to
+    // an unoccupied station never spawns another crewman.
+    int role=-1, station=-1, next=-1;
+    double transfer=0.;
+    bool dead=false;
+    bool Present() const { return role>=0; }
+    bool Alive() const { return Present() && !dead; }
+    bool Defender() const { return role>=3; }
+    int Man() const { return role-3; }
+};
+struct State
+{
+    std::array<Player,Capacity> people{};
+    std::array<Foot,DefenderCount> feet{};
+    std::array<Mine,MineCount> mines{};
+    int host=0, bodies=0, used=0, ticks=0, ready=0;
+    uint16_t round=1, revision=1;
+    uint32_t seed=0;
+    bool active=false;
+    Result result=Result::Playing;
+    bool Finished() const { return result!=Result::Playing; }
+    bool Fighting() const { return active && !ready && !Finished(); }
+    int Count(bool defenders,bool living=false) const;
+    bool Ready() const { return !active && Count(true)>0 && Count(false)>0; }
+    int AtRole(int role) const;
+    int AtStation(int station) const;
+    bool Can(int slot,int station) const;
+    bool Blocked(int station) const { return station>=0 && station<3 && (bodies&(1<<station)); }
+    double Duration(const Player& p) const { return Blocked(p.next) ? ClearSeconds : ChangeSeconds; }
+    bool Busy(int station) const;
+    int Gunner(int gun) const;
+    int NearGun(const Battle& war,int id) const;
+    int Seconds() const { return (RoundTicks-ticks+99)/100; }
+    double Progress(const Player& p) const { return p.next<0 ? 0. : Clamp(1.-p.transfer/Duration(p)); }
+    bool Valid(int slot) const;
+};
+
+// Extra geometry is appended after the shared forest, leaving the co-op
+// layout ID and scenery indices unchanged for existing players.
+void AddBarricades(Field& world);
+double RoadAt(Vec p);
+Vec FootEye(const Enemy& man,const Foot& body);
+Vec GunEye(const Enemy& gun);
+Vec MinePoint(const Enemy& man);
+bool CanPlant(const Field& world,const State& state,Vec point);
+bool ClearGround(const Field& world,Vec p,double radius);
+double WeaponSway(const Foot& body,double clock,bool side);
+void Walk(const Field& world,const Battle& battle,const Sherman& tank,Enemy& man,
+          Foot& body,const Input& input,double dt);
+
+// Each socket has its own command cache, independent of station. Commands
+// expire quickly and a dead or transferring player never contributes input.
+struct Control
+{
+    Orders tank;
+    Input foot;
+    int received=-100;
+};
+struct Match
+{
+    Field& land;
+    Sherman& tank;
+    Battle& war;
+    State state;
+    std::array<Control,Capacity> controls{};
+    Random dice{1};
+    Match(Field& world,Sherman& vehicle,Battle& battle) : land(world),tank(vehicle),war(battle) {}
+    void Init(uint32_t seed);
+    int Join();
+    void Depart(int slot);
+    bool Command(int slot,uint16_t revision,Action action,Vec data={});
+    void Sample(int slot,uint16_t revision,const Orders& orders);
+    void Move(int slot,uint16_t revision,const Input& input);
+    void Advance();
+    void Kill(int slot);
+    void Restart(bool launch);
+private:
+    void Arrange();
+    void ClearControls(int slot);
+    void Transfer(int slot,int target);
+    void ControlFoot(int slot,Action action,int option);
+    void StepFoot(int slot);
+    void Shoot(int slot);
+    void StepMines();
+    void Finish(Result why);
+};
+
+// The regular co-op packet stays unchanged. Ambush includes its own roster
+// and timed infantry state followed by the existing vehicle/impact data.
+struct Frame
+{
+    State state;
+    Snapshot scene;
+    std::vector<uint8_t> Encode(int slot) const;
+    bool Decode(std::span<const uint8_t> bytes,int& slot);
+};
+}

@@ -6,7 +6,7 @@ import { parentPort } from 'node:worker_threads'
 interface Simulation {
   memory: WebAssembly.Memory
   _initialize(): void
-  init(): number
+  init(mode: number, seed: number): number
   version(): number
   address(): number
   join(): number
@@ -29,6 +29,7 @@ export interface Reply {
 
 interface Room {
   sim: Simulation
+  ambush: boolean
   code: string
   slots: number[]
   advanced: number
@@ -43,14 +44,16 @@ const hello = 1,
   leave = 2,
   motion = 3,
   command = 4,
-  error = 8
+  error = 8,
+  footMotion = 9
 const mismatch = 1,
   missing = 2,
   full = 3,
   capacity = 4,
   expired = 5,
   unavailable = 6,
-  invalid = 7
+  invalid = 7,
+  underway = 8
 
 const trap = () => {
   throw Error('Unexpected libc host call')
@@ -68,7 +71,7 @@ export function serveRooms(bytes: Uint8Array<ArrayBuffer>) {
   const port = parentPort!
   const module = new WebAssembly.Module(bytes)
   const probe = load(module)
-  const layout = probe.init() >>> 0
+  const layout = probe.init(0, 1) >>> 0
   const version = probe.version()
   const rooms = new Map<string, Room>()
   const assigned = new Map<number, Room>()
@@ -116,17 +119,24 @@ export function serveRooms(bytes: Uint8Array<ArrayBuffer>) {
     effects(room)
   }
   function admit(id: number, data: Uint8Array) {
-    if (data[0] !== hello || (data.length !== 6 && data.length !== 14)) return reject(id, invalid)
+    // Existing clients speak the original six-byte greeting. New clients
+    // announce support for Ambush before the optional eight-byte room code.
+    const extended = data.length === 7 || data.length === 15
+    if (data[0] !== hello || (!extended && data.length !== 6 && data.length !== 14))
+      return reject(id, invalid)
+    if (extended && data[6] !== 32 && (data[6] !== 33 || data.length !== 7)) return reject(id, invalid)
     const view = new DataView(data.buffer, data.byteOffset, data.length)
     if (data[1] !== version || view.getUint32(2, true) !== layout) return reject(id, mismatch)
     const now = performance.now()
-    let code = Buffer.from(data.subarray(6)).toString('latin1')
+    let code = Buffer.from(data.subarray(extended ? 7 : 6)).toString('latin1')
     let room: Room
     if (code) {
       const found = rooms.get(code)
       if (!found) return reject(id, missing)
+      if (found.ambush && !extended) return reject(id, mismatch)
       room = found
       const slot = room.sim.join()
+      if (slot === -2) return reject(id, underway)
       if (slot < 0) return reject(id, full)
       room.slots[slot] = id
     } else {
@@ -135,13 +145,24 @@ export function serveRooms(bytes: Uint8Array<ArrayBuffer>) {
         code = Array.from(randomBytes(8), (n) => alphabet[n & 31]).join('')
       } while (rooms.has(code))
       const sim = load(module)
-      if (sim.init() >>> 0 !== layout) return reject(id, unavailable)
-      room = { sim, code, slots: [id, 0, 0], published: 0, advanced: now, idle: now, active: false }
+      const ambush = extended && data[6] === 33
+      if (sim.init(Number(ambush), randomBytes(4).readUInt32LE()) >>> 0 !== layout)
+        return reject(id, unavailable)
+      room = {
+        sim,
+        ambush,
+        code,
+        slots: ambush ? [id, 0, 0, 0, 0, 0] : [id, 0, 0],
+        published: 0,
+        advanced: now,
+        idle: now,
+        active: false,
+      }
       rooms.set(code, room)
     }
     room.idle = now
     assigned.set(id, room)
-    reply({ id, bytes: Uint8Array.of(hello, version, ...Buffer.from(code)) })
+    reply({ id, bytes: Uint8Array.of(hello, version, ...Buffer.from(code), ...(room.ambush ? [33] : [])) })
     publish(room, true)
     effects(room)
   }
@@ -154,7 +175,8 @@ export function serveRooms(bytes: Uint8Array<ArrayBuffer>) {
         return
       }
       if (!room) return admit(id, bytes)
-      if ((bytes[0] !== motion || bytes.length !== 28) && (bytes[0] !== command || bytes.length !== 16))
+      const sample = bytes[0] === motion || (room.ambush && bytes[0] === footMotion)
+      if ((!sample || bytes.length !== 28) && (bytes[0] !== command || bytes.length !== 16))
         return reject(id, invalid)
       new Uint8Array(room.sim.memory.buffer, room.sim.address(), bytes.length).set(bytes)
       const result = room.sim.receive(room.slots.indexOf(id), bytes.length)

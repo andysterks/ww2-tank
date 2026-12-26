@@ -29,18 +29,20 @@ TArray<FPatrolButton> FPatrolRuntime::Buttons() const
     }
     else if (Page==EPanel::Home)
     {
-        Add(80,-92,438,65,TEXT("Solo mission"),TEXT("Command all three stations"));
-        Add(80,-19,438,65,TEXT("Create online crew"),TEXT("Get a private code for up to three players"));
-        Add(80,54,438,65,TEXT("Join crew"),TEXT("Enter a room code or paste a LAN invite"));
-        Add(80,127,438,49,TEXT("Practice range"));
-        Add(80,184,438,49,TEXT("Host LAN game"));
-        Add(80,241,438,49,TEXT("Exit game"));
+        Add(80,-99,438,60,TEXT("Solo mission"),TEXT("Tank missions and Ambush practice on foot"));
+        Add(80,-32,438,60,TEXT("Create online crew"),TEXT("Co-op   /   Share a Sherman with up to two friends"));
+        Add(80,35,438,60,TEXT("Join crew"),TEXT("Enter a co-op or Ambush code, or a LAN invite"));
+        Add(80,102,438,60,TEXT("Create Ambush"),TEXT("2-6 players   /   Tank vs infantry   /   One life"));
+        Add(80,169,438,42,TEXT("Practice range"));
+        Add(80,218,438,42,TEXT("Host LAN game"));
+        Add(80,267,438,42,TEXT("Exit game"));
     }
     else if (Page==EPanel::Solo)
     {
-        Add(80,-74,468,84,TEXT("First Contact"),TEXT("Training engagement   /   One Panzer IV"));
-        Add(80,22,468,84,TEXT("Forest Patrol"),TEXT("Seven positions   /   Mixed opposition"));
-        Add(80,140,468,54,TEXT("Back"));
+        Add(80,-103,468,78,TEXT("First Contact"),TEXT("Training engagement   /   One Panzer IV"));
+        Add(80,-15,468,78,TEXT("Forest Patrol"),TEXT("Seven positions   /   Mixed opposition"));
+        Add(80,73,468,78,TEXT("Ambush practice"),TEXT("On foot   /   A moving Sherman   /   Offline"));
+        Add(80,169,468,54,TEXT("Back"));
     }
     else if (Page==EPanel::Join)
     {
@@ -49,6 +51,19 @@ TArray<FPatrolButton> FPatrolRuntime::Buttons() const
         Add(80,124,450,50,TEXT("Back"));
     }
     else if (Page==EPanel::Pending) Add(80,74,438,56,TEXT("Cancel"));
+    else if (Page==EPanel::Lobby && Ambushing)
+    {
+        Add(80,234,344,55,Host ? TEXT("Start Ambush") : TEXT("Waiting for host"),{},Host && Raid.Ready());
+        const TCHAR* Titles[]={TEXT("Driver"),TEXT("Gunner"),TEXT("Commander"),TEXT("Infantry I"),TEXT("Infantry II"),TEXT("Infantry III")};
+        for (int I=0;I<Ambush::Capacity;++I)
+        {
+            const int Who=Raid.AtRole(I);
+            Add(80+(I/3)*261.,-75+(I%3)*57.,254,50,Titles[I],Who<0?TEXT("Open"):Who==Slot?TEXT("You"):
+                Who==Raid.host?TEXT("Host"):FString::Printf(TEXT("P%d"),Who+1),Who<0 || Who==Slot);
+        }
+        Add(80,112,515,53,TEXT("Copy room code"),Invite);
+        Add(435,234,160,55,TEXT("Leave"));
+    }
     else if (Page==EPanel::Lobby)
     {
         Add(80,225,344,58,Host ? TEXT("Start mission") : TEXT("Waiting for host"),{},Host);
@@ -78,14 +93,16 @@ void FPatrolRuntime::Activate(APlayerController& PC, int32 Which)
             if (Which==0) Open(EPanel::Solo);
             if (Which==1) Dial({});
             if (Which==2) Open(EPanel::Join);
-            if (Which==3) Play(Mission::Range);
-            if (Which==4) HostRoom(PC);
-            if (Which==5) UKismetSystemLibrary::QuitGame(&Owner,&PC,EQuitPreference::Quit,false);
+            if (Which==3) Dial({},true);
+            if (Which==4) Play(Mission::Range);
+            if (Which==5) HostRoom(PC);
+            if (Which==6) UKismetSystemLibrary::QuitGame(&Owner,&PC,EQuitPreference::Quit,false);
             break;
         case EPanel::Solo:
             if (Which==0) Play(Mission::Contact);
             if (Which==1) Play(Mission::Patrol);
-            if (Which==2) Open(EPanel::Home);
+            if (Which==2) StartPractice();
+            if (Which==3) Open(EPanel::Home);
             break;
         case EPanel::Join:
             if (Which==0) JoinRoom(PC);
@@ -100,6 +117,18 @@ void FPatrolRuntime::Activate(APlayerController& PC, int32 Which)
             break;
         case EPanel::Pending: GoHome(PC); break;
         case EPanel::Lobby:
+            if (Ambushing)
+            {
+                if (Which==0 && Host && Raid.Ready()) Submit(Action::Start);
+                if (Which>=1 && Which<=6) Submit(Action::Choose,{double(Which-1)});
+                if (Which==7)
+                {
+                    FPlatformApplicationMisc::ClipboardCopy(*Invite);
+                    Report(TEXT("Code copied. Friends can use it in Join crew."));
+                }
+                if (Which==8) GoHome(PC);
+                break;
+            }
             if (Which==0 && Host) Submit(Action::Start);
             if (Which==1 && Host) Submit(Action::ToggleMission);
             if (Which==2 && Host) Submit(Action::ToggleView);
@@ -118,6 +147,7 @@ void FPatrolRuntime::Activate(APlayerController& PC, int32 Which)
         case EPanel::Game:
             if (DeathTime<.48) return;
             if (Which!=0 || (Online && !Host)) GoHome(PC);
+            else if (Drill) StartPractice(true);
             else if (Host) Submit(Action::Lobby);
             else Reset();
             break;
@@ -154,8 +184,8 @@ void FPatrolRuntime::FrontInput(APlayerController& PC)
     if (Tap(EKeys::Escape))
     {
         if (Page==EPanel::Solo || Page==EPanel::Join) Open(EPanel::Home);
-        else if (Page==EPanel::Home) Menu=5;
-        else if (Page==EPanel::Lobby) Menu=7;
+        else if (Page==EPanel::Home) Menu=6;
+        else if (Page==EPanel::Lobby) Menu=Ambushing?8:7;
         else if (Page==EPanel::Game && Host) Submit(Action::Lobby);
         else GoHome(PC);
         return;
@@ -193,7 +223,13 @@ void FPatrolRuntime::FrontInput(APlayerController& PC)
             Sound.Mute(Muted);
             Report(Muted?TEXT("Sound off"):TEXT("Sound on"));
         }
-        if (Page==EPanel::Lobby)
+        if (Page==EPanel::Lobby && Ambushing)
+        {
+            const FKey Roles[]={EKeys::One,EKeys::Two,EKeys::Three,EKeys::Four,EKeys::Five,EKeys::Six};
+            for (int I=0;I<6;++I) if (Tap(Roles[I])) Activate(PC,I+1);
+            if (Tap(EKeys::C)) Activate(PC,7);
+        }
+        else if (Page==EPanel::Lobby)
         {
             if (Tap(EKeys::One)) Submit(Action::Choose,{0.});
             if (Tap(EKeys::Two)) Submit(Action::Choose,{1.});
@@ -211,7 +247,7 @@ void FPatrolRuntime::FrontInput(APlayerController& PC)
             }
             if (Tap(EKeys::V) && Host) Submit(Action::ToggleView);
         }
-        if (Page==EPanel::Game && Tap(EKeys::R) && DeathTime>.48)
+        if (Page==EPanel::Game && !Ambushing && Tap(EKeys::R) && DeathTime>.48)
         {
             if (Host) Submit(Action::Start);
             if (!Online) Reset();

@@ -8,7 +8,8 @@ enum class Seat : uint8_t { Driver, Gunner, Commander };
 enum class TeamView : uint8_t { Stations, Overhead };
 enum class Action : uint8_t
 {
-    Choose, Decline, ToggleMission, ToggleView, Start, Lobby, Shoot, Change, Mark, Clear, Hatch, Mount
+    Choose, Decline, ToggleMission, ToggleView, Start, Lobby, Shoot, Change, Mark, Clear, Hatch, Mount,
+    Transfer, UseGun, Reload, Equip, Posture, FireFoot
 };
 void CommanderOrder(Battle& war, Field& world, Sherman& tank, Action action, Vec data);
 

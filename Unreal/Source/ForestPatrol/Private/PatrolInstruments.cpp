@@ -49,8 +49,8 @@ void FOverlay::Binoculars() const
     Line(X+10,Y,X+R*.571,Y,Cross,1.8);
     Line(X,Y+9,X,Y+27,Cross,2.);
     Ring(X,Y,4.,Cross,1.8);
-    Rect(X-1.5,Y-1.5,3.,3.,Sim.IsHit?Red:Gold);
-    Label(FString::Printf(TEXT("%.0fx    %03d m"),Sim.Zoom,int32(FMath::RoundToInt(Sim.Range))),X,Y+R*.557,13,Gold,true,true);
+    if (!Sim.Ambushing)
+        Label(FString::Printf(TEXT("%.0fx    %03d m"),Sim.Zoom,int32(FMath::RoundToInt(Sim.Range))),X,Y+R*.557,13,Gold,true,true);
 }
 
 void FOverlay::Targets() const
@@ -294,7 +294,7 @@ void FOverlay::MissionHUD() const
         Label(Sim.Watching()?TEXT("COMMANDER LOST    /    SPECTATING"):TEXT("COMMANDER LOST"),X,153,12,Red,true,true);
     else if (War.Exposed()) Label(TEXT("COMMANDER EXPOSED"),X,153,11,Gold,true,true);
     const TCHAR* Help=Sim.Watching() ? TEXT("V  Watch driver or gunner     N  Map     H  Help") :
-        Roof ? (War.mg.Manned()?TEXT("Mouse  Aim   Hold LMB  Fire   E  Dismount   J  Mark"):
+        Roof ? (War.mg.Manned()?TEXT("Mouse  Aim   Shift  Fine   LMB  Fire   E  Leave   J  Mark"):
             TEXT("Exposed until clear of the gun    O  Take cover")) :
         Scout ? TEXT("E  Mount .50   O  Close   RMB  Binoculars   F  Mark") :
         Driver ? TEXT("WASD  Drive   Space  Brake   T  Repair   N  Map   H  Help") :

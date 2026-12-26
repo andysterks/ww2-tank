@@ -1,0 +1,481 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Forest Patrol · Download for Windows</title>
+    <meta name="theme-color" content="#101915" />
+    <meta
+      name="description"
+      content="Command a Sherman with friends in the Ardennes. Download the free Windows playtest and join a private room with a code."
+    />
+    <meta property="og:title" content="Ardennes · Forest Patrol" />
+    <meta
+      property="og:description"
+      content="Grab a seat in the Sherman or hold the road on foot. Free Windows playtest for up to six players."
+    />
+    <meta property="og:image" content="https://tanks.sterkowitz.com/download/forest-patrol.jpg" />
+    <meta property="og:image:width" content="1600" />
+    <meta property="og:image:height" content="900" />
+    <meta property="og:url" content="https://tanks.sterkowitz.com/download" />
+    <meta property="og:type" content="website" />
+    <link
+      rel="icon"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 44 44'%3E%3Ccircle cx='22' cy='22' r='21' fill='%23101915'/%3E%3Cpath fill='%23ffce66' d='M22 5l4 13h14l-11 8 4 13-11-8-11 8 4-13-11-8h14Z'/%3E%3C/svg%3E"
+    />
+    <style>
+      /* typefaces */
+      :root {
+        color-scheme: dark;
+        --green: #101915;
+        --paper: #f4f0df;
+        --highlight: #ffcd66;
+        --dim: #c1c7b9;
+        --rule: #cbd7bf3a;
+        --type: 500 13px/1.45 ibm-plex-mono, monospace;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        background: var(--green);
+        color: var(--paper);
+        font:
+          16px/1.56 'Segoe UI',
+          Arial,
+          sans-serif;
+      }
+      a {
+        color: inherit;
+        text-underline-offset: 4px;
+      }
+      a:hover {
+        color: var(--highlight);
+      }
+      a:focus-visible {
+        outline: 3px solid white;
+        outline-offset: 5px;
+      }
+      .wrap {
+        width: min(88%, 1480px);
+        margin: auto;
+      }
+      .hero {
+        position: relative;
+        isolation: isolate;
+        overflow: hidden;
+        min-height: clamp(635px, 74svh, 930px);
+        display: flex;
+        flex-direction: column;
+      }
+      .scene {
+        position: absolute;
+        z-index: -2;
+        width: 81%;
+        height: 100%;
+        right: -9%;
+        top: 0;
+        object-fit: cover;
+        object-position: 50% center;
+      }
+      .hero::before {
+        content: '';
+        position: absolute;
+        inset: 0;
+        z-index: -1;
+        background:
+          linear-gradient(90deg, var(--green) 0 28%, #101915e0 34%, #10191544 54%, #10191500 67%),
+          linear-gradient(#0c170fd4 0%, transparent 28%, transparent 71%, var(--green));
+      }
+      header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        height: 94px;
+        border-bottom: 1px solid var(--rule);
+        flex-shrink: 0;
+      }
+      header.wrap {
+        margin-block: 0;
+      }
+      .brand,
+      .kicker,
+      .secondary,
+      .build,
+      .caption {
+        font: var(--type);
+        text-transform: uppercase;
+        letter-spacing: 0.11em;
+      }
+      .brand,
+      .secondary,
+      .cta,
+      .kicker,
+      .caption {
+        display: flex;
+        align-items: center;
+      }
+      .brand {
+        gap: 13px;
+        letter-spacing: 0.2em;
+        font-size: 15px;
+      }
+      .brand svg {
+        width: 38px;
+        height: 38px;
+        color: var(--highlight);
+      }
+      .secondary {
+        font-size: 12px;
+        gap: 13px;
+        text-decoration: none;
+      }
+      .secondary svg,
+      .cta svg {
+        stroke: currentColor;
+        fill: none;
+        stroke-width: 2;
+        width: 18px;
+        height: 18px;
+      }
+      .intro {
+        padding: 52px 0 64px;
+      }
+      .kicker {
+        color: var(--highlight);
+        gap: 15px;
+        font-size: 12px;
+      }
+      .kicker::before {
+        content: '';
+        width: 32px;
+        height: 2px;
+        background: var(--highlight);
+      }
+      h1,
+      h2 {
+        font-family: barlow-condensed, Impact, sans-serif;
+        font-weight: 800;
+        text-transform: uppercase;
+      }
+      h1 {
+        font-size: clamp(108px, 10vw, 171px);
+        line-height: 0.805;
+        letter-spacing: -0.018em;
+        margin: 22px 0 28px -0.027em;
+      }
+      h1 span {
+        display: block;
+      }
+      .pitch {
+        color: var(--paper);
+        font-size: clamp(16px, 1.18vw, 20px);
+        max-width: 27em;
+        margin: 0 0 28px;
+        text-wrap: pretty;
+      }
+      .cta {
+        background: var(--highlight);
+        color: #131d16;
+        padding: 19px 28px;
+        justify-content: center;
+        gap: 22px;
+        width: fit-content;
+        border-radius: 3px;
+        line-height: 1.2;
+        font-weight: 700;
+        font-size: 18px;
+        text-decoration: none;
+        transition: background 0.15s;
+      }
+      .cta:hover {
+        background: #ffe0a1;
+        color: #111914;
+      }
+      .cta svg {
+        width: 22px;
+        height: 22px;
+      }
+      .build {
+        color: var(--dim);
+        letter-spacing: 0.02em;
+        text-transform: none;
+        font-size: 12px;
+        margin: 15px 0 0;
+      }
+      .caption {
+        position: absolute;
+        bottom: 43px;
+        right: 6%;
+        font-size: 11px;
+        color: #f4efdf;
+        gap: 13px;
+      }
+      .caption::before {
+        content: '';
+        width: 34px;
+        height: 1px;
+        background: var(--highlight);
+      }
+      ol {
+        display: grid;
+        grid-template-columns: repeat(3, 1fr);
+        list-style: none;
+        border-block: 1px solid var(--rule);
+        padding: 36px 0;
+        margin: 0;
+      }
+      li {
+        position: relative;
+        padding: 0 7% 0 calc(7% + 44px);
+      }
+      li:first-child {
+        padding-left: 44px;
+      }
+      li + li {
+        border-left: 1px solid var(--rule);
+      }
+      li:last-child {
+        padding-right: 0;
+      }
+      .index {
+        position: absolute;
+        margin-left: -44px;
+        top: 7px;
+        font: var(--type);
+        color: var(--highlight);
+      }
+      h2 {
+        font-size: 25px;
+        letter-spacing: 0.024em;
+        margin: 0 0 9px;
+        line-height: 1.2;
+      }
+      li p {
+        font-size: 15px;
+        margin: 0;
+        color: var(--dim);
+        max-width: 33em;
+      }
+      strong {
+        color: var(--paper);
+        font-weight: 600;
+      }
+      footer {
+        display: flex;
+        gap: 24px;
+        align-items: center;
+        justify-content: space-between;
+        padding: 25px 0 33px;
+        color: var(--dim);
+        font-size: 13px;
+      }
+      footer p {
+        margin: 0;
+        text-wrap: pretty;
+      }
+      footer nav {
+        display: flex;
+        gap: 18px;
+        flex-shrink: 0;
+      }
+      @media (max-width: 1050px) {
+        .scene {
+          width: 87%;
+          right: -13%;
+        }
+        .hero::before {
+          background:
+            linear-gradient(90deg, var(--green) 0 26%, #101915aa 41%, transparent 72%),
+            linear-gradient(#0c170fda 0%, transparent 31%, transparent 60%, var(--green));
+        }
+        .pitch {
+          max-width: 22em;
+        }
+        li {
+          padding-inline: calc(5% + 36px) 5%;
+        }
+        .caption {
+          font-size: 10px;
+        }
+      }
+      @media (max-width: 800px) {
+        .hero {
+          min-height: auto;
+        }
+        .scene {
+          top: 0;
+          right: 0;
+          width: 100%;
+          height: clamp(315px, 72vw, 470px);
+          object-position: center;
+        }
+        .hero::before {
+          background: linear-gradient(
+            #091711ee 0,
+            transparent 117px,
+            transparent clamp(145px, 41vw, 320px),
+            var(--green) clamp(310px, 72vw, 470px)
+          );
+        }
+        header {
+          height: 73px;
+        }
+        .brand {
+          font-size: 13px;
+          gap: 9px;
+        }
+        .brand svg {
+          width: 31px;
+          height: 31px;
+        }
+        .secondary {
+          font-size: 10px;
+          gap: 6px;
+        }
+        .caption {
+          display: none;
+        }
+        .intro {
+          padding: clamp(171px, 44vw, 272px) 0 35px;
+        }
+        .kicker {
+          font-size: 11px;
+        }
+        h1 {
+          font-size: clamp(53px, 13.4vw, 94px);
+          margin: 17px 0 20px;
+        }
+        h1 span {
+          display: inline;
+        }
+        .pitch {
+          max-width: 32em;
+          margin-bottom: 21px;
+        }
+        .build {
+          font-size: 11px;
+        }
+        ol {
+          grid-template-columns: 1fr;
+          gap: 27px;
+          padding: 31px 0;
+        }
+        li,
+        li:first-child {
+          padding-left: 43px;
+        }
+        li + li {
+          border: 0;
+        }
+        footer {
+          align-items: start;
+          flex-direction: column;
+          gap: 14px;
+        }
+      }
+      @media (max-width: 470px) {
+        .cta {
+          width: 100%;
+          font-size: 17px;
+          gap: 15px;
+        }
+        .secondary {
+          letter-spacing: 0.035em;
+        }
+        .build {
+          letter-spacing: -0.015em;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <div class="hero">
+        <img
+          class="scene"
+          src="/download/forest-patrol.jpg"
+          alt="A Sherman on a sunlit forest road in the Windows game"
+          width="1600"
+          height="900"
+        />
+        <header class="wrap">
+          <div class="brand">
+            <svg viewBox="0 0 40 40" fill="none" stroke="currentColor" aria-hidden="true">
+              <circle cx="20" cy="20" r="18.6" stroke-width="1.7" />
+              <path
+                d="M20 5.8 23.3 16h10.8l-8.7 6.3 3.3 10.2-8.7-6.3-8.7 6.3 3.3-10.2L5.9 16h10.8Z"
+                stroke="none"
+                fill="currentColor"
+              />
+            </svg>
+            Ardennes
+          </div>
+          <a class="secondary" href="/"
+            >Browser game <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 16 16 4M4 4h12v12" /></svg
+          ></a>
+        </header>
+        <div class="intro wrap">
+          <div class="kicker">Belgium &nbsp; / &nbsp; December 1944</div>
+          <h1>Forest <span>Patrol</span></h1>
+          <p class="pitch">
+            Share a Sherman with friends in co-op, or face off in Ambush. One tank, one checkpoint and three
+            minutes on the clock.
+          </p>
+          <a
+            class="cta"
+            href="https://github.com/andysterks/ww2-tank/releases/latest/download/ForestPatrol-Launcher.exe"
+          >
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M12 2v13M6.2 9.5 12 15.3 17.8 9.5M3 15v5h18v-5" />
+            </svg>
+            Download for Windows
+          </a>
+          <p class="build">Free playtest &nbsp; / &nbsp; Windows 64-bit &nbsp; / &nbsp; ~245 MB</p>
+        </div>
+        <div class="caption">M4A3 Sherman &nbsp; / &nbsp; 75 mm</div>
+      </div>
+      <div class="wrap">
+        <ol>
+          <li>
+            <span class="index">01</span>
+            <h2>Install the game</h2>
+            <p>
+              Open <strong>ForestPatrol-Launcher.exe</strong> and select <strong>Install and play</strong>.
+              Use the desktop shortcut for updates.
+            </p>
+          </li>
+          <li>
+            <span class="index">02</span>
+            <h2>Host a match</h2>
+            <p>
+              Choose <strong>Create online crew</strong> for co-op or <strong>Create Ambush</strong> for 2–6
+              players. Press <strong>C</strong> to copy the private room code.
+            </p>
+          </li>
+          <li>
+            <span class="index">03</span>
+            <h2>Bring your crew</h2>
+            <p>
+              Send the code to friends. They select <strong>Join crew</strong> in the Windows game, paste
+              the code and pick a position.
+            </p>
+          </li>
+        </ol>
+        <footer>
+          <p>
+            The Windows launcher is distributed through GitHub. Windows may show an unknown publisher
+            warning. Browser rooms are separate.
+          </p>
+          <nav aria-label="Project">
+            <a href="https://github.com/andysterks/ww2-tank/releases/latest">Release notes</a
+            ><a href="https://github.com/andysterks/ww2-tank/blob/main/Unreal/Playtest.txt"
+              >Playtest terms</a
+            >
+          </nav>
+        </footer>
+      </div>
+    </main>
+  </body>
+</html>

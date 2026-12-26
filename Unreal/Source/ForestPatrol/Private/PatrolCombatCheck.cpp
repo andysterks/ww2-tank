@@ -32,7 +32,7 @@ void FPatrolRuntime::Expect(bool Value, const FString& Name)
 void FPatrolRuntime::TestReport(bool Good, const FString& Summary)
 {
     const bool Pass=Good && CheckPassed;
-    const FString Tag=CombatChecking ? TEXT("PatrolBattleCheck") : TEXT("PatrolCrewCheck");
+    const FString Tag=AmbushChecking ? TEXT("PatrolAmbushCheck") : CombatChecking ? TEXT("PatrolBattleCheck") : TEXT("PatrolCrewCheck");
     const FString S=FString::Printf(TEXT("%s %s %s %s\n%s"),*Tag,Pass?TEXT("PASS"):TEXT("FAIL"),*TestRole,*Summary,*TestLog);
     FFileHelper::SaveStringToFile(S,*(FPaths::ProjectSavedDir()/(Tag+TEXT(".txt"))));
     UE_LOG(LogTemp,Display,TEXT("%s"),*S);

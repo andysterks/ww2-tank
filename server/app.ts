@@ -11,12 +11,19 @@ interface Options {
   origin?: string
   revision?: string
   hosted?: Hosted
+  download?: { page: Buffer; image: Buffer }
 }
-export function createApp({ root, origin, hosted, revision = 'development' }: Options = {}) {
+export function createApp({ root, origin, hosted, download, revision = 'development' }: Options = {}) {
   const rooms = new Rooms()
   const html = root ? readFileSync(join(root, 'index.html')) : Buffer.from('Forest Patrol')
   const packed = root ? readFileSync(join(root, 'index.html.gz')) : undefined
-  const health = JSON.stringify({ ok: true, protocol, revision, windows: hosted?.version })
+  const health = JSON.stringify({
+    ok: true,
+    protocol,
+    revision,
+    windows: hosted?.version,
+    ambush: hosted ? 1 : undefined,
+  })
   const server = createServer({ requestTimeout: 10_000, headersTimeout: 8_000 }, (req, res) => {
     const url = req.url?.split('?')[0]
     res.setHeader('X-Content-Type-Options', 'nosniff')
@@ -28,6 +35,23 @@ export function createApp({ root, origin, hosted, revision = 'development' }: Op
       return res
         .writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' })
         .end(health)
+    if (
+      download &&
+      (url === '/download' || url === '/download/' || url === '/download/forest-patrol.jpg')
+    ) {
+      const image = url.endsWith('.jpg')
+      const bytes = image ? download.image : download.page
+      res.setHeader('Cache-Control', image ? 'public, max-age=3600' : 'no-cache')
+      res.setHeader(
+        'Content-Security-Policy',
+        "default-src 'none'; style-src 'unsafe-inline'; img-src 'self' data:; font-src data:; base-uri 'none'; frame-ancestors 'none'"
+      )
+      res.writeHead(200, {
+        'Content-Type': image ? 'image/jpeg' : 'text/html; charset=utf-8',
+        'Content-Length': bytes.length,
+      })
+      return res.end(bytes)
+    }
     if (url !== '/' && url !== '/index.html') return res.writeHead(404).end()
     const useGzip = packed && /\bgzip\b/.test(req.headers['accept-encoding'] ?? '')
     const bytes = useGzip ? packed : html
@@ -65,7 +89,7 @@ export function createApp({ root, origin, hosted, revision = 'development' }: Op
       attempts.set(address, limit)
     }
     const route = client ? native : sockets
-    if (++limit.count > 40 || route.clients.size >= (client ? 18 : 56)) return fail('429 Too Many Requests')
+    if (++limit.count > 40 || route.clients.size >= (client ? 28 : 56)) return fail('429 Too Many Requests')
     route.handleUpgrade(req, socket, head, (ws) => route.emit('connection', ws, req))
   })
   const heartbeat = new WeakSet<WebSocket>()

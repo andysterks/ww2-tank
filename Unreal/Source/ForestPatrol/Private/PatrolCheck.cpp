@@ -58,8 +58,17 @@ bool FPatrolRuntime::CheckDrive(APlayerController& PC)
         }
         case 40: Key(EKeys::Two,true); break;
         case 41: Key(EKeys::Two,false); break;
+        case 44:
+            Key(EKeys::Right,true); Key(EKeys::Up,true); Key(EKeys::MouseScrollUp,true);
+            Glance=.75; GlanceUp=.19;
+            break;
+        case 45: Key(EKeys::MouseScrollUp,false); break;
         case 58:
             Verify(Mode==EPatrolView::Driver,TEXT("driver view"));
+            Verify(Glance==0. && GlanceUp==0. && Zoom==1. &&
+                Tank.hull.Forward().Dot(Patrol::View::Metres(Lens.Rotation.Vector())*100.)>.996,
+                TEXT("driver slit stays fixed ahead despite look and zoom inputs"));
+            Key(EKeys::Right,false); Key(EKeys::Up,false);
             Capture(TEXT("02-Driver.png")); break;
         case 60: Key(EKeys::Three,true); break;
         case 61: Key(EKeys::Three,false); break;

@@ -199,6 +199,9 @@ void Scene::Reset(const Field& Land)
     RoofRecoil=0.;
     for (auto& Shell:Shots) Shell={};
     for (auto& Bullet:Bullets) Bullet={};
+    for (auto& Tracer:Belt) Tracer={};
+    SinceBurst=1.;
+    BeltCursor=0;
     for (auto& State:Damage)
     {
         for (auto* Skin:State.Skin) if (Skin) DrawMesh(Skin,{});

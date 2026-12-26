@@ -6,6 +6,7 @@
 #include "Art/Opposition.h"
 #include "Art/Fallen.h"
 #include "Art/Impact.h"
+#include "Art/AmbushArt.h"
 #include <cstdio>
 
 using namespace Patrol;
@@ -361,7 +362,8 @@ static void FirstBattle()
         if (i==10)
         {
             CHECK(tank.gun.hits==1);
-            CHECK(war.units[0].hp==22);
+            CHECK(tank.gun.travel>27. && tank.gun.travel<40.);
+            CHECK(war.units[0].hp==19);
             CHECK(war.Remaining()==1);
         }
         moved|=std::abs(war.units[0].drive)>.5;
@@ -409,7 +411,7 @@ static void DamageModel()
     shooter.kind=Unit::Panzer;
     war.Incoming(tank,shooter,tank.hull.Point({-2.,0.,1.23}),{80.,0.,0.});
     CHECK(war.damage==(TrackFault|EngineFault));
-    CHECK(war.health==MaxHealth-34);
+    CHECK(war.health==MaxHealth-37);
     war.units[0].gunDisabled=100.;
     Orders cmd;
     cmd.shell=Shell::AP;
@@ -426,7 +428,7 @@ static void DamageModel()
     CHECK(war.damage&TrackFault);
     for (int i=0;i<140;++i) tank.Tick(land,cmd,&war);
     CHECK(war.damage==(EngineFault|TraverseFault));
-    CHECK(war.health==MaxHealth-68);
+    CHECK(war.health==MaxHealth-74);
     cmd.repair=false;
     cmd.shell=Shell::HE;
     cmd.gunner.fire=true;
@@ -434,7 +436,7 @@ static void DamageModel()
     CHECK(tank.gun.shots==0 && tank.gun.reload>2.3);
     for (int i=0;i<250;++i) tank.Tick(land,cmd,&war);
     CHECK(tank.gun.shots==1 && tank.gun.projectileRound==Shell::HE);
-    CHECK(war.health==MaxHealth-68);
+    CHECK(war.health==MaxHealth-74);
 }
 
 static void RoofGunChecks()
@@ -660,7 +662,7 @@ static void CrewProtection()
     CHECK(b.commanderAlive && b.units[0].inFlight && b.health==MaxHealth);
     raise();
     b.Incoming(tank,b.units[0],tank.hull.Point({.65,.35,2.68}),{-599.,0.,0.});
-    CHECK(!b.commanderAlive && b.health==MaxHealth-34 && b.wear.spots[0].turret);
+    CHECK(!b.commanderAlive && b.health==MaxHealth-37 && b.wear.spots[0].turret);
     // Let an actual 88 traverse, acquire and fire. There is no coaxial
     // weapon to account for the loss of an exposed observer in this run.
     for (bool sideOn : {false,true})
@@ -727,7 +729,7 @@ static void ImpactLocations()
         CHECK(war.Impact(land,tank,hit)==Burst::Armor);
         CHECK((p.damage&TrackFault)==(across ? TrackFault : 0));
         CHECK(p.wear.TrackSide()==(across>0.? -1 : across<0. ? 1 : 0));
-        CHECK(p.hp==(across ? 98 : 22));
+        CHECK(p.hp==(across ? 97 : 14));
         CHECK(tank.events.back().type==(across ? EventType::TrackHit : EventType::Hit));
     }
     CHECK(!ArmorTest(Unit::Panzer,0.,{-1.,.09,0.},false,112,{1.,-1.45,1.}).through);
@@ -740,7 +742,7 @@ static void ImpactLocations()
     tank.gun.projectileRound=Shell::AP;
     tank.gun.velocity={590.,0.,0.};
     war.Impact(land,tank,{heavy.p+Vec{-3.16,0.,1.43},-1,true,6,0});
-    CHECK(heavy.hp==43 && (heavy.damage&EngineFault));
+    CHECK(heavy.hp==35 && (heavy.damage&EngineFault));
     war.Start(land,tank,Mission::Patrol);
     auto& cat=war.units[4];
     tank.gun.projectileRound=Shell::AP;
@@ -1209,8 +1211,79 @@ static void WreckAndSight()
     CHECK(match.mark.time==0.);
 }
 
+#include "AmbushCases.h"
+
+static void RangeResponse()
+{
+    for (auto kind:{Unit::Sherman,Unit::Panzer,Unit::Luchs,Unit::Tiger,Unit::Panther,Unit::Gun88})
+    {
+        auto nearShot=StrengthAt(kind,10.),middle=StrengthAt(kind,80.),farShot=StrengthAt(kind,195.);
+        CHECK(nearShot.penetration>middle.penetration && middle.penetration>farShot.penetration);
+        CHECK(nearShot.power>middle.power && middle.power>farShot.power);
+    }
+    CHECK(StrengthAt(Unit::Rocket,6.).power==StrengthAt(Unit::Rocket,260.).power);
+    CHECK(StrengthAt(Unit::Rocket,6.).penetration==StrengthAt(Unit::Rocket,260.).penetration);
+    Field land;
+    Battle war;
+    Sherman tank;
+    auto shoot=[&](double range,Shell shell,Unit target) {
+        war.Start(land,tank,Mission::Contact);
+        auto& enemy=war.units[0];
+        enemy.kind=target;
+        enemy.hp=Stats(target).hp;
+        enemy.yaw=Pi;
+        tank.gun.velocity={590.,0.,0.};
+        tank.gun.projectileRound=shell;
+        tank.gun.travel=range;
+        const Vec nose=enemy.p+Vec{-Stats(target).length*.5,0,1.38};
+        war.Impact(land,tank,{nose,-1,true,0,0});
+        return Stats(target).hp-enemy.hp;
+    };
+    const int close=shoot(10.,Shell::AP,Unit::Panzer);
+    const int distant=shoot(180.,Shell::AP,Unit::Panzer);
+    std::printf("Sherman AP at 10/180 m, same Panzer IV plate: %d/%d.\n",close,distant);
+    CHECK(close==92 && distant==71);
+    const int nearHE=shoot(10.,Shell::HE,Unit::Panzer);
+    CHECK(nearHE==5 && shoot(180.,Shell::HE,Unit::Panzer)==nearHE);
+    CHECK(shoot(10.,Shell::AP,Unit::Tiger)>0);
+    CHECK(shoot(220.,Shell::AP,Unit::Tiger)==0);
+    CHECK(shoot(10.,Shell::AP,Unit::Panther)==0);
+    auto incoming=[&](double range,Unit gun) {
+        war.Start(land,tank,Mission::Ambush);
+        Enemy attacker;
+        attacker.kind=gun;
+        attacker.shotDistance=range;
+        war.Incoming(tank,attacker,tank.hull.Point({2.90,0.,1.42}),{-590.,0.,0.});
+        return MaxHealth-war.health;
+    };
+    const int shortGun=incoming(15.,Unit::Gun88),longGun=incoming(150.,Unit::Gun88);
+    CHECK(shortGun>longGun && longGun>80);
+    const int rocket=incoming(8.,Unit::Rocket);
+    CHECK(rocket==47 && rocket==incoming(150.,Unit::Rocket));
+    for (double fps:{30.,60.,120.})
+    {
+        for (double distance:{8.,70.,180.})
+        {
+            Art::BeltTrace trace;
+            trace.Start({0.,0.,0.},{distance,0,0},true);
+            int frames=0;
+            while (trace.Showing() && frames<96)
+            {
+                Art::Mesh m;
+                trace.Paint(m,{-1.84,0.,.184},1./fps);
+                CHECK(!m.vertices.empty() && !m.indices.empty());
+                CHECK(m.vertices[0].x>=-.0001 && m.vertices[2].x<=distance+.0001);
+                ++frames;
+            }
+            CHECK(frames>=3 && frames<fps*.3);
+        }
+    }
+}
+
 int main()
 {
+    Ambush::Checks::All();
+    RangeResponse();
     for (int hz:{30,60,120})
     {
         Handwheel dial;
@@ -1222,6 +1295,29 @@ int main()
         CHECK(dial.Turn(0.,.1,1.,false)==0.);
         CHECK(std::abs(dial.Turn(-1.,.1,4.,false)/Deg+.03375)<.00001);
         CHECK(std::abs(dial.Turn(1.,.1,4.,true)/Deg-.0097875)<.00001);
+        for (bool vertical : {false,true})
+        {
+            PintleAim mount;
+            double tap=0., sweep=0., fine=0., mouse=0., slowMouse=0.;
+            for (int i=0;i<hz;++i)
+            {
+                const double move=mount.Move(0.,1.,1./hz,false,vertical,false)/Deg;
+                if (i<hz/10) tap+=move;
+                sweep+=move;
+            }
+            CHECK(std::abs(tap-(vertical ? .195 : .4))<.0001);
+            CHECK(std::abs(sweep-(vertical ? 12.88005 : 27.154))<.0001);
+            CHECK(mount.Move(0.,0.,1./hz,false,vertical,false)==0.);
+            for (int i=0;i<hz;++i) fine+=mount.Move(0.,-1.,1./hz,true,vertical,false)/Deg;
+            CHECK(std::abs(fine+(vertical ? 1.95 : 4.)*.21)<.0001);
+            for (int i=0;i<hz;++i)
+            {
+                mouse+=mount.Move(100./hz,0.,1./hz,false,vertical,false);
+                slowMouse+=mount.Move(100./hz,0.,1./hz,true,vertical,false);
+            }
+            CHECK(std::abs(mouse-(vertical ? .071 : .093))<1.e-8 && std::abs(slowMouse-mouse*.21)<1.e-8);
+            CHECK(std::abs(mount.Move(10.,0.,1./hz,true,vertical,true)-1.344)<1.e-8);
+        }
     }
     RoofGunChecks();
     ArmorArt();
