@@ -17,24 +17,55 @@ export interface DriveOrder {
   reverse: boolean
   precision: boolean
 }
+// Same drivetrain for the keyboard, route planner, touch and crew driver.
+// Values are game tuning in m/s and m/s². Reverse is a separate low gear.
+export const transmission = {
+  stuart: { reverse: 2.55, pull: 2.82, brake: 4.9, steerTime: 0.19 },
+  sherman: { reverse: 1.55, pull: 1.98, brake: 3.85, steerTime: 0.25 },
+  jumbo: { reverse: 1.32, pull: 1.54, brake: 3.3, steerTime: 0.31 },
+  luchs: { reverse: 2.5, pull: 2.8, brake: 4.7, steerTime: 0.21 },
+  panzer: { reverse: 1.9, pull: 2.04, brake: 4.1, steerTime: 0.24 },
+  panther: { reverse: 1.45, pull: 1.88, brake: 3.8, steerTime: 0.28 },
+  tiger: { reverse: 1.65, pull: 1.51, brake: 3.55, steerTime: 0.31 },
+}
+export function trackStep(p: Unit, throttle: number, steer: number, dt: number, traction = 1) {
+  if (!traction || p.faults.track) {
+    p.speed = p.yawRate = 0
+    return
+  }
+  const s = specs[p.model],
+    gearbox = transmission[p.model as keyof typeof transmission]
+  const fraction = clamp(Math.abs(p.speed) / s.speed)
+  // Braking one track scrubs speed. A fast tank carves a wider arc and the
+  // steering levers take time to bite. A slow assisted pivot keeps the
+  // tap-to-drive planner usable in the compressed gaps between trees.
+  const grip = Math.sqrt(traction)
+  const limit = s.turn * (1 - 0.54 * fraction) * grip
+  const change = ((s.turn * dt) / gearbox.steerTime) * (steer ? 1 : 1.8)
+  p.yawRate += clamp(limit * steer - p.yawRate, -change, change)
+  p.yaw += p.yawRate * dt
+  const top = throttle < 0 ? gearbox.reverse : s.speed
+  const target = top * throttle * traction * (1 - 0.39 * Math.abs(steer))
+  const reverse = p.speed * target < 0
+  const braking = reverse || Math.abs(target) < Math.abs(p.speed)
+  const force = braking
+    ? gearbox.brake * (0.68 + grip * 0.32)
+    : gearbox.pull * grip * (1 - fraction * 0.47) * (throttle < 0 ? 0.75 : 1)
+  // Come to rest before engaging the opposite gear.
+  p.speed += clamp((reverse ? 0 : target) - p.speed, -dt * force, dt * force)
+}
+
+export function driveAxes(p: Unit, order: DriveOrder) {
+  const turn = delta(p.yaw, order.heading + (order.reverse ? Math.PI : 0))
+  const error = Math.abs(turn)
+  const exact = order.precision
+  const steer = order.strength ? clamp((turn - p.yawRate * 0.105) / (exact ? 0.115 : 0.23), -1, 1) : 0
+  const alignment = exact ? clamp(1 - (error / 0.61) ** 2) : clamp(1 - (1 - Math.cos(error)) * 1.4)
+  return { throttle: order.strength * alignment * (order.reverse ? -1 : 1), steer }
+}
 export function driveStep(p: Unit, order: DriveOrder, dt: number, traction = 1) {
-  const s = specs[p.model]
-  const desired = order.heading + (order.reverse ? Math.PI : 0)
-  const turn = delta(p.yaw, desired)
-  // Pivot at low speed. Slow down before tight turns, then accelerate out of them.
-  const rate = (2.15 + s.turn * 0.96) * (1 - (0.3 * Math.abs(p.speed)) / s.speed)
-  if (order.strength > 0) p.yaw += clamp(turn, -rate * dt, rate * dt)
-  const error = Math.abs(delta(p.yaw, desired))
-  const alignment = order.precision ? clamp(1 - error / 0.32) : clamp(Math.cos(error) * 1.4 - 0.4)
-  const target = order.strength * s.speed * traction * alignment * (order.reverse ? -0.68 : 1)
-  const braking = Math.abs(target) < Math.abs(p.speed) || p.speed * target < 0
-  const step =
-    dt *
-    s.speed *
-    (braking
-      ? 6.5
-      : (p.model === 'jumbo' ? 1.23 : p.model === 'stuart' ? 1.65 : 1.42) * Math.sqrt(traction))
-  p.speed += clamp(target - p.speed, -step, step)
+  const { throttle, steer } = driveAxes(p, order)
+  trackStep(p, throttle, steer, dt, traction)
 }
 
 type Circle = Point & { r: number }
@@ -178,13 +209,14 @@ export class TouchDrive {
     if (this.route.length && !p.faults.track) {
       const q = this.route[0],
         d = dist(p, q)
-      if (d < (this.route.length === 1 ? 0.34 : 0.56)) {
+      const through = clamp(0.5 + Math.abs(p.speed) * 0.31, 0.56, 1.45)
+      if (d < (this.route.length === 1 ? 0.34 : through)) {
         this.route.shift()
         this.lastDistance = Infinity
         this.stuck = 0
         if (!this.route.length) this.stop()
       } else {
-        if (d < this.lastDistance - 0.07) {
+        if (d < this.lastDistance - 0.07 || Math.abs(p.yawRate) > 0.045) {
           this.lastDistance = d
           this.stuck = 0
         } else this.stuck += dt
@@ -198,7 +230,16 @@ export class TouchDrive {
       if (this.route.length) {
         const next = this.route[0]
         this.direction = angle(p, next)
-        this.strength = clamp((dist(p, next) * 3) / specs[p.model].speed, 0.13, 0.91)
+        // Brake before each obstacle or stop, with a little allowance for
+        // snapshot latency. Tight corners are taken in low gear.
+        const box = transmission[p.model as keyof typeof transmission]
+        const gap = Math.max(0, dist(p, next) - (this.route.length === 1 ? 0.27 : 0.46))
+        const gearing = this.reverse ? box.reverse : specs[p.model].speed
+        const corner = this.route[1]
+        const bend = corner ? Math.abs(delta(this.direction, angle(next, corner))) : 0
+        const rolling = corner ? Math.min(3.7, (1.3 * specs[p.model].turn) / Math.max(0.12, bend)) : 0
+        const stopSpeed = Math.sqrt(rolling ** 2 + 2 * box.brake * gap * 0.77)
+        this.strength = clamp(stopSpeed / gearing, 0.11, 0.94)
       }
     }
     if (this.strength && this.direction !== undefined) {
@@ -218,7 +259,7 @@ export class TouchDrive {
       return this.order
     }
     this.order = undefined
-    if (this.braking && Math.abs(p.speed) > 0.001)
+    if (this.braking && (Math.abs(p.speed) > 0.001 || Math.abs(p.yawRate) > 0.001))
       return { heading: p.yaw, strength: 0, reverse: false, precision: true }
     this.braking = false
     return undefined

@@ -14,6 +14,7 @@ export class Sound {
   enabled = true
   private ctx?: AudioContext
   private mix?: DynamicsCompressorNode
+  private cabin?: BiquadFilterNode
   private buffers = new Map<Clip, AudioBuffer>()
   private beds = new Map<string, Channel>()
   private active = new Set<AudioBufferSourceNode>()
@@ -37,7 +38,11 @@ export class Sound {
     this.mix = ctx.createDynamicsCompressor()
     this.mix.threshold.value = -9
     this.mix.ratio.value = 5
-    this.mix.connect(ctx.destination)
+    this.cabin = ctx.createBiquadFilter()
+    this.cabin.type = 'lowpass'
+    this.cabin.Q.value = -3
+    this.cabin.frequency.value = 20000
+    this.mix.connect(this.cabin).connect(ctx.destination)
     const [cannon, hit, all] = await Promise.all(
       [gun, impact, bank].map(async (url) => ctx.decodeAudioData(await (await fetch(url)).arrayBuffer()))
     )
@@ -109,13 +114,16 @@ export class Sound {
       0.87
     )
   }
-  update(g: Battle, yaw: number, dt: number) {
+  update(g: Battle, yaw: number, dt: number, enclosed = false) {
     const p = g.player
     this.listener = p
     this.yaw = yaw
     this.model = p.model
     if (!this.ctx || !this.buffers.size || this.paused || !this.enabled) return
     const now = this.ctx.currentTime
+    const cut = enclosed ? 2200 : 20000
+    if (this.cabin && Math.abs(this.cabin.frequency.value - cut) > 10)
+      this.cabin.frequency.setTargetAtTime(cut, now, 0.08)
     const v = clamp(Math.abs(p.speed) / specs[p.model].speed)
     const angle = p.gun - p.yaw
     if (this.current !== g) {

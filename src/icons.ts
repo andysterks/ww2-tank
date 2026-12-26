@@ -1,4 +1,14 @@
 const paths = {
+  driver:
+    '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="2.5"/><path d="m4 8 6 3m10-3-6 3m-2 4v6"/>',
+  gunner: '<circle cx="12" cy="12" r="8"/><path d="M12 1v7m0 8v7M1 12h7m8 0h7M10 12h4m-2-2v4"/>',
+  commander:
+    '<circle cx="6.2" cy="15.5" r="4.4"/><circle cx="17.8" cy="15.5" r="4.4"/><path d="M2 14.8 5.5 5h4l1 9m3 0 1-9h4l3.5 9.8M10.5 10h3"/>',
+  overhead: '<path d="m2 8 10-5 10 5-10 5Zm0 5 10 5 10-5m-20 4 10 5 10-5"/>',
+  first:
+    '<path d="M3 8V4h4m10 0h4v4M3 16v4h4m10 0h4v-4"/><circle cx="12" cy="12" r="4"/><path d="M12 7v2m0 6v2M7 12h2m6 0h2"/>',
+  hull: '<rect x="4" y="4" width="16" height="16" rx="2"/><path d="M8 4v16m8-16v16M12 1v8"/><circle cx="12" cy="12" r="3"/>',
+  pin: '<path d="M12 22C9 19 4 14.5 4 9a8 8 0 1 1 16 0c0 5.5-5 10-8 13Z"/><circle cx="12" cy="9" r="2.5"/>',
   wrench:
     '<path d="M14 3a6 6 0 0 0-3 7l-8.2 8.2a2.3 2.3 0 0 0 3.2 3.2l8.2-8.2a6 6 0 0 0 7-7l-3.6 3.6-3.5-3.5L17.5 3A6 6 0 0 0 14 3Z"/>',
   squad:

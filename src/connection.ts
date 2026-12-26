@@ -9,6 +9,7 @@ type Hooks = {
   room: (room: Room, gameChanged: boolean) => void
   error: (text: string, fatal: boolean) => void
   shot: () => void
+  synced: () => void
 }
 const key = 'ardennes-seat'
 export function savedSeat(code: string) {
@@ -19,11 +20,15 @@ export function savedSeat(code: string) {
     return undefined
   }
 }
-function remember(seat?: Session) {
+function remember(seat?: Session, crew = false) {
   try {
     if (seat) sessionStorage.setItem(key, JSON.stringify(seat))
     else sessionStorage.removeItem(key)
-    history.replaceState(null, '', location.pathname + location.search + (seat ? '#room=' + seat.code : ''))
+    history.replaceState(
+      null,
+      '',
+      location.pathname + location.search + (seat ? '#room=' + seat.code + (crew ? '&crew=1' : '') : '')
+    )
   } catch {
     /* Invites and in-memory reconnection work without browser storage. */
   }
@@ -63,6 +68,7 @@ export class Connection {
     this.sentAt = now
     this.send({
       type: 'input',
+      role: this.room?.members.find((m) => m.id === this.id)?.role,
       input: { ...input, ammo, target: { x: input.target.x, z: input.target.z } },
     })
   }
@@ -100,12 +106,12 @@ export class Connection {
           clearTimeout(timeout)
           this.id = msg.id
           this.session = { code: msg.code, token: msg.token }
-          remember(this.session)
           this.attempt = 0
           break
         case 'room': {
           const newGame =
             msg.room.inBattle && (this.awaiting || !this.replica || msg.room.round !== this.room?.round)
+          if (this.awaiting) remember(this.session, !!msg.room.crewView)
           this.room = msg.room
           if (newGame) this.replica = new Replica(msg.room, this.id)
           if (!msg.room.inBattle) this.replica = undefined
@@ -119,7 +125,9 @@ export class Connection {
         case 'frame': {
           if (!this.replica) return
           const shots = this.replica.game.fired
+          const initial = !this.replica.ready
           this.replica.frame(msg)
+          if (initial) this.hooks.synced()
           if (this.replica.game.fired > shots) this.hooks.shot()
           break
         }

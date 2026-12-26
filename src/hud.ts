@@ -4,6 +4,8 @@ import { faultTimes, fieldLimit, repairDelay, repairRate, repairLimit } from './
 import type { TouchDrive } from './drive.ts'
 import { icon, badge, shell } from './icons.ts'
 import { soft } from './world.ts'
+import { crewGuide, myStation, stationPicker } from './stations.ts'
+import { crewInstruments, drawInstruments, setInstruments } from './instruments.ts'
 import { Chart } from './map.ts'
 import { colors, type Room } from './protocol.ts'
 import type { View } from './render.ts'
@@ -44,7 +46,7 @@ const touchGuide = `<div class="guide">
 const notes = `<div class="fieldnote"><b>Spotting</b> &nbsp; Hills, trees and smoke hide enemies. A muzzle flash gives a position away. Hollow diamonds fade where you last saw a unit. Gold marks its reported patrol area.</div>
 <div class="fieldnote"><b>Rocket teams</b> &nbsp; Watch where they run after a shot. Fire HE into cover to clear foliage, hit hidden troops and suppress nearby teams. AP must hit an individual soldier. A shot between them passes through.</div>
 <div class="fieldnote"><b>Field repairs</b> &nbsp; Parts recover automatically. Stop for ${repairDelay} seconds without firing or taking damage to repair the hull. The crew restores ${repairRate} HP per second up to ${repairLimit * 100}%. Moving, firing or taking damage restarts the wait.</div>
-<div class="fieldnote"><b>Conditions</b> &nbsp; In Tactical, enemy tanks flank you between shots. Choose Relaxed in Pause for more reaction time. You can also change the season and graphics. Roads and bridges are faster than mud, snow and steep ground.</div>`
+<div class="fieldnote"><b>Conditions</b> &nbsp; Tactical enemies flank between shots. Relaxed gives you more reaction time. Change the difficulty and season in Pause for solo play, or have the host choose in the lobby for co-op. Roads and bridges are faster than mud, snow and steep ground.</div>`
 function settings(g: Battle, v: View, online = false) {
   const choice = (id: string, txt: string, on: boolean) =>
     '<button type="button" id="' + id + '" aria-pressed="' + on + '">' + txt + '</button>'
@@ -71,6 +73,7 @@ export class Hud {
     el('game').innerHTML = `
    <div class="vignette"></div><div id="damage"></div>
    <main id="hud">
+   ${crewInstruments()}
    <header id="mission" class="plate">${badge}<div><div class="tag">Ardennes &nbsp; / &nbsp; Belgium 1944</div>
     <h1>Forest Patrol</h1>
     <div class="objective">${icon('goal')} Eliminate hostiles <b id="score">0 / 8</b></div></div>
@@ -136,14 +139,16 @@ export class Hud {
     this.me = me
     const playing = !!room?.inBattle
     el('hud').classList.toggle('online', playing)
-    const label = playing ? 'Platoon menu' : 'Play co-op'
+    setInstruments(room, myStation(room, me), me)
+    const menu = room?.crewView ? 'Crew menu' : 'Platoon menu'
+    const label = playing ? menu : 'Play co-op'
     el('coop').setAttribute('title', label)
     el('coop').setAttribute('aria-label', label)
     el('coop').querySelector('span')!.textContent = room?.inBattle
-      ? room.members.filter((m) => m.online).length + ' / 4'
+      ? room.members.filter((m) => m.online).length + (room.crewView ? ' / 3' : ' / 4')
       : 'Co-op'
-    el('tank').title = playing ? 'Platoon menu' : 'Choose tank [V]'
-    el('pause').title = playing ? 'Platoon menu [Esc]' : 'Pause [Esc]'
+    el('tank').title = playing ? menu : 'Choose tank [V]'
+    el('pause').title = playing ? menu + ' [Esc]' : 'Pause [Esc]'
     el('pause').setAttribute('aria-label', el('pause').title)
     el('touchTip').textContent = playing
       ? 'Move or fire to start the patrol'
@@ -194,6 +199,12 @@ export class Hud {
       el('damage').className = 'show'
     }
     if (e.type === 'radio' && e.label) this.notify(e.label)
+    if (this.room?.inBattle && this.room.crewView === 'first') {
+      if (e.type === 'kill' && e.enemy) this.notify(e.label + ' destroyed')
+      if (e.type === 'bail') this.notify('Crew bailed out')
+      if (e.type === 'float' && e.label) this.notify(e.label)
+      return
+    }
     if (e.type === 'float' || e.type === 'kill' || e.type === 'bail') {
       const node = document.createElement('div')
       node.textContent = e.type === 'kill' ? '✦  ' + e.label + ' destroyed' : e.label!
@@ -272,6 +283,17 @@ export class Hud {
         (g.repair ? 1 - p.repair / repairDelay : p.hp / cap) * 100 + '%'
     }
     el('speed').textContent = Math.round(Math.abs(p.speed) * 3.6).toString()
+    if (g.crew)
+      el('role').textContent =
+        p.speed < -0.04
+          ? 'Reverse'
+          : p.speed < 0.04
+            ? 'Neutral'
+            : p.speed < 2
+              ? 'Low'
+              : p.speed < 4
+                ? 'Drive'
+                : 'Cruise'
     const faults = (Object.keys(p.faults) as Fault[]).filter((k) => p.faults[k] > 0)
     el('faults').hidden = faults.length === 0 || !p.hp
     if (faults.length) {
@@ -294,6 +316,8 @@ export class Hud {
       el(type).classList.toggle('selected', type === g.ammo)
       el(type).setAttribute('aria-pressed', String(type === g.ammo))
     }
+    if (g.crew && this.room) drawInstruments(g, v, myStation(this.room, this.me)!)
+    if (v.optics) return
     const ret = el('reticle')
     ret.style.transform = 'translate(' + (cursor.x - 28) + 'px,' + (cursor.y - 28) + 'px)'
     const aiming = g.enemies.find(
@@ -394,11 +418,11 @@ export class Hud {
       done = won || mode === 'defeat'
     const title = {
       victory: 'Forest secured',
-      defeat: online ? 'Platoon knocked out' : 'Tank knocked out',
+      defeat: online && !g.crew ? 'Platoon knocked out' : 'Tank knocked out',
       guide: 'Field manual',
       map: 'Tactical map',
       garage: 'Choose your tank',
-      pause: online ? 'Platoon menu' : 'Battle paused',
+      pause: online ? (g.crew ? 'Crew menu' : 'Platoon menu') : 'Battle paused',
     }[mode]
     let html = ''
     const action = (id: string, svg: string, title: string, prime = false) =>
@@ -413,7 +437,7 @@ export class Hud {
             return `<button class="card ${m === g.player.model ? 'active' : ''}" data-tank="${m}">
      <small>${s.role}${m === 'jumbo' ? ' · M4A3E2' : ''} ${m === g.player.model ? ' · Current' : ''}</small>
      <h3>${s.name}</h3><img alt="" src="${v.art.get(m)}">
-     <dl><dt>Gun</dt><dd>${s.gun}</dd><dt>Road speed</dt><dd>${Math.round(s.speed * 3.6)} km/h</dd><dt>Reload</dt><dd>${s.reload.toFixed(1)} s</dd></dl>
+     <dl><dt>Gun</dt><dd>${s.gun}</dd><dt>Patrol speed</dt><dd>${Math.round(s.speed * 3.6)} km/h</dd><dt>Reload</dt><dd>${s.reload.toFixed(1)} s</dd></dl>
      <div class="armor"><div>Armor · mm</div><span>Front</span><span>Side</span><span>Rear</span>
      <div>Hull</div>${s.hull.map((n) => '<b>' + n + '</b>').join('')}
      <div>Turret</div>${s.turret.map((n) => '<b>' + n + '</b>').join('')}</div>
@@ -424,32 +448,46 @@ export class Hud {
         '</div>'
     } else if (mode === 'map') {
       html =
-        '<canvas id="largeMap" width="768" height="768"></canvas><div class="legend"><span>▲ You</span><span>◆ Spotted</span><span>◇ Last seen</span><span>◆ Reported</span>' +
-        (online ? '<span class="allies">▲ Allies</span>' : '') +
+        '<canvas id="largeMap" width="768" height="768"></canvas><div class="legend"><span>▲ You</span>' +
+        (g.crew?.view === 'first' ? '' : '<span>◆ Spotted</span><span>◇ Last seen</span>') +
+        '<span>◆ Reported</span>' +
+        (g.crew ? '<span>⊕ Crew mark</span>' : '') +
+        (online && !g.crew ? '<span class="allies">▲ Allies</span>' : '') +
         '</div>'
     } else if (mode === 'guide')
-      html = (matchMedia('(pointer: coarse)').matches ? touchGuide : guide) + notes
+      html =
+        (g.crew && this.room
+          ? crewGuide(this.room)
+          : matchMedia('(pointer: coarse)').matches
+            ? touchGuide
+            : guide) + notes
     else if (online && this.room) {
       const host = this.room.host === this.me
-      const team = g.players
-        .map((p, i) => {
-          const m = this.room!.members[i]
-          const state = m.left
-            ? 'Left'
-            : !m.online
-              ? 'Offline'
-              : !p.hp
-                ? 'Knocked out'
-                : Math.ceil((100 * p.hp) / specs[p.model].hp) + '% hull'
-          return `<div style="--friend:${colors[i]}"><strong>${m.name}${m.id === this.me ? ' · You' : ''}</strong><span>${specs[p.model].name}</span><b>${done ? p.fired + ' fired · ' + p.hits + ' hits' : state}</b></div>`
-        })
-        .join('')
+      const team =
+        g.crew && !done
+          ? stationPicker(this.room, this.me)
+          : g.players
+              .map((p, i) => {
+                const m = this.room!.members[i]
+                if (g.crew)
+                  return `<div><strong>Shared Sherman</strong><span>${p.fired} fired</span><b>${p.hits} hits</b></div>`
+                const state = m.left
+                  ? 'Left'
+                  : !m.online
+                    ? 'Offline'
+                    : !p.hp
+                      ? 'Knocked out'
+                      : Math.ceil((100 * p.hp) / specs[p.model].hp) + '% hull'
+                return `<div style="--friend:${colors[i]}"><strong>${m.name}${m.id === this.me ? ' · You' : ''}</strong><span>${specs[p.model].name}</span><b>${done ? p.fired + ' fired · ' + p.hits + ' hits' : state}</b></div>`
+              })
+              .join('')
       const again = host ? action('regroup', icon('squad'), 'Back to lobby', true) : ''
       html = `<p class="battle-note">${done ? g.kills + ' / ' + g.enemies.length + ' cleared  ·  ' + time(g.elapsed) : 'Battle continues  ·  ' + (g.tactical ? 'Tactical' : 'Relaxed') + '  /  ' + (g.winter ? 'Winter' : 'Autumn')}</p>
-        <div class="battle-crew">${team}</div>
+        ${g.crew && !done ? team : `<div class="battle-crew">${team}</div>`}
         ${done ? (host ? '' : '<p class="battle-note">Waiting for the host to return to the lobby</p>') : settings(g, v, true)}
         <div class="actions">${done ? again : action('resume', icon('play'), 'Resume', true) + action('guide', icon('help'), 'Field manual')}
-        ${action('leave-room', icon('close'), 'Leave patrol')}</div>`
+        ${action('leave-room', icon('close'), 'Leave patrol')}</div>
+        ${g.crew && !done && host ? action('regroup-live', icon('reset'), 'Return crew to lobby') : ''}`
     } else {
       html = `<div class="stats"><div><b>${g.kills} / ${g.enemies.length}</b>Hostiles cleared</div><div><b>${g.fired}</b>Shells fired</div><div><b>${time(g.elapsed)}</b>Mission time</div></div>
     ${done ? '' : settings(g, v)}

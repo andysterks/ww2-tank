@@ -5,6 +5,7 @@ import { bodyRadius, soldierPosition, torsoHeight } from './infantry.ts'
 import type { Prop } from './world.ts'
 import { propGeometry, groundChunk, flourish } from './forest.ts'
 import { vehicle } from './vehicles.ts'
+import { horizon, Optics } from './optics.ts'
 import { Fleet, slope } from './fleet.ts'
 import { Ground } from './ground.ts'
 import { Weather } from './weather.ts'
@@ -16,6 +17,8 @@ const startYaw = (aspect: number) => (aspect < 0.68 ? 0.15 : aspect < 1.45 ? 0.3
 export const defaults = () => ({ yaw: startYaw(innerWidth / innerHeight), pitch: 0.71, zoom: 42 })
 export class View {
   scene = new T.Scene()
+  optics?: Optics
+  private skyline = horizon()
   camera = new T.PerspectiveCamera(34, 1, 0.35, 122)
   renderer: T.WebGLRenderer
   private software: boolean
@@ -95,6 +98,7 @@ export class View {
     this.sun.shadow.radius = 2.4
     this.scene.add(
       this.light,
+      this.skyline,
       this.sun,
       this.sun.target,
       this.fx.group,
@@ -159,6 +163,8 @@ export class View {
     this.terrain.reset(game)
     this.fleet = new Fleet(this.scene, game)
     this.rig = defaults()
+    this.optics = undefined
+    this.resize()
     this.ready = false
   }
   setDetail(on: boolean) {
@@ -189,6 +195,7 @@ export class View {
     )
     this.renderer.setSize(this.width, this.screenH, false)
     this.camera.aspect = this.width / this.screenH
+    this.camera.near = this.optics ? 0.06 : 0.35
     this.camera.fov = this.camera.aspect < 0.68 ? 48 : this.camera.aspect < 1.45 ? 40 : 34
     this.camera.updateProjectionMatrix()
   }
@@ -271,7 +278,7 @@ export class View {
         dz = o.z - p.z,
         depth = dx * cx + dz * cz
       const d2 = dx * dx + dz * dz
-      if (depth > 31 || d2 > 63 * 63) continue
+      if ((!this.optics && depth > 31) || d2 > 63 * 63) continue
       const tree = o.kind === 'pine' || o.kind === 'oak'
       const plant = tree || o.kind === 'bush'
       const y = height(o.x, o.z)
@@ -295,7 +302,7 @@ export class View {
         o.kind === 'cabin' ||
         o.kind === 'ruin' ||
         o.kind === 'post'
-      if (large) {
+      if (large && !this.optics) {
         const h = o.kind === 'pine' ? 11.8 : o.kind === 'oak' ? 8.5 : 6.8
         const w =
           o.kind === 'oak'
@@ -348,7 +355,7 @@ export class View {
       x.geometry.getAttribute('reveal').needsUpdate = true
     }
     this.shadows.instanceMatrix.needsUpdate = true
-    if (this.software && !this.detail) return
+    if (this.software && !this.detail && !this.optics) return
     for (const obj of this.chunks.values()) obj.visible = false
     const ix = Math.floor(p.x / 16),
       iz = Math.floor(p.z / 16)
@@ -403,20 +410,31 @@ export class View {
       this.light.groundColor.set(cold ? 0x95a2ad : 0xa08463)
       this.light.intensity = cold ? 1.91 : 1.56
     }
-    fog.near = zoom + (game.winter ? 0 : 2)
-    fog.far = zoom + (game.winter ? 39 : 45)
-    this.focus.lerp(target, this.ready ? 1 - Math.exp(-dt * 12) : 1)
-    this.ready = true
-    this.camera.position
-      .set(cx * Math.cos(pitch) * zoom, Math.sin(pitch) * zoom, cz * Math.cos(pitch) * zoom)
-      .add(this.focus)
-    this.camera.position.x += this.fx.shake * (Math.random() - 0.5)
-    this.camera.position.y += this.fx.shake * (Math.random() - 0.5)
-    this.camera.lookAt(this.focus)
+    this.skyline.visible = !!this.optics
+    if (this.optics) {
+      this.optics.mount(this.camera, game, dt, this.fx.shake)
+      this.rig.yaw = -this.optics.yaw
+      this.skyline.position.copy(this.camera.position)
+      this.skyline.material.uniforms.winter.value = Number(game.winter)
+      fog.near = game.winter ? 9 : 14
+      fog.far = game.winter ? 51 : 61
+    } else {
+      fog.near = zoom + (game.winter ? 0 : 2)
+      fog.far = zoom + (game.winter ? 39 : 45)
+      this.focus.lerp(target, this.ready ? 1 - Math.exp(-dt * 12) : 1)
+      this.ready = true
+      this.camera.position
+        .set(cx * Math.cos(pitch) * zoom, Math.sin(pitch) * zoom, cz * Math.cos(pitch) * zoom)
+        .add(this.focus)
+      this.camera.position.x += this.fx.shake * (Math.random() - 0.5)
+      this.camera.position.y += this.fx.shake * (Math.random() - 0.5)
+      this.camera.lookAt(this.focus)
+    }
     this.camera.updateMatrixWorld()
     this.sun.position.set(p.x - 23, 31, p.z - 18)
     this.sun.target.position.set(p.x, 0, p.z)
     this.fleet.update(game, dt)
+    if (this.optics?.role === 'gunner') this.fleet.items.get(p)!.root.visible = false
     this.weather.update(game, dt, this.detail && !this.software)
     this.terrain.update(game, dt)
     this.scenery(game, dt)

@@ -15,6 +15,7 @@ function pose(u: Unit): Position {
     traveled: round(u.traveled),
     mud: round(u.mud),
   }
+  if (u.yawRate) result.yawRate = round(u.yawRate)
   if (u.warning) {
     result.warning = round(u.warning)
     result.targetSlot = u.targetSlot
@@ -46,6 +47,7 @@ export function frame(g: Battle): Frame {
     elapsed: round(g.elapsed),
     status: g.status,
     kills: g.kills,
+    crew: g.crew ? { ...g.crew, ammo: g.ammo } : undefined,
     allies: g.players.map(pose),
     enemies: g.enemies.map((e) => (e.spotted || e.hp === 0 ? pose(e) : null)),
     shots: g.shots.map(({ owner, ...s }) => ({

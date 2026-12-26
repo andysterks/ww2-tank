@@ -28,6 +28,10 @@ export const path = [
   [mainRoad(-30), -30],
   [mainRoad(-40), -40],
 ].map(([x, z]) => ({ x, z }))
+export const westLoop = [0, 1, 3, 4, 5, 6, 7, 8, 7, 6, 5, 4, 3, 2, 16, 15, 14, 13, 12, 11, 10, 9, 8, 7].map(
+  (i) => path[i]
+)
+
 // Follow the same road circuit with tap-to-drive, including around disabled
 // vehicles. Prioritise guns preparing to fire and aim over low walls.
 // No access to hidden positions or internal AI orders.
@@ -35,39 +39,45 @@ export function patrol(model, debug = false, winter = false, holdAtJunction = fa
   const g = new Battle(model, winter),
     p = g.player
   const drive = new TouchDrive()
-  // Only the armored Jumbo drives into the first exposed crossroads. Turn
-  // west at the bridge with the two lighter tanks, skipping the eastern spur.
-  const route = model === 'jumbo' ? path : path.filter((_, i) => i !== 2)
+  // Scout the east road before the village. On dry ground the Stuart
+  // has the speed to clear the western approach and double back first.
+  const east = [0, 1, 2, 16, 15, 14, 13, 12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 17, 18, 19, 20, 21]
+  const route =
+    model === 'jumbo' ? path : model === 'stuart' && !winter ? westLoop : east.map((i) => path[i])
   let holdUntil = 0
   let next = 0,
-    timeout = 7
+    timeout = 12
   const rank = (u) =>
     dist(u, p) - (u.model === 'pak' ? 27 : u.model === 'squad' ? 12 : 0) - (u.warning ? 12 : 0)
   while (next < route.length * 3 && g.elapsed < 200 && p.hp && g.status !== 'victory') {
     const q = route[next % route.length]
-    if (dist(q, p) < 3.5 || g.elapsed > timeout || (!drive.route.length && !drive.go(g, q))) {
+    if (
+      dist(q, p) < (model === 'stuart' && winter ? 3 : 3.5) ||
+      g.elapsed > timeout ||
+      (!drive.route.length && !drive.go(g, q))
+    ) {
       next++
       // A cautious alternative is to pause under cover at the northwest
       // junction before crossing in front of the northern village.
       if (next === 9 && holdAtJunction) holdUntil = g.elapsed + 2
       drive.stop()
-      timeout = g.elapsed + 6
+      timeout = g.elapsed + 13
       continue
     }
     const seen = g.enemies.filter((u) => u.hp && u.spotted).sort((a, b) => rank(a) - rank(b))
     const u = seen.find((u) => !g.cover(u, true)) ?? seen.find((u) => soft(g.cover(u)))
     g.ammo = u && (u.model === 'pak' || u.model === 'squad') ? 'HE' : 'AP'
-    // Keep the Stuart out of the next encounter until its gun is nearly
-    // ready. If a hostile appears, move immediately, even during reload.
-    const wait = model === 'stuart' && !u && p.reload > 1
-    if (wait) timeout = g.elapsed + 6
     const control = {
-      drive: wait || g.elapsed < holdUntil ? undefined : drive.update(g, 1 / 60),
+      drive: g.elapsed < holdUntil ? undefined : drive.update(g, 1 / 60),
       throttle: 0,
       steer: 0,
       fire: !!u,
       target: u ?? q,
-      high: !!u && (g.cover(u)?.kind === 'wall' || (u.model === 'panther' && model !== 'stuart')),
+      high:
+        !!u &&
+        (g.cover(u)?.kind === 'wall' ||
+          (u.model === 'panther' && model !== 'stuart') ||
+          (model !== 'jumbo' && u.model === 'panzer')),
     }
     g.step(1 / 60, control)
     if (debug)

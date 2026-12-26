@@ -38,6 +38,8 @@ jobs:
         run: npm run test:infantry
       - name: Verify invites and two-browser co-op
         run: npm run test:coop
+      - name: Verify three crew stations in first person and overhead
+        run: npm run test:crew
       - name: Validate release package and bootstrap scripts
         run: |
           set -euo pipefail

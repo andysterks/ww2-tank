@@ -1,5 +1,6 @@
 import { randomBytes, randomInt } from 'node:crypto'
 import { roster, type Allied } from '../src/data.ts'
+import { designate, stations, type CrewView, type Designation, type Station } from '../src/crew.ts'
 import { Battle, type Input } from '../src/sim.ts'
 import {
   callSigns,
@@ -24,12 +25,16 @@ interface Seat {
   away: number
   input?: Input
   received: number
+  lastMark?: number
   room: Match
 }
 interface Match {
   code: string
   host: number
   seats: Seat[]
+  crewView?: CrewView
+  swap?: Room['swap']
+  swapUntil?: number
   winter: boolean
   tactical: boolean
   round: number
@@ -98,6 +103,8 @@ function rosterUpdate(room: Match) {
   const snapshot: Room = {
     code: room.code,
     host: room.host,
+    crewView: room.crewView,
+    swap: room.swap,
     winter: room.winter,
     tactical: room.tactical,
     round: room.round,
@@ -109,6 +116,38 @@ function rosterUpdate(room: Match) {
 function transferHost(room: Match) {
   const present = room.seats.filter(online)
   if (present.length && !present.some((s) => s.info.id === room.host)) room.host = present[0].info.id
+}
+
+const isView = (v: unknown): v is CrewView => v === 'first' || v === 'overhead'
+function markerInput(data: unknown, view: CrewView): Designation | undefined {
+  if (!data || typeof data !== 'object') return
+  const x = data as Record<string, number>
+  if (view === 'first') {
+    if (isNumber(x.bearing, Math.PI + 0.001) && isNumber(x.elevation, 1.25))
+      return { bearing: x.bearing, elevation: x.elevation }
+  } else if (isNumber(x.x, 120) && isNumber(x.z, 120)) return { x: x.x, z: x.z }
+}
+
+// A crew has one physical vehicle. Missing orders brake the tracks or hold
+// the turret relative to the hull, without cancelling the other station.
+function combinedOrder(r: Match, fresh: (s: Seat) => Input | undefined): Input {
+  const at = (role: Station) => {
+    const s = r.seats.find((s) => s.peer && s.info.role === role)
+    return s && fresh(s)
+  }
+  const driver = at('driver'),
+    gunner = at('gunner')
+  return {
+    throttle: driver?.throttle ?? 0,
+    steer: driver?.steer ?? 0,
+    drive: driver?.drive,
+    hold: !gunner || gunner.hold,
+    fire: gunner?.fire ?? false,
+    ammo: gunner?.ammo,
+    lay: gunner?.lay,
+    high: gunner?.high ?? false,
+    target: gunner?.target ?? { x: 0, z: 0 },
+  }
 }
 
 export class Rooms {
@@ -161,6 +200,7 @@ export class Rooms {
         code: this.newCode(),
         host: 0,
         seats: [],
+        crewView: isView(data.crewView) ? data.crewView : undefined,
         winter: data.winter === true,
         tactical: data.tactical !== false,
         round: 0,
@@ -174,6 +214,8 @@ export class Rooms {
       return reject(peer, 'Room not found. Check the code or ask for a new invite.', true)
     if (room.battle)
       return reject(peer, 'This patrol has started. Join when the crew returns to the lobby.', true)
+    if (room.crewView && room.seats.length >= stations.length)
+      return reject(peer, 'All three Sherman stations are taken.', true)
     if (room.seats.length >= maxPlayers) return reject(peer, 'All four seats in this room are taken.', true)
     const id = callSigns.findIndex((_, id) => !room!.seats.some((s) => s.info.id === id))
     const raw =
@@ -186,10 +228,13 @@ export class Rooms {
         : ''
     const name = raw || callSigns[id]
     const same = room.seats.some((s) => s.info.name.toLowerCase() === name.toLowerCase())
-    const info = {
+    const info: Member = {
       id,
       name: same ? name.slice(0, 11) + ' ' + (id + 1) : name,
-      tank: data.tank,
+      tank: room.crewView ? 'sherman' : data.tank,
+      role: room.crewView
+        ? stations.find((role) => !room!.seats.some((s) => s.info.role === role))
+        : undefined,
       online: true,
       left: false,
     }
@@ -202,7 +247,7 @@ export class Rooms {
     const r = s.room
     if (r.battle) {
       s.info.left = true
-      r.battle.withdraw(r.seats.indexOf(s))
+      if (!r.crewView) r.battle.withdraw(r.seats.indexOf(s))
     } else {
       r.seats = r.seats.filter((a) => a !== s)
     }
@@ -220,6 +265,8 @@ export class Rooms {
     seat.info.online = false
     seat.input = undefined
     seat.away = now
+    if (seat.room.swap?.from === seat.info.id || seat.room.swap?.to === seat.info.id)
+      seat.room.swap = undefined
     if (voluntary) this.release(seat)
     else {
       transferHost(seat.room)
@@ -238,33 +285,118 @@ export class Rooms {
       seat.input = undefined
       return
     }
+    if (data.type === 'mark') {
+      const g = r.battle
+      if (!g?.crew || r.ended || !g.player.hp) return
+      const gunner = seat.info.role === 'gunner'
+      if (
+        seat.info.role !== 'commander' &&
+        !(gunner && !r.seats.some((s) => s.peer && s.info.role === 'commander'))
+      )
+        return
+      if (data.aim === null) {
+        g.crew.mark = undefined
+        return
+      }
+      if (now - (seat.lastMark ?? -Infinity) < 220) return
+      const aim = markerInput(data.aim, g.crew.view)
+      if (!aim) return
+      // A lone gunner spots through the sight at its current position.
+      const mark = designate(
+        g,
+        gunner && g.crew.view === 'first' ? { bearing: g.player.gun, elevation: g.crew.elevation } : aim,
+        gunner
+      )
+      if (!mark) return reject(peer, 'Mark a point within spotting range.')
+      seat.lastMark = now
+      g.crew.mark = mark
+      r.lastActivity = now
+      return
+    }
     if (data.type === 'input') {
       if (!r.battle || r.ended) return
+      if (r.crewView && (seat.info.role !== data.role || seat.info.role === 'commander')) return
       const input = controls(data.input)
       if (!input) return
+      if (r.crewView) {
+        if (seat.info.role === 'gunner') {
+          input.throttle = input.steer = 0
+          input.drive = undefined
+          const raw = data.input as Input
+          if (r.crewView === 'first') {
+            if (
+              !raw.lay ||
+              !isNumber(raw.lay.bearing, Math.PI + 0.001) ||
+              !isNumber(raw.lay.elevation, 0.5)
+            )
+              return
+            input.lay = { bearing: raw.lay.bearing, elevation: raw.lay.elevation }
+          } else input.hold = raw.hold === true
+        } else {
+          input.fire = false
+          if (r.crewView === 'first') input.drive = undefined
+        }
+      }
       seat.received = now
       seat.input = input
       if (input.fire || input.throttle || input.steer || input.drive?.strength) r.lastActivity = now
       return
     }
-    if (data.type === 'select' && !r.battle && isTank(data.tank)) {
+    if (data.type === 'station' && r.crewView && !r.ended && stations.includes(data.role as Station)) {
+      const role = data.role as Station
+      if (seat.info.role === role) return
+      const occupant = r.seats.find((s) => s.info.role === role && !s.info.left)
+      if (occupant && !occupant.peer) return reject(peer, 'That seat is reserved during reconnection.')
+      if (occupant && !(r.swap?.from === occupant.info.id && r.swap.to === seat.info.id)) {
+        if (r.swap && r.swap.from !== seat.info.id) return reject(peer, 'Another swap is pending.')
+        r.swap = { from: seat.info.id, to: occupant.info.id }
+        r.swapUntil = now + 20000
+      } else {
+        if (occupant) {
+          occupant.info.role = seat.info.role
+          occupant.input = undefined
+        }
+        seat.info.role = role
+        seat.input = undefined
+        r.swap = undefined
+      }
+      r.lastActivity = now
+      rosterUpdate(r)
+      return
+    }
+    if (data.type === 'cancel-swap' && r.swap && [r.swap.from, r.swap.to].includes(seat.info.id)) {
+      r.swap = undefined
+      rosterUpdate(r)
+      return
+    }
+    if (data.type === 'select' && !r.crewView && !r.battle && isTank(data.tank)) {
       seat.info.tank = data.tank
     } else if (seat.info.id !== r.host) return reject(peer, 'Only the host can change the patrol.')
+    else if (data.type === 'perspective' && !r.battle && r.crewView && isView(data.view))
+      r.crewView = data.view
     else if (data.type === 'conditions' && !r.battle) {
       r.winter = data.winter === true
       r.tactical = data.tactical !== false
     } else if (data.type === 'start' && !r.battle) {
-      if (r.seats.filter(online).length < 2) return reject(peer, 'Invite at least one other player first.')
+      if (!r.crewView && r.seats.filter(online).length < 2)
+        return reject(peer, 'Invite at least one other player first.')
       r.seats = r.seats.filter(online)
+      r.swap = undefined
+      for (const s of r.seats) {
+        s.input = undefined
+        s.lastMark = undefined
+      }
       const [first, ...wing] = r.seats.map((s) => s.info.tank)
-      r.battle = new Battle(first, r.winter, wing)
+      r.battle = new Battle(first, r.winter, wing, r.crewView)
       r.battle.tactical = r.tactical
       r.round++
       r.ended = false
       r.startTime = now
       r.revision = -1
-    } else if (data.type === 'lobby' && r.battle && r.ended) {
+    } else if (data.type === 'lobby' && r.battle && (r.ended || r.crewView)) {
       r.battle = undefined
+      r.ended = false
+      r.swap = undefined
       r.seats = r.seats.filter((s) => !s.info.left)
       for (const s of r.seats) s.input = undefined
     } else return
@@ -298,9 +430,14 @@ export class Rooms {
           }
         continue
       }
+      if (r.swap && now >= r.swapUntil!) {
+        r.swap = undefined
+        rosterUpdate(r)
+      }
       const g = r.battle
       if (!g || r.ended || !r.seats.some(online)) continue
-      const orders = r.seats.map((s) => (s.peer && now - s.received < 450 ? s.input : undefined))
+      const fresh = (s: Seat) => (s.peer && now - s.received < 450 ? s.input : undefined)
+      const orders = r.crewView ? [combinedOrder(r, fresh)] : r.seats.map(fresh)
       g.stepTeam(1 / 60, orders)
       g.stepTeam(1 / 60, orders)
       r.ended = g.status === 'victory' || g.status === 'defeat'

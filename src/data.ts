@@ -20,7 +20,8 @@ export interface Spec {
   pen: number
 }
 // Upper hull and turret plates, front / side / rear in mm. Slope is measured from vertical.
-// Speeds, lethality, penetration and reload are tuned for a short introductory battle.
+// Allied speed in m/s is the patrol limit on these short forest roads. The turn
+// rate in rad/s is the limit in low gear. They are not road-test maxima.
 export const specs: Record<Model, Spec> = {
   stuart: {
     name: 'M5A1 Stuart',
@@ -32,8 +33,8 @@ export const specs: Record<Model, Spec> = {
     slope: [48, 0, 49],
     turret: [44, 32, 32],
     turretSlope: [10, 0, 0],
-    speed: 15,
-    turn: 1.75,
+    speed: 7.8,
+    turn: 0.85,
     hp: 90,
     reload: 2.6,
     power: 53,
@@ -49,8 +50,8 @@ export const specs: Record<Model, Spec> = {
     slope: [47, 0, 10],
     turret: [76, 51, 51],
     turretSlope: [30, 5, 0],
-    speed: 11.6,
-    turn: 1.24,
+    speed: 6,
+    turn: 0.61,
     hp: 130,
     reload: 3.8,
     power: 86,
@@ -66,8 +67,8 @@ export const specs: Record<Model, Spec> = {
     slope: [47, 0, 10],
     turret: [152, 152, 152],
     turretSlope: [12, 6, 2],
-    speed: 8.9,
-    turn: 0.98,
+    speed: 4.8,
+    turn: 0.47,
     hp: 180,
     reload: 4.1,
     power: 86,
@@ -83,7 +84,7 @@ export const specs: Record<Model, Spec> = {
     slope: [10, 0, 15],
     turret: [30, 20, 20],
     speed: 5.2,
-    turn: 1.12,
+    turn: 0.86,
     hp: 50,
     reload: 2.65,
     power: 12,
@@ -99,7 +100,7 @@ export const specs: Record<Model, Spec> = {
     slope: [10, 0, 10],
     turret: [50, 30, 30],
     speed: 3.8,
-    turn: 0.76,
+    turn: 0.63,
     hp: 108,
     reload: 4.0,
     power: 34,
@@ -115,7 +116,7 @@ export const specs: Record<Model, Spec> = {
     slope: [55, 29, 30],
     turret: [100, 45, 45],
     speed: 4.1,
-    turn: 0.71,
+    turn: 0.57,
     hp: 137,
     reload: 4.3,
     power: 44,
@@ -131,7 +132,7 @@ export const specs: Record<Model, Spec> = {
     slope: [10, 0, 9],
     turret: [100, 80, 80],
     speed: 3.05,
-    turn: 0.56,
+    turn: 0.46,
     hp: 164,
     reload: 5.2,
     power: 57,

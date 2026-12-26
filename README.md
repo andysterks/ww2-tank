@@ -1,16 +1,35 @@
 # Ardennes · Forest Patrol
 
-[Play Forest Patrol](https://tanks.sterkowitz.com/) · [Open private co-op](https://tanks.sterkowitz.com/#coop)
+[Play Forest Patrol](https://tanks.sterkowitz.com/) · [Crew a Sherman](https://tanks.sterkowitz.com/#crew) · [Form a platoon](https://tanks.sterkowitz.com/#coop)
 
 ## Play together
 
-1. Open **Co-op** on the battlefield. Choose a call sign if you want one and tap **Create room**.
-2. Share the invite link, show a friend the QR code or give them the six-character room code. Friends can use a phone, tablet or computer on a different network.
-3. Each player chooses a Stuart, Sherman or Jumbo. The host chooses the season and enemy tactics. Tap **Start patrol** once two to four players have joined. Move or fire to start the action.
+Open **Co-op**, choose **Crew Mode** or **Platoon**, enter a call sign and create a room. Share its invite link, QR code or six-character code with friends. Phones, tablets and computers can play together on different networks. The host chooses the season and enemy tactics. Move or fire to start the action.
+
+### Crew Mode
+
+Two or three people operate one M4A3 Sherman. The host selects **First person** or **Overhead** under **Team view** before starting the patrol. Each player has a separate camera in the selected perspective. The crew shares the hull, turret, reload, damage and one life against eight enemy positions. Try **Relaxed** while learning to coordinate. For voice, use your usual group call.
+
+| Station | First person | Overhead |
+| --- | --- | --- |
+| Driver | W/S or push the stick up/down to drive. A/D or push sideways to steer. Drag or use Q/E to glance through the port. | Use the regular driving controls, including tap-to-drive. |
+| Gunner | Drag or use arrows to traverse and elevate. Hold Shift for fine adjustments. Click, press Space or tap **Fire** to shoot through the sight. | Aim and click, tap a target or hold Space for aim assist. |
+| Commander | Scan independently by dragging or using arrows. Click, tap **Mark** or press F to mark the center of the binoculars. | Orbit and click or tap an enemy or a point on the ground. |
+
+- **First person** uses a driver's port, a 1×/2×/4× sight and a 1×/3×/6× commander view. Use **Z**, the wheel, right click or the magnification button. **C** recenters the view or returns the gun to the front. The map shows reported positions and crew marks. The crew must find live contacts through the optics.
+- **Gold marks** stay at the reported location for 12 seconds. Press **X** to clear one. The gunner can spot if the commander is absent. **G** or **To mark** turns the gun toward the mark. Check for movement and cover before firing. Turning the hull carries the gun with it. In first person a shot leaves along the actual bore even during traverse. Use **1** for AP against armor and **2** for HE against infantry.
+- **Switch seats** by tapping the station name or pressing **V**. An open station is available immediately. The other player must agree to a swap. **3**, **4** and **5** select a free driver, gunner or commander seat. **Start practice** lets one person try all three in an online room.
+- The crew menu stops your controls while teammates continue playing. The host can end the current patrol with **Return crew to lobby** to change views or invite someone. This restarts the mission.
+
+### Platoon
+
+Each of two to four players chooses a Stuart, Sherman or Jumbo and drives it from overhead. The host taps **Start patrol** once everyone is ready.
 
 Each tank has its own controls, ammunition, sightline and repairs. Your platoon shares spotted targets and the mission score. The colored nameplates and map arrows identify friendly tanks. Friendly fire is off. Each additional player brings two more enemies. If you lose your tank, watch a surviving teammate until reinforcements arrive on the southern road in 12 seconds. Losing the entire platoon at once ends the mission.
 
-Opening the map or platoon menu stops your controls while the battle continues. Use **Leave patrol** to return to solo. The host can bring everyone back to the lobby after a win or defeat. A dropped connection reserves the seat for 45 seconds. Reopen the same tab or reload it to rejoin. Host duties pass to a connected teammate. New players can join between battles.
+### Rejoining
+
+Opening the map or a team menu stops your controls while the battle continues. Use **Leave patrol** to return to solo. The host can bring everyone back to the lobby after a win or defeat. A dropped connection during a match reserves the seat for 45 seconds. Reopen the same tab or reload it to rejoin. Host duties pass to a connected teammate. New players can join between battles.
 
 Rooms are private by invitation. Share the link only with your crew. Battles live in server memory and end on a deployment or server restart. Rooms expire after 15 minutes of inactivity or an hour per mission.
 
@@ -28,13 +47,13 @@ The launcher serves only the built game on a private network address with a new 
 
 ## Patrol settings
 
-Open **Pause** to change any of these during play. Settings persist when your browser permits local storage on the current site. A fresh phone launcher link can use a different port, which gives the game fresh browser storage.
+Open **Pause** to change settings in solo play. In co-op the host sets the season and enemies in the lobby. Each player can change graphics in their own menu. Solo settings persist when your browser permits local storage on the current site. A fresh phone launcher link can use a different port, which gives the game fresh browser storage.
 
 - **Tactical** is the default. Tanks look for clear firing lanes, maneuver between shots and remember your last visible position. **Relaxed** gives you more reaction time and slower enemy reloads.
 - Choose **Autumn** for green and amber woods, fog, sunbeams and muddy roads. **Winter** adds snow, colder light and slower off-road travel.
 - **Smooth** starts on touch devices. **Detailed** increases resolution limits, shadow quality, foliage detail and atmospheric effects.
 
-## Controls
+## Solo and platoon controls
 
 | Action | Keyboard and mouse | Touch |
 | --- | --- | --- |
@@ -50,14 +69,26 @@ Open **Pause** to change any of these during play. Settings persist when your br
 | Garage | V | Tap the tank name |
 | Help, sound, pause | H, B, Esc | Top right buttons |
 
-Choosing a tank restarts the mission. The camera has no first-person mode. The touch layout supports both orientations. Landscape gives a wider view of the roads. For phone testing, serve the file over HTTP or HTTPS from a trusted host. This project produces a web build, with no native iOS or Android package.
+Choosing a different tank in solo play restarts the mission. Solo and platoon play use the angled overhead camera. The touch layout supports both orientations. Landscape gives a wider view of the roads. For phone testing, serve the file over HTTP or HTTPS from a trusted host. This project produces a web build, with no native iOS or Android package.
+
+### Driving a tank
+
+Accelerate before entering a straight road and ease off before turns. Braking one track scrubs speed. Turning at speed takes more space, reverse uses a lower gear, and the tank brakes to a stop before changing direction. Mud, steep ground and snow reduce grip. Keyboard, stick and automatic steering share this movement model.
+
+| Tank | Dry patrol speed | Reverse |
+| --- | ---: | ---: |
+| M5A1 Stuart | 28 km/h | 9 km/h |
+| M4A3 Sherman | 22 km/h | 6 km/h |
+| M4A3E2 Jumbo | 17 km/h | 5 km/h |
+
+These are game speeds for the compact forest map. The Sherman takes about four seconds to reach patrol speed and needs roughly five meters to stop from there on level, firm ground. The game assists slow pivots in tight spaces. The shared Sherman's powered turret takes 15 seconds for a full rotation under normal conditions, based on the [M4A3(75)W specification](https://www.theshermantank.com/wp-content/uploads/M4A3-75w-spec-sheet.pdf).
 
 ## How the battle works
 
-- Red markers identify spotted contacts. The dashed circle shows your maximum spotting range, normally 36 m. Hills, thick foliage, smoke and staying still can hide units. Firing briefly gives away a position. Hollow diamonds mark the last sighting for seven seconds. Gold diamonds show reported patrol areas, so a moving tank can be somewhere else.
-- The countdown above an enemy warns that it is about to fire. Directional countdowns warn of threats beyond the screen. Tanks can flank, retreat after damage, look for a new firing lane and abandon disabled vehicles. A Tiger can join the fighting from the northern village. It counts toward the original eight.
+- In overhead view red markers identify spotted contacts. The dashed circle shows your maximum spotting range, normally 36 m. Hills, thick foliage, smoke and staying still can hide units. Firing briefly gives away a position. Hollow diamonds mark the last sighting for seven seconds. Gold diamonds show reported patrol areas, so a moving tank can be somewhere else.
+- Overhead countdowns above enemies and at the edges of the screen warn of incoming fire. Tanks can flank, retreat after damage, look for a new firing lane and abandon disabled vehicles. A Tiger can join the fighting from the northern village. It counts toward the original eight.
 - Trees and bushes stop shells even if the camera hides the canopy. Crush bushes, drive through small trees at speed, or blast a path. Larger tanks can topple thicker trees. Hills, snow, mud, craters and the ford slow you down. The bridge keeps the tracks dry.
-- AP works best against armor. Aim high for the turret or low for the hull. AP can glance off a sloped plate, leave a scar or ignite stowed rounds. HE bursts on contact or at your aim point and can damage clustered infantry, break walls, knock down trees and collapse farmhouses. Wrecks and surviving walls still block movement and shots.
+- AP works best against armor. Aim high for the turret or low for the hull. AP can glance off a sloped plate, leave a scar or ignite stowed rounds. In overhead view HE bursts on contact or at your aim point. In first person aim for a surface, such as the ground at a rocket team's feet. HE can damage clustered infantry, break walls, knock down trees and collapse farmhouses. Wrecks and surviving walls still block movement and shots.
 - An 88 mm anti-tank gun can destroy a Stuart with one hit. Try taking the western road after the bridge and waiting for the gun to reload before moving into the next clearing.
 - Tracks and craters remain until a restart. Engine sound, track clatter, turret motors, reloads, ricochets, gun echoes, distant artillery and crew calls start after interaction. Press **B** or tap the speaker to mute.
 
@@ -112,6 +143,7 @@ npm run build
 npm run test:browser
 npm run test:infantry
 npm run test:coop
+npm run test:crew
 npm start
 ```
 
@@ -120,7 +152,7 @@ npm start
 The browser checks use a local Chrome installation through Playwright Core. Set `BROWSER_CHANNEL=msedge` for Edge. Pass `-- --capture` to save screenshots in `scratch/`. Run `npm run build` after edits to refresh the standalone file. The build embeds third-party license notices.
 
 - [server/rooms.ts](server/rooms.ts) runs each battle using client controls and sends updates to all crew members. [src/replica.ts](src/replica.ts) smooths movement in each browser. [The deployment guide](deploy/README.md) covers GitHub Actions and release checks.
-
+- [src/crew.ts](src/crew.ts) handles sight lines, shell impacts and marks. [src/optics.ts](src/optics.ts) and [src/instruments.ts](src/instruments.ts) handle the first-person cameras and station displays. [tests/crew-browser.mjs](tests/crew-browser.mjs) connects three separate browsers and exercises both perspectives.
 - [src/data.ts](src/data.ts) holds vehicle values, roads, and spawn positions. [src/sim.ts](src/sim.ts) handles movement, armor and projectiles. [src/infantry.ts](src/infantry.ts) handles squad decisions and individual hits. [src/repairs.ts](src/repairs.ts) defines repair times and limits. [src/tactics.ts](src/tactics.ts) scores tank maneuvers and [src/visibility.ts](src/visibility.ts) checks spotting.
 - [src/world.ts](src/world.ts) places collision objects deterministically. [src/forest.ts](src/forest.ts) and [src/vehicles.ts](src/vehicles.ts) construct original geometry. [src/render.ts](src/render.ts) handles the camera and instancing. Terrain, atmosphere and moving parts are in [ground.ts](src/ground.ts), [weather.ts](src/weather.ts), [fleet.ts](src/fleet.ts) and [motion.ts](src/motion.ts).
 - [tests/patrol.mjs](tests/patrol.mjs) drives each tank around the roads with touch routing, aiming, and firing inputs. [tests/upgrades.test.mjs](tests/upgrades.test.mjs) also covers cadence, terrain, visibility, damage, movement and winter battles. [tests/browser.mjs](tests/browser.mjs) exercises the packaged game offline.

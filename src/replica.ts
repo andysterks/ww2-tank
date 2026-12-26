@@ -10,10 +10,13 @@ export class Replica {
   private latest = new Map<Unit, Position>()
   private age = 0
   private first = true
+  get ready() {
+    return !this.first
+  }
   constructor(room: Room, id: number) {
     const [lead, ...wing] = room.members.map((m) => m.tank)
-    this.game = new Battle(lead, room.winter, wing)
-    this.slot = room.members.findIndex((m) => m.id === id)
+    this.game = new Battle(lead, room.winter, wing, room.crewView)
+    this.slot = room.crewView ? 0 : room.members.findIndex((m) => m.id === id)
     this.game.player = this.game.players[this.slot]
     this.game.tactical = room.tactical
   }
@@ -46,6 +49,7 @@ export class Replica {
     this.latest.set(u, next)
     u.hp = next.hp
     u.speed = next.speed
+    u.yawRate = next.yawRate ?? 0
     u.reload = next.reload
     u.traveled = next.traveled
     u.mud = next.mud
@@ -80,6 +84,11 @@ export class Replica {
     g.elapsed = f.elapsed
     g.status = f.status
     g.kills = f.kills
+    if (g.crew && f.crew) {
+      g.crew.elevation = f.crew.elevation
+      g.crew.mark = f.crew.mark
+      g.ammo = f.crew.ammo
+    }
     f.allies.forEach((p, i) => this.received(g.players[i], p, true))
     f.enemies.forEach((p, i) => this.received(g.enemies[i], p, false))
     g.shots = f.shots.map((s) => ({

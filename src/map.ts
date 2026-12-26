@@ -130,9 +130,13 @@ export class Chart {
     }
     for (const u of game.enemies) {
       if (!u.hp) continue
+      // In first person the paper map shows the mission briefing. Only an
+      // explicit mark places a live report on the map for the other seats.
+      const limited = game.crew?.view === 'first'
+      const spotted = !limited && u.spotted
       const age = u.lastSeen ? game.elapsed - u.lastSeen.time : Infinity
-      const ghost = !u.spotted && age < 7
-      const location = u.spotted ? u : ghost ? u.lastSeen! : u.home
+      const ghost = !limited && !spotted && age < 7
+      const location = spotted ? u : ghost ? u.lastSeen! : u.home
       let dx = location.x - p.x,
         dz = location.z - p.z,
         d = dist(location, p)
@@ -143,10 +147,10 @@ export class Chart {
       ctx.save()
       ctx.translate(dx * k, dz * k)
       ctx.rotate(-yaw + Math.PI / 4)
-      ctx.fillStyle = u.spotted ? '#ff5841' : '#e8b85a'
-      ctx.strokeStyle = u.spotted ? '#47170f' : '#473314'
+      ctx.fillStyle = spotted ? '#ff5841' : '#e8b85a'
+      ctx.strokeStyle = spotted ? '#47170f' : '#473314'
       ctx.lineWidth = full ? 3 : 2
-      const a = full ? 8 : u.spotted ? 7 : 4.8
+      const a = full ? 8 : spotted ? 7 : 4.8
       if (ghost) {
         ctx.globalAlpha = 1 - age / 7
         ctx.strokeStyle = '#ffdfaf'
@@ -177,6 +181,37 @@ export class Chart {
       ctx.closePath()
       ctx.stroke()
       ctx.fill()
+      ctx.restore()
+    }
+    if (game.crew) {
+      const m = game.crew.mark
+      if (m) {
+        ctx.save()
+        ctx.translate((m.x - p.x) * k, (m.z - p.z) * k)
+        ctx.rotate(-yaw)
+        disk(ctx, 0, 0, 15, '#301e0a', false)
+        ctx.lineWidth = 3
+        disk(ctx, 0, 0, 14, '#ffe68a', false)
+        ctx.beginPath()
+        ctx.moveTo(-20, 0)
+        ctx.lineTo(20, 0)
+        ctx.moveTo(0, -20)
+        ctx.lineTo(0, 20)
+        ctx.strokeStyle = '#ffe68a'
+        ctx.stroke()
+        ctx.restore()
+      }
+      ctx.save()
+      ctx.rotate(p.gun)
+      ctx.beginPath()
+      ctx.moveTo(0, 0)
+      ctx.lineTo(0, -37)
+      ctx.lineWidth = 6
+      ctx.strokeStyle = '#19170b'
+      ctx.stroke()
+      ctx.lineWidth = 3
+      ctx.strokeStyle = '#ffcb63'
+      ctx.stroke()
       ctx.restore()
     }
     ctx.rotate(p.yaw)

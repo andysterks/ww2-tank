@@ -51,7 +51,7 @@ for (const model of roster) {
     assert.equal(g.kills, 1)
     assert.ok(drive.go(g, goal))
     assert.ok(drive.route.length > 1)
-    for (let n = 0; n < 60 * 15; n++) {
+    for (let n = 0; n < 60 * 28; n++) {
       const order = drive.update(g, tick)
       if (!order) break
       g.step(tick, { ...idle, drive: order, target: goal })
@@ -115,7 +115,7 @@ test('a blocked firing lane causes a reposition instead of repeated shots into a
   assert.ok(g.cover(u))
   const q = planManeuver(g, u, g.player)
   assert.ok(q && Math.abs(q.destination.x) > 3)
-  advance(g, 2)
+  advance(g, 3.8)
   assert.ok(Math.abs(u.x) > 1.5)
   assert.ok(g.effects.every((e) => e.type !== 'fire'))
 })
@@ -228,7 +228,7 @@ test('a moving heavy tank fells a small tree but a light tank cannot push the sa
   for (const model of ['stuart', 'jumbo']) {
     const g = duel('luchs', model, -55)
     const trunk = add(g, 'pine', 0, 37, 0.8, 0.91)
-    advance(g, 2, { throttle: 1 })
+    advance(g, 3.5, { throttle: 1 })
     assert.equal(trunk.broken, model === 'jumbo')
     assert.equal(
       g.effects.some((e) => e.type === 'fall'),
@@ -247,7 +247,7 @@ test('mud and snow slow travel and the bridge keeps its deck dry', () => {
   p.x = -2.65
   p.z = 38.4
   assert.ok(g.traction(p) < dry * 0.8)
-  advance(g, 0.7, { throttle: 1 })
+  advance(g, 1.1, { throttle: 1 })
   assert.ok(p.mud > 0.05)
 })
 test('the reserve arrives down the village road without increasing the mission count', () => {

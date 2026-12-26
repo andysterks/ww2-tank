@@ -1,5 +1,9 @@
 import './style.css'
 import './coop.css'
+import './crew.css'
+import { Optics } from './optics.ts'
+import { bearingToMark, stations, type Station, type CrewView } from './crew.ts'
+import { canSpot, myStation } from './stations.ts'
 import { soft } from './world.ts'
 import { Battle, type Unit } from './sim.ts'
 import { View, defaults } from './render.ts'
@@ -41,6 +45,8 @@ type Screen = Panel | 'coop'
 let panel: Screen | null = null,
   previous: Panel | null = null
 let solo: Battle | undefined
+let station: Station | undefined
+let selectedRound: Ammo | undefined
 const keys = new Set<string>()
 let cursor = { x: innerWidth * 0.58, y: innerHeight * 0.42 }
 let aiming = false,
@@ -51,7 +57,7 @@ let aiming = false,
   stick: number | undefined
 const driving = new TouchDrive()
 let joy = { x: 0, y: 0, power: 0 },
-  locked: Point | Unit | undefined,
+  locked: (Point & { marked?: true }) | Unit | undefined,
   highLock = false
 type Drag = { x: number; y: number; startX: number; startY: number; moved: boolean; started: number }
 const drags = new Map<number, Drag>()
@@ -64,14 +70,24 @@ const connection = new Connection({
   room(room, newGame) {
     hud.setRoom(room, connection.id)
     if (!room.inBattle) {
+      station = undefined
       show('coop')
       lobby(view, room, connection.id)
       view.update(game, 0)
     } else if (newGame) {
       solo ??= game
       switchGame(connection.replica!.game)
-      if (!matchMedia('(pointer: coarse)').matches) hud.notify('Platoon deployed · Move or fire to start')
-    } else if (panel && panel !== 'coop') hud.panel(panel, game, view)
+      const role = myStation(room, connection.id)
+      setStation(role, room.crewView)
+      if (!role && !matchMedia('(pointer: coarse)').matches)
+        hud.notify('Platoon deployed · Move or fire to start')
+    } else {
+      const role = myStation(room, connection.id)
+      if (station !== role && role) {
+        setStation(role, room.crewView)
+        if (panel === 'pause') show(null)
+      } else if (panel && panel !== 'coop') hud.panel(panel, game, view)
+    }
   },
   error(text, fatal) {
     if (fatal) {
@@ -82,11 +98,42 @@ const connection = new Connection({
     } else if (panel === 'coop') notice(text)
     else hud.notify(text)
   },
+  synced() {
+    view.optics?.align(game, true)
+  },
   shot() {
     pending = 0
   },
 })
+function setStation(role?: Station, perspective?: CrewView) {
+  clear()
+  station = role
+  selectedRound = undefined
+  aiming = false
+  locked = undefined
+  view.optics = role && perspective === 'first' ? new Optics(role) : undefined
+  view.optics?.align(game, true)
+  document.body.classList.toggle('in-optics', !!view.optics)
+  if (role && matchMedia('(pointer: coarse)').matches) {
+    const prompts =
+      perspective === 'first'
+        ? {
+            driver: 'Push the stick to drive · Drag to look',
+            gunner: 'Drag to aim · Tap Fire to shoot',
+            commander: 'Drag to scan · Tap Mark to report',
+          }
+        : {
+            driver: 'Tap ground to drive',
+            gunner: 'Tap a target to fire',
+            commander: 'Tap a target to mark it',
+          }
+    hud.notify(prompts[role])
+  }
+}
 function restoreSolo() {
+  station = undefined
+  selectedRound = undefined
+  document.body.classList.remove('in-optics')
   hud.setRoom()
   if (solo) {
     const saved = solo
@@ -113,7 +160,14 @@ function enterRoom(create: boolean) {
   const tank = game.player.model as Allied
   connection.connect(
     create
-      ? { type: 'create', name, tank, winter: game.winter, tactical: game.tactical }
+      ? {
+          type: 'create',
+          name,
+          tank,
+          winter: game.winter,
+          tactical: game.tactical,
+          crewView: el('create-room')?.dataset.crew === 'true' ? 'first' : undefined,
+        }
       : { type: 'join', name, code, tank }
   )
 }
@@ -172,11 +226,46 @@ function mute() {
   hud.notify(sound.enabled ? 'Sound on' : 'Sound off')
 }
 function ammo(k: Ammo) {
+  if (station && station !== 'gunner') return
+  if (station) selectedRound = k
   game.ammo = k
   hud.notify(k === 'AP' ? 'Armor piercing  ·  Tanks' : 'High explosive  ·  Infantry and cover')
 }
 function aimOverWall(q: Point | undefined) {
   return !!q && !('squad' in q && q.squad) && game.cover(q)?.kind === 'wall'
+}
+function mark(point?: Point) {
+  const r = connection.room
+  if (!r || !station || !canSpot(r, station)) return
+  if (view.optics) connection.send({ type: 'mark', aim: view.optics.sight })
+  else {
+    const aim =
+      point ??
+      (aiming
+        ? view.aim(cursor.x, cursor.y, game).target
+        : (locked ?? offset(game.player, game.player.gun, 20)))
+    connection.send({ type: 'mark', aim: { x: aim.x, z: aim.z } })
+  }
+}
+function cueGun() {
+  const m = game.crew?.mark
+  if (!m || station !== 'gunner') return
+  if (view.optics) view.optics.point(bearingToMark(game.player, m))
+  else {
+    locked = { x: m.x, z: m.z, marked: true }
+    highLock = aimOverWall(locked)
+    pending = 0
+  }
+}
+// A crew turret can take 7.5 s to swing through 180°. A deliberate
+// overhead shot waits for the gun, and moving the mouse cancels it.
+function queueTime() {
+  if (station === 'gunner') return 8.4
+  return locked ? Math.max(1.18, game.player.reload + 0.46) : 1.18
+}
+function crewClick() {
+  if (station === 'commander') mark()
+  else if (station === 'gunner' && game.player.hp && game.player.reload <= 0.12) pending = 0.24
 }
 function orbit(dx: number, dy: number) {
   view.rig.yaw -= dx * 0.006
@@ -196,6 +285,14 @@ document.addEventListener('click', (e) => {
   const button = (e.target as Element).closest('button')
   if (!button) return
   button.blur()
+  if (button.dataset.role) {
+    connection.send({ type: 'station', role: button.dataset.role as Station })
+    return
+  }
+  if (button.dataset.view) {
+    connection.send({ type: 'perspective', view: button.dataset.view as CrewView })
+    return
+  }
   if (button.dataset.vehicle) {
     connection.send({ type: 'select', tank: button.dataset.vehicle as Allied })
     return
@@ -219,6 +316,15 @@ document.addEventListener('click', (e) => {
     case 'open-coop':
       show(connection.replica ? 'pause' : 'coop')
       break
+    case 'mode-crew':
+    case 'mode-platoon': {
+      const callsign = (el('callsign') as HTMLInputElement).value
+      const code = (el('room-code') as HTMLInputElement).value
+      entry(view, '', '', button.id === 'mode-crew')
+      ;(el('callsign') as HTMLInputElement).value = callsign
+      ;(el('room-code') as HTMLInputElement).value = code
+      break
+    }
     case 'new-instead':
       history.replaceState(null, '', location.pathname + location.search)
       entry(view, '')
@@ -231,12 +337,19 @@ document.addEventListener('click', (e) => {
       void sound.start()
       connection.send({ type: 'start' })
       break
+    case 'regroup-live':
+      if (button.dataset.confirm !== 'yes' && connection.room!.members.filter((m) => m.online).length > 1) {
+        button.dataset.confirm = 'yes'
+        button.textContent = 'End this patrol for everyone? Confirm'
+        break
+      }
     case 'regroup':
       connection.send({ type: 'lobby' })
       break
     case 'copy-invite':
     case 'share-invite':
-      if (connection.room) void share(connection.room.code, button.id === 'share-invite')
+      if (connection.room)
+        void share(connection.room.code, button.id === 'share-invite', !!connection.room.crewView)
       break
     case 'leave-room':
     case 'cancel-connect':
@@ -274,6 +387,23 @@ document.addEventListener('click', (e) => {
     case 'guide':
       toggle('guide')
       break
+    case 'zoom-sight':
+      view.optics?.magnify()
+      break
+    case 'center-sight':
+      view.optics?.align(game)
+      break
+    case 'mark-target':
+      mark()
+      break
+    case 'follow-mark':
+      cueGun()
+      break
+    case 'cancel-swap':
+      connection.send({ type: 'cancel-swap' })
+      break
+    case 'station-chooser':
+    case 'swap-review':
     case 'pause':
       show('pause')
       break
@@ -281,6 +411,7 @@ document.addEventListener('click', (e) => {
     case 'garage':
       show(connection.replica ? 'pause' : 'garage')
       break
+    case 'crew-map':
     case 'map':
       toggle('map')
       break
@@ -337,11 +468,27 @@ window.addEventListener('keydown', (e) => {
   keys.add(e.code)
   if (e.code === 'Digit1') ammo('AP')
   if (e.code === 'Digit2') ammo('HE')
+  if (station) {
+    if (e.code === 'KeyF') mark()
+    if (e.code === 'KeyX') connection.send({ type: 'mark', aim: null })
+    if (e.code === 'KeyG') cueGun()
+    // Free stations only. Occupied stations need a proposal in the menu.
+    const role = stations[['Digit3', 'Digit4', 'Digit5'].indexOf(e.code)]
+    if (role && !connection.room?.members.some((m) => m.role === role && !m.left))
+      connection.send({ type: 'station', role })
+  }
+  if (view.optics) {
+    if (e.code === 'KeyZ') view.optics.magnify()
+    if (e.code === 'KeyC') view.optics.align(game)
+    if (e.code === 'Space') crewClick()
+    return
+  }
   if (e.code === 'KeyC') resetView()
-  if (e.code === 'Space') {
-    locked = nearest()
+  if (e.code === 'Space' && station === 'commander') mark()
+  if (e.code === 'Space' && (!station || station === 'gunner')) {
+    locked = assistedTarget()
     highLock = aimOverWall(locked)
-    pending = locked ? Math.max(1.18, game.player.reload + 0.46) : 1.18
+    pending = queueTime()
   }
 })
 window.addEventListener('keyup', (e) => keys.delete(e.code))
@@ -363,11 +510,13 @@ canvas.addEventListener(
   'wheel',
   (e) => {
     e.preventDefault()
-    if (!panel) zoom(clamp(e.deltaY * 0.00115, -0.21, 0.21))
+    if (!panel && view.optics) view.optics.magnify(Math.sign(-e.deltaY))
+    else if (!panel) zoom(clamp(e.deltaY * 0.00115, -0.21, 0.21))
   },
   { passive: false }
 )
 function aimAt(e: PointerEvent) {
+  if (station === 'gunner' && !firing && !quick) pending = 0
   cursor = { x: e.clientX, y: e.clientY }
   aiming = true
   locked = undefined
@@ -376,7 +525,13 @@ canvas.addEventListener('pointerdown', (e) => {
   if (panel || end()) return
   void sound.start()
   canvas.setPointerCapture(e.pointerId)
-  if (e.pointerType === 'touch' || e.button !== 0) {
+  if (
+    view.optics ||
+    station === 'commander' ||
+    station === 'driver' ||
+    e.pointerType === 'touch' ||
+    e.button !== 0
+  ) {
     const x = e.clientX,
       y = e.clientY
     drags.set(e.pointerId, {
@@ -391,20 +546,28 @@ canvas.addEventListener('pointerdown', (e) => {
   } else {
     aimAt(e)
     firing = true
-    pending = 1.16
+    pending = station === 'gunner' ? queueTime() : 1.16
   }
 })
 canvas.addEventListener('pointermove', (e) => {
   if (panel) return
   const d = drags.get(e.pointerId)
   if (!d) {
-    if (e.pointerType === 'mouse' && !drags.size) aimAt(e)
+    if (!view.optics && e.pointerType === 'mouse' && !drags.size) aimAt(e)
     return
   }
   const x = e.clientX,
     y = e.clientY
   if (Math.hypot(x - d.startX, y - d.startY) > (e.pointerType === 'touch' ? 11 : 5)) d.moved = true
-  if (drags.size === 2) {
+  if (view.optics) {
+    const k = (e.shiftKey ? 0.28 : 1) * (e.pointerType === 'touch' ? 0.005 : 0.003)
+    if (d.moved || Math.hypot(x - d.startX, y - d.startY) > 2) {
+      const fromX = d.moved ? d.x : d.startX,
+        fromY = d.moved ? d.y : d.startY
+      d.moved = true
+      view.optics.look((x - fromX) * k, (fromY - y) * k * 0.62)
+    }
+  } else if (drags.size === 2) {
     const other = [...drags.values()].find((a) => a !== d)!
     const old = Math.hypot(other.x - d.x, other.y - d.y),
       now = Math.hypot(other.x - x, other.y - y)
@@ -415,7 +578,17 @@ canvas.addEventListener('pointermove', (e) => {
 })
 canvas.addEventListener('pointerup', (e) => {
   const d = drags.get(e.pointerId)
-  if (d && !d.moved && e.pointerType === 'touch' && !panel && !end()) {
+  if (d && !d.moved && !panel && !end() && view.optics) {
+    if (e.button === 2) view.optics.magnify()
+    else if (e.button === 0 && (e.pointerType !== 'touch' || station === 'commander')) crewClick()
+  } else if (
+    d &&
+    !d.moved &&
+    e.button === 0 &&
+    (e.pointerType === 'touch' || station === 'driver' || station === 'commander') &&
+    !panel &&
+    !end()
+  ) {
     const x = e.clientX,
       y = e.clientY
     const aim = view.aim(x, y, game)
@@ -427,11 +600,16 @@ canvas.addEventListener('pointerup', (e) => {
     const self = view.project(game.player, 1.4)
     const pressed = performance.now() - d.started > 410
     if (!game.player.hp) return drags.clear()
-    if (label >= 0 || 'model' in aim.target || aim.precise || pressed || stick !== undefined) {
+    if (station === 'commander') mark(label >= 0 ? game.enemies[label] : aim.target)
+    else if (
+      station === 'gunner' ||
+      (station !== 'driver' &&
+        (label >= 0 || 'model' in aim.target || aim.precise || pressed || stick !== undefined))
+    ) {
       aiming = false
       locked = label >= 0 ? game.enemies[label] : aim.target
       highLock = label < 0 ? aim.high : aimOverWall(locked)
-      pending = 'model' in locked || aim.precise ? Math.max(1.18, game.player.reload + 0.46) : 1.18
+      pending = station === 'gunner' || 'model' in locked || aim.precise ? queueTime() : 1.18
     } else if (Math.hypot(self.x - x, self.y - y) < 32 || dist(aim.target, game.player) < 1.3) {
       driving.stop()
     } else if (!driving.go(game, aim.target)) {
@@ -442,6 +620,11 @@ canvas.addEventListener('pointerup', (e) => {
   firing = false
 })
 canvas.addEventListener('pointercancel', (e) => {
+  drags.delete(e.pointerId)
+  firing = false
+  pending = 0
+})
+canvas.addEventListener('lostpointercapture', (e) => {
   drags.delete(e.pointerId)
   firing = false
 })
@@ -482,14 +665,25 @@ el('shoot').onpointerdown = (e) => {
   void sound.start()
   el('shoot').setPointerCapture(e.pointerId)
   quick = true
-  locked = nearest()
+  locked = assistedTarget()
   highLock = aimOverWall(locked)
-  pending = locked ? Math.max(1.18, game.player.reload + 0.46) : 1.18
+  pending = queueTime()
 }
 el('shoot').onlostpointercapture = () => {
   quick = false
 }
-function nearest() {
+el('fire-gun').onpointerdown = (e) => {
+  if (panel || end() || station !== 'gunner') return
+  void sound.start()
+  el('fire-gun').setPointerCapture(e.pointerId)
+  quick = true
+  crewClick()
+}
+el('fire-gun').onlostpointercapture = () => {
+  quick = false
+}
+function assistedTarget() {
+  if (locked && 'marked' in locked && game.crew?.mark && dist(locked, game.crew.mark) < 0.01) return locked
   const sorted = game.enemies
     .filter((u) => u.spotted && u.hp && dist(u, game.player) < sight + u.radius)
     .sort((a, b) => dist(a, game.player) - dist(b, game.player))
@@ -513,10 +707,24 @@ function tick(dt: number) {
     clear()
     locked = undefined
   }
-  const auto = quick || keys.has('Space')
+  const pilot = !station || station === 'driver',
+    shooter = !station || station === 'gunner'
+  const eyes = view.optics
+  const auto = !eyes && shooter && (quick || keys.has('Space'))
   const p = game.player
+  if (selectedRound && shooter) game.ammo = selectedRound
+  if (eyes) {
+    const fine = keys.has('ShiftLeft') || keys.has('ShiftRight')
+    const rate = (station === 'gunner' ? 0.415 : 1.42) * dt * (fine ? 0.22 : 1)
+    const dx =
+      station === 'driver'
+        ? key('KeyE') - key('KeyQ')
+        : key('ArrowRight', 'KeyD') - key('ArrowLeft', 'KeyA')
+    const dy = station === 'driver' ? 0 : key('ArrowUp', 'KeyW') - key('ArrowDown', 'KeyS')
+    if (dx || dy) eyes.look(dx * rate, dy * rate * (station === 'gunner' ? 0.5 : 0.73))
+  }
   if (auto) {
-    locked = nearest() ?? offset(p, p.yaw, 30)
+    locked = assistedTarget() ?? offset(p, p.yaw, 30)
     highLock = aimOverWall(locked)
   }
   if (locked && 'model' in locked && (!locked.hp || !locked.spotted)) {
@@ -531,31 +739,41 @@ function tick(dt: number) {
       if (!auto) pending = 0
     }
   }
-  const aim = locked
-    ? { target: locked, high: highLock }
-    : aiming
-      ? view.aim(cursor.x, cursor.y, game)
-      : { target: offset(p, p.yaw, 11), high: false }
-  const throttle = key('KeyW', 'ArrowUp') - key('KeyS', 'ArrowDown')
-  const turn = key('KeyD', 'ArrowRight') - key('KeyA', 'ArrowLeft')
-  if (stick !== undefined)
+  const aim = eyes
+    ? { target: offset(p, p.gun, 20), high: false }
+    : locked
+      ? { target: locked, high: highLock }
+      : aiming
+        ? view.aim(cursor.x, cursor.y, game)
+        : { target: offset(p, p.yaw, 11), high: false }
+  let throttle = pilot ? key('KeyW', 'ArrowUp') - key('KeyS', 'ArrowDown') : 0
+  let turn = pilot ? key('KeyD', 'ArrowRight') - key('KeyA', 'ArrowLeft') : 0
+  if (eyes && pilot && stick !== undefined) {
+    throttle = clamp(-joy.y * 1.35, -1, 1) * joy.power
+    turn = clamp(joy.x * 1.35, -1, 1) * joy.power
+  } else if (pilot && stick !== undefined)
     driving.manual(stickHeading(joy.x, joy.y, view.rig.yaw, view.rig.pitch), joy.power)
   if (throttle || turn) driving.stop()
   const input = {
     throttle,
     steer: turn,
-    drive: throttle || turn ? undefined : driving.update(game, dt),
-    fire: firing || pending > 0 || auto,
+    drive: !pilot || eyes || throttle || turn ? undefined : driving.update(game, dt),
+    fire: shooter && (firing || pending > 0 || auto || (!!eyes && (quick || keys.has('Space')))),
+    lay: eyes && shooter ? eyes.lay : undefined,
+    hold: station === 'gunner' && !eyes && !locked && !aiming,
     ...aim,
   }
-  orbit((key('KeyQ') - key('KeyE')) * dt * 220, 0)
-  zoom((key('Minus') - key('Equal')) * dt)
+  if (!eyes) {
+    orbit((key('KeyQ') - key('KeyE')) * dt * 220, 0)
+    zoom((key('Minus') - key('Equal')) * dt)
+  }
   const before = game.fired
   if (connection.replica) {
-    if (p.hp && !end() && !document.hidden) connection.drive(input, game.ammo)
+    if (p.hp && !end() && !document.hidden && station !== 'commander' && connection.replica.ready)
+      connection.drive(input, game.ammo)
   } else for (let t = dt; t > 0; t -= 1 / 90) game.step(Math.min(t, 1 / 90), input)
   pending = game.fired > before ? 0 : Math.max(0, pending - dt)
-  sound.update(game, view.rig.yaw, dt)
+  sound.update(game, view.rig.yaw, dt, !!eyes && station !== 'commander')
   for (const e of game.effects) {
     hud.effect(e)
     view.fx.event(e)
@@ -584,7 +802,7 @@ function animate(now: number) {
 view.update(game, 0)
 tick(0)
 el('boot').remove()
-if (invite() || location.hash === '#coop') {
+if (invite() || location.hash === '#coop' || location.hash === '#crew') {
   const session = savedSeat(invite())
   if (session) connection.connect({ type: 'resume', ...session })
   else show('coop')

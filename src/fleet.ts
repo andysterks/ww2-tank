@@ -151,6 +151,17 @@ export class Fleet {
       slope(o.root, u, u.yaw)
       o.turret.rotation.y = u.yaw - u.gun
       this.gear.get(u)!.update(o, u, dt)
+      if (u === game.player && game.crew?.view === 'first' && u.hp) {
+        // Elevate around the mantlet, including the barrel's rearward stroke.
+        const tilt = (o.gun.rotation.x =
+          game.crew.elevation -
+          o.root.rotation.x * Math.cos(u.gun - u.yaw) -
+          o.root.rotation.z * Math.sin(u.gun - u.yaw))
+        const z = -1.05,
+          y = 0.426
+        o.gun.position.y = y * (1 - Math.cos(tilt)) + z * Math.sin(tilt)
+        o.gun.position.z += z * (1 - Math.cos(tilt)) - y * Math.sin(tilt)
+      }
       if (!u.hp) {
         if (!this.restore.has(u) && game.players.includes(u)) {
           const parts = [o.turret, o.gun, o.hull, o.tracks, ...(o.wheels ? [o.wheels.mesh] : [])]

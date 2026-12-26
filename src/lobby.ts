@@ -1,3 +1,4 @@
+import { stationPicker, teamView } from './stations.ts'
 import QRCode from 'qrcode'
 import { roster, specs, type Allied } from './data.ts'
 import { icon, badge } from './icons.ts'
@@ -30,7 +31,7 @@ function storedName() {
 }
 function display(markup: string, mode: string) {
   const panel = el('panel')
-  const oldTop = panel.classList.contains(mode) ? panel.scrollTop : 0
+  const oldTop = panel.className === 'plate co-panel ' + mode ? panel.scrollTop : 0
   panel.className = 'plate co-panel ' + mode
   panel.innerHTML = markup
   panel.scrollTop = oldTop
@@ -48,28 +49,34 @@ export function notice(text: string) {
 function prepare(view: View) {
   view.preview()
 }
-export function entry(view: View, code = invite(), error = '') {
+export function entry(
+  view: View,
+  code = invite(),
+  error = '',
+  crew = location.hash === '#crew' || location.hash.endsWith('&crew=1')
+) {
   prepare(view)
   const online = location.protocol.startsWith('http') && ['/', '/index.html'].includes(location.pathname)
   const invited = validCode(code)
   const tank = (model: Allied) => `<img src="${view.art.get(model)}" alt="">`
   display(
     `${close}${caption}
-    <h2 id="heading">${invited ? 'Join the platoon' : 'Form a platoon'}</h2>
-    <div class="co-art" aria-hidden="true">${tank('stuart')}${tank('jumbo')}${tank('sherman')}</div>
-    <p class="co-intro">2–4 players &nbsp; · &nbsp; One tank each &nbsp; · &nbsp; Shared targets</p>
+    <h2 id="heading">${crew ? (invited ? 'Join the crew' : 'Crew a Sherman') : invited ? 'Join the platoon' : 'Form a platoon'}</h2>
+    ${invited ? '' : `<div class="seat-radio mode-radio" role="group" aria-label="Co-op mode"><button id="mode-platoon" aria-pressed="${!crew}">${icon('squad')} Platoon</button><button id="mode-crew" aria-pressed="${crew}">${icon('hull')} Crew Mode</button></div>`}
+    <div class="co-art ${crew ? 'single-tank' : ''}" aria-hidden="true">${crew ? '' : tank('stuart') + tank('jumbo')}${tank('sherman')}</div>
+    <p class="co-intro">${crew ? '2–3 players &nbsp; · &nbsp; One Sherman &nbsp; · &nbsp; First person or overhead' : '2–4 players &nbsp; · &nbsp; One tank each &nbsp; · &nbsp; Shared targets'}</p>
     ${
       online
         ? `<div class="co-form">
       <label for="callsign">Call sign <small>Optional</small></label>
       <input type="text" id="callsign" maxlength="14" autocapitalize="words" autocomplete="off" spellcheck="false" value="${storedName()}" placeholder="Use assigned call sign">
-      ${invited ? '' : `<button id="create-room" class="action prime">${icon('squad')} Create room</button><div class="co-divider">Or join a friend</div>`}
+      ${invited ? '' : `<button id="create-room" class="action prime" data-crew="${crew}">${icon(crew ? 'hull' : 'squad')} ${crew ? 'Create crew room' : 'Create room'}</button><div class="co-divider">Or join a friend</div>`}
       <label for="room-code" class="visually-hidden">Room code</label>
       <div class="co-join"><input id="room-code" autocapitalize="characters" inputmode="text" maxlength="8" spellcheck="false" autocomplete="off" placeholder="Room code" value="${invited ? code : ''}">
       <button id="join-room" class="action ${invited ? 'prime' : ''}">${icon('play')} Join room</button></div>
       ${invited ? '<button class="text-link" id="new-instead">Create a different room</button>' : ''}</div>`
         : `<p class="co-intro">Open the online game to form a platoon.</p>
-      <a class="action prime" href="https://tanks.sterkowitz.com/#coop" target="_blank" rel="noopener">${icon('squad')} Open online co-op</a>`
+      <a class="action prime" href="https://tanks.sterkowitz.com/#${crew ? 'crew' : 'coop'}" target="_blank" rel="noopener">${icon('squad')} Open online co-op</a>`
     }
     ${status}`,
     'co-entry'
@@ -82,12 +89,16 @@ export function connecting(text: string) {
     'co-connecting'
   )
 }
-const link = (code: string) => location.origin + '/#room=' + code
-export async function share(code: string, native: boolean) {
-  const url = link(code)
+const link = (code: string, crew = false) => location.origin + '/#room=' + code + (crew ? '&crew=1' : '')
+export async function share(code: string, native: boolean, crew = false) {
+  const url = link(code, crew)
   try {
     if (native && navigator.share) {
-      await navigator.share({ title: 'Forest Patrol', text: 'Join my tank platoon', url })
+      await navigator.share({
+        title: 'Forest Patrol',
+        text: crew ? 'Join my Sherman crew' : 'Join my tank platoon',
+        url,
+      })
       return
     }
     await navigator.clipboard.writeText(url)
@@ -107,6 +118,7 @@ export function lobby(view: View, room: Room, me: number) {
   const online = members.filter((m) => m.online).length
   const local = members.find((m) => m.id === me)!
   const host = room.host === me
+  const crew = !!room.crewView
   const choice = (kind: 'season' | 'difficulty', first: string, second: string, on: boolean) =>
     `<div role="group" aria-label="${kind}">${[first, second].map((name, i) => `<button data-setting="${name}" aria-pressed="${on === !!i}" ${host ? '' : 'disabled'}>${name}</button>`).join('')}</div>`
   const list = Array.from({ length: 4 }, (_, i) => {
@@ -122,7 +134,7 @@ export function lobby(view: View, room: Room, me: number) {
     )
     .join('')
   display(
-    `${caption}<h2 id="heading">Platoon lobby</h2>
+    `${caption}<h2 id="heading">${crew ? 'Sherman crew' : 'Platoon lobby'}</h2>
      <div class="co-grid">
        <section class="co-invite">
          <canvas id="invite-qr" aria-label="Scan to join this room"></canvas>
@@ -130,25 +142,23 @@ export function lobby(view: View, room: Room, me: number) {
          <div class="co-share"><button id="copy-invite" class="action">${icon('link')} Copy link</button>
          ${typeof navigator.share === 'function' ? `<button id="share-invite" class="action" aria-label="Share invite"><svg viewBox="0 0 24 24" stroke="currentColor" fill="none" stroke-width="2"><path d="m12 16V3m-5 5 5-5 5 5M5 12H3v9h18v-9h-2"/></svg></button>` : ''}</div></div>
        </section>
-       <section class="co-roster">
-         <div class="co-label">Tank crews <b id="crew-count">${online} / 4</b></div>${list}
-       </section>
+       ${crew ? `<section class="shared-preview"><img src="${view.art.get('sherman')}" alt="M4A3 Sherman"><div class="co-label">Crew aboard <b id="crew-count">${online} / 3</b></div></section>` : `<section class="co-roster"><div class="co-label">Tank crews <b id="crew-count">${online} / 4</b></div>${list}</section>`}
      </div>
-     <div class="co-label co-own">Your tank</div>
-     <div class="co-tanks">${tanks}</div>
+     ${crew ? stationPicker(room, me) + teamView(room, host) : `<div class="co-label co-own">Your tank</div><div class="co-tanks">${tanks}</div>`}
      <div class="conditions co-conditions">${choice('season', 'Autumn', 'Winter', room.winter)}${choice('difficulty', 'Relaxed', 'Tactical', room.tactical)}</div>
+     ${crew ? `<p class="seat-note">${online === 1 ? 'Invite friends or practice alone. Change stations in the crew menu.' : !members.some((m) => m.online && m.role === 'gunner') ? 'Gunner seat is open. Take it to fire the cannon.' : !members.some((m) => m.online && m.role === 'driver') ? 'Driver seat is open. Take it to move the tank.' : online === 2 ? 'The gunner can mark targets when the commander seat is open.' : 'One tank, one life. Move or fire to begin.'}</p>` : ''}
      <div class="co-actions">
        <button class="action" id="leave-room">Leave room</button>
        ${
          host
-           ? `<button id="start-patrol" class="action prime" ${online < 2 ? 'disabled' : ''}>${icon('play')} ${online < 2 ? 'Waiting for a teammate' : 'Start patrol'}</button>`
+           ? `<button id="start-patrol" class="action prime" ${!crew && online < 2 ? 'disabled' : ''}>${icon('play')} ${crew && online === 1 ? 'Start practice' : online < 2 ? 'Waiting for a teammate' : 'Start patrol'}</button>`
            : `<div class="co-wait">${icon('signal')} Waiting for host</div>`
        }
      </div>${status}`,
-    'co-lobby'
+    crew ? 'co-lobby co-crew' : 'co-lobby'
   )
   const qr = el('invite-qr') as HTMLCanvasElement
-  void QRCode.toCanvas(qr, link(room.code), {
+  void QRCode.toCanvas(qr, link(room.code, crew), {
     scale: 8,
     margin: 4,
     color: { dark: '#12201aff', light: '#fffef5ff' },

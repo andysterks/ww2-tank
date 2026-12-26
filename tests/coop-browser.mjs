@@ -1,71 +1,18 @@
-import { chromium } from 'playwright-core'
 import { strict as assert } from 'node:assert'
-import { resolve } from 'node:path'
-import { mkdir } from 'node:fs/promises'
-import { once } from 'node:events'
-import { PNG } from 'pngjs'
-import jsQR from 'jsqr'
-import { createApp } from '../server/app.ts'
+import {
+  open as openPage,
+  snap as screenshot,
+  fits,
+  errors,
+  origin,
+  close,
+  checkInvite,
+} from './online-browser.mjs'
 
-const capture = process.argv.includes('--capture')
-if (capture) await mkdir('scratch', { recursive: true })
-const local = process.env.COOP_ORIGIN ? undefined : createApp({ root: resolve('dist') })
-if (local) {
-  local.server.listen(0, '127.0.0.1')
-  await once(local.server, 'listening')
-}
-const origin = process.env.COOP_ORIGIN || 'http://127.0.0.1:' + local.server.address().port
-const browser = await chromium.launch({
-  channel: process.env.BROWSER_CHANNEL || 'chrome',
-  headless: true,
-  args: [
-    '--enable-unsafe-swiftshader',
-    '--disable-background-timer-throttling',
-    '--disable-renderer-backgrounding',
-  ],
-})
-const errors = []
 const trace = []
-async function open(mobile, url) {
-  const p = await browser.newPage({
-    deviceScaleFactor: process.env.GITHUB_ACTIONS ? 0.4 : 1,
-    viewport: mobile ? { width: 390, height: 844 } : { width: 1280, height: 760 },
-    hasTouch: mobile,
-    isMobile: mobile,
-  })
-  // Two WebGL views share one CPU renderer on the hosted runner. Use the
-  // phone graphics preset for both while retaining full CSS viewport sizes.
-  if (process.env.GITHUB_ACTIONS)
-    await p.addInitScript(() => localStorage.setItem('ardennes-graphics', 'smooth'))
-  p.setDefaultTimeout(process.env.GITHUB_ACTIONS ? 60000 : 25000)
-  p.on('pageerror', (e) => errors.push(e.message))
-  p.on('console', (msg) => {
-    if (msg.type() === 'error') errors.push(msg.text())
-  })
-  p.on('websocket', (socket) => {
-    assert.equal(socket.url(), origin.replace(/^http/, 'ws') + '/ws')
-    socket.on('framereceived', (msg) => {
-      const f = JSON.parse(msg.payload)
-      if (f.type === 'frame') trace.push({ mobile, kills: f.kills, tanks: f.allies, elapsed: f.elapsed })
-    })
-  })
-  await p.goto(url)
-  await p.waitForSelector('#tank')
-  await p.evaluate(() => document.fonts.ready)
-  return p
-}
-async function snap(p, name) {
-  if (!capture) return
-  await p.waitForTimeout(180)
-  await p.screenshot({ path: 'scratch/coop-' + name + '.png' })
-}
-async function fits(p) {
-  const s = await p
-    .locator('#panel')
-    .evaluate((el) => [el.clientWidth, el.scrollWidth, el.clientHeight, el.scrollHeight])
-  assert.ok(s[1] <= s[0] + 1, 'Lobby overflows horizontally ' + s)
-  assert.ok(s[3] <= s[2] + 1, 'Lobby requires scrolling ' + s)
-}
+const snap = (p, name) => screenshot(p, 'coop-' + name)
+const open = (mobile, url) =>
+  openPage(mobile, url, (f) => trace.push({ mobile, kills: f.kills, tanks: f.allies, elapsed: f.elapsed }))
 let a, b
 try {
   a = await open(false, origin)
@@ -78,10 +25,7 @@ try {
   const code = await a.innerText('#invite-code')
   const url = origin + '/#room=' + code
   assert.equal(a.url(), url)
-  const qr = PNG.sync.read(
-    Buffer.from(await a.locator('#invite-qr').evaluate((e) => e.toDataURL().split(',')[1]), 'base64')
-  )
-  assert.equal(jsQR(qr.data, qr.width, qr.height)?.data, url)
+  await checkInvite(a, url)
   await a.locator('[data-setting="Winter"]').click()
   await a.waitForSelector('[data-setting="Winter"][aria-pressed=true]')
   await a.locator('[data-setting="Relaxed"]').click()
@@ -192,6 +136,5 @@ try {
     }
   throw e
 } finally {
-  await browser.close()
-  local?.close()
+  await close()
 }
