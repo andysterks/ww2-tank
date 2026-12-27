@@ -378,7 +378,8 @@ void Battle::Prepare(Sherman& tank, Orders& input)
         }
     }
     else repair=0.;
-    if (damage&TrackFault) input.driver={0.,0.,true};
+    // Track damage stops the hull. The driver's ball mount still moves.
+    if (damage&TrackFault) input.driver={0.,0.,true,input.driver.sight};
     if (damage&EngineFault) input.driver.throttle*=.39;
 }
 

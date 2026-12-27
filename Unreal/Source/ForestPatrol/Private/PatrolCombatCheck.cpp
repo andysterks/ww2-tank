@@ -321,6 +321,18 @@ bool FPatrolRuntime::CheckCombat(APlayerController& PC)
         case 2375:
             Expect(War.mg.rounds>=95 && War.mg.rounds<98 && Tank.gun.shots==0 && War.units[1].members!=3,
                 TEXT("held trigger hits infantry independently of cannon")); break;
+        case 2376:
+        {
+            const Vec At=Land.Ground(War.units[1].p-Direction(Tank.hull.yaw+War.mg.bearing)*3.);
+            TestFlags=Scenery.GroundHits();
+            ProcessEvent({EventType::MachineGun,At,-1,Tank.hull.yaw+War.mg.bearing,1});
+            Expect(Scenery.GroundHits()==TestFlags,TEXT("bullet travels before dirt impact"));
+            break;
+        }
+        case 2388:
+            Expect(Scenery.GroundHits()==(TestFlags+1)%160,TEXT("roof .50 leaves a terrain mark"));
+            TestFlags=0;
+            Capture(TEXT("44b-Dirt.png")); break;
         case 2398:
             Expect(War.mg.state==MountState::Dismounting && War.Outside() && War.mg.closeAfter,
                 TEXT("cover request leaves spotter exposed while dismounting"));

@@ -182,6 +182,17 @@ void Scene::Start(const Field& Land, const Sherman& Tank)
             Art::Tint(0x65452f,Seed.Range(.7,1.17)),5,4,A+Pi*.5);
     }
     Craters = Batch(Crater,SurfaceType::Bark,false);
+    Art::Mesh Hole;
+    Hole.Ellipsoid({0,0,-.009},{.086,.047,.019},0x614630,11,3);
+    Hole.Ellipsoid({-.009,0,.005},{.059,.032,.009},0x211a14,10,3);
+    for (int I=0;I<6;++I)
+    {
+        const double A=I*2.4;
+        Hole.Ellipsoid({.078*std::cos(A),.047*std::sin(A),.001},
+            {.019,.011,.014},I%2?0x563c24:0x816141,5,3);
+    }
+    Holes=Batch(Hole,SurfaceType::Bark,false,105.);
+    Holes->SetCastShadow(false);
 }
 
 void Scene::Reset(const Field& Land)
@@ -226,8 +237,10 @@ void Scene::Reset(const Field& Land)
     DrawMesh(WireMesh,Art::Wires(Land));
     Marks->ClearInstances();
     Craters->ClearInstances();
+    Holes->ClearInstances();
+    PendingHits.Reset();
     LastPrint[0] = LastPrint[1] = FlashTime = Exhaust = 0.;
-    MarkCursor = CraterCursor = 0;
+    MarkCursor = CraterCursor = GroundCursor = 0;
     Light->SetIntensity(0.f);
 }
 

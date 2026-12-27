@@ -16,9 +16,10 @@ constexpr double ChangeSeconds=1.8, ClearSeconds=5.4, PlantSeconds=2.65;
 constexpr double BailSeconds=DoorSeconds, ClimbSeconds=1.18, GrabSpeed=1.2;
 constexpr double MountFieldGun=1.3, LeaveFieldGun=.95, RocketLoad=4.8, RifleLoad=3.15;
 constexpr int RocketCount=3, Magazine=5;
-// Fifteen seconds from starting a valid transmission to impact. The
-// aircraft's dive and its siren occupy only the final part of the approach.
-constexpr int StrikeTicks=1500, RadioTicks=115, SirenTicks=550, SpotTicks=600;
+// Measure from the initial valid keypress, including the radio hold.
+// Keep this independent of the defenders' deployment window.
+constexpr int StrikeSeconds=22;
+constexpr int StrikeTicks=StrikeSeconds*100, RadioTicks=115, SirenTicks=550, SpotTicks=600;
 constexpr int DiveTicks=StrikeTicks-RadioTicks;
 constexpr double RadioSeconds=RadioTicks*Step;
 constexpr double EyeStand=1.595, EyeCrouch=1.014, EyeProne=.405;

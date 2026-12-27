@@ -10,11 +10,15 @@ Choose a station from the role menu. The road map hides the defending infantry, 
 
 | Role | Your controls | Your teammates |
 | --- | --- | --- |
-| Driver (2) | Drive with **WASD**, brake with **Space** and hold **Shift** to creep. Hold **right click** for the forward .30. | The commander scans, marks threats and uses the .50. The gunner fires the cannon. |
+| Driver (2) | Drive with **WASD**, brake with **Space** and hold **Shift** to creep. Aim the bow .30 with the **mouse**, hold **right click** to fire and press **C** to center. | The commander scans, marks threats and uses the .50. The gunner fires the cannon. |
 | Gunner (3) | Aim with **WASD**, hold **Shift** for fine aim and press **G** to align with a mark. Left click fires the cannon. Hold **right click** for the coaxial .30. Zoom with **Z** or the wheel. | The driver follows the road and responds to attacks. The commander watches for threats and helps cover you. |
 | Commander (4) | Use **F** to request a single round at a fixed position or **X** to clear it. **O** opens the hatch. **E** mounts the .50. Use **J** to mark while mounted. | The driver follows the road. The gunner engages visible threats and prioritizes your mark when the gun has a clear shot. |
 
 **F1** orders a computer driver to stop. Press it again to continue. Press **Y** to leave a stationary Sherman and **2**, **3** or **4** to board a vacant station. The crew waits while you are outside.
+
+Every crew station shows remaining hull strength as a percentage and points out of 130. The little Sherman faces up. **OUT** identifies a broken left or right track. **SLOW** flags reduced engine power or a slower turret. Repairs restore the affected system. Lost hull points stay lost. The panel sits at the lower right behind glass and the lower left in open views and the gun sight. Defenders cannot see this information.
+
+A crew without a spotter can still feel which plate took a hit. The gunner checks that sector and the driver tries to reverse while angling the front armor toward it, if the road allows. A visible launcher or field gun takes priority over rifle fire. A shot from cover can draw attention, but the crew needs a clear view to pick a target. When the siren starts, the computer driver tries to get moving. An exposed commander who sees the aircraft can call out its approach. The crew does not know the impact point in advance.
 
 If a track breaks, cover the crew member who goes out to fix it. The computer crew listens for nearby movement and waits after losing a repairer. If only one computer crew member remains in an immobilized Sherman, he heads for the flags on foot. If you take the wheel during a repair, hold still so the mechanic can climb back in. To fix the track yourself, climb out and hold **T** beside the damaged track.
 
@@ -30,7 +34,7 @@ Pick a specialist to defend on foot against the Sherman. Otto and Emil take the 
 | Engineer | 5 | 5 | Rifle and three mines. Select a mine with **3**, crouch and hold left click to plant it. |
 | Scout | 6 | 6 | MP 40, binoculars and one Stuka strike per round. |
 
-As scout, press **B** to raise your binoculars. Left click to share a sighting for six seconds. Once the race begins, aim at a spot at least 11 metres away and hold **G** for **1.15 seconds**. Release early to cancel. The bomb hits **15 seconds from the initial keypress**, or 13.85 seconds after confirmation. The siren sounds for the last 5.5 seconds. The pilot targets the spot you aimed at when you started the call. Aim ahead of a moving tank. The crater slows the Sherman for the rest of the round. Press **B** to return to your MP 40.
+As scout, press **B** to raise your binoculars. Left click to share a sighting for six seconds. Once the race begins, aim at a spot at least 11 metres away and hold **G** for **1.15 seconds**. Release early to cancel. The bomb hits **22 seconds from the initial keypress**, or 20.85 seconds after confirmation. The siren sounds for the last 5.5 seconds. The pilot targets the spot you aimed at when you started the call. Aim ahead of a moving tank. The crater slows the Sherman for the rest of the round. Press **B** to return to your MP 40.
 
 If you play scout, Emil is the engineer. If you play anti-tank, Otto is the engineer. During deployment, the computer engineer tries to plant one mine near the first gun before moving on. Look for **ENG · MINING** on the squad panel and a small red ring on the **N** map. An early cover order can interrupt that plan. Choose engineer yourself to decide where all three mines go.
 
@@ -106,6 +110,6 @@ Use **2** for the driver, **3** for the gunner and **4** for the commander durin
 
 Slow to a crawl and press **Y** to climb out. Dismount the roof gun first if necessary. The driver emerges through the front hatch onto the hull. The gunner uses the left turret hatch and the commander uses the cupola. You land crouched on top. Use **WASD** to step down. The driver and gunner carry a seven-round pistol. The commander carries a 30-round Thompson. Your weapon stays with you when you change stations. Use **2**, **3** or **4** at the Sherman to reboard.
 
-For a broken track, stop and send a crew member outside. Stand beside the damaged track and hold **T** for 20 uninterrupted seconds. A hit can interrupt work. Wait five seconds after the tank is hit. The tool restores mobility only.
+For a broken track, stop and send a crew member outside. Stand beside the damaged track and hold **T** for 5 uninterrupted seconds. A hit can interrupt work. Wait five seconds after the tank is hit. The tool restores mobility only.
 
 The driver sees straight through the forward port. Steer with **WASD** and brake with **Space**. The gunner uses **WASD** to traverse and elevate, **Shift** for fine aim and **B** to change ammunition. The Sherman starts with HE. From the commander position, press **O** for the hatch, **E** for the .50, **Shift** to aim precisely and hold left click to fire. Mounting and dismounting take time in the open. See [the full tank controls](../README.md#controls).

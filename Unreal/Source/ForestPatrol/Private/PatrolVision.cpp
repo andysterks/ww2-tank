@@ -84,18 +84,50 @@ void FOverlay::Station() const
     Label(Driver?TEXT("DRIVER    /    M6"):TEXT("COMMANDER    /    CUPOLA"),80.,Y-507*K,12,Brass,false,true);
     if (Sim.Muted) Label(TEXT("MUTED"),Sim.Ambushing?W-266.:W-131.,Y-507*K,11,Brass,true,true);
     Compass();
+    if (Sim.Ambushing || War.Active()) HullStatus(W-344.,H-139.);
     if (Driver)
     {
+        if (!Sim.Chart && Sim.Can(Seat::Driver))
+        {
+            // The driver and ball mount are on opposite sides of the hull.
+            // Trace the moving bore to the first surface, even on a slope.
+            const auto& Aim=Sim.BowTarget;
+            const auto Bore=War.SightBow(Sim.Land,Sim.Tank,Aim);
+            const bool Side=std::abs(Aim.yaw)>=BowAim::Arc-1.e-6;
+            const bool End=Aim.pitch<=BowAim::Low+1.e-6 || Aim.pitch>=BowAim::High-1.e-6;
+            const bool Moving=Sim.BowGuide>0.;
+            FVector2D Projected;
+            if (PC.ProjectWorldLocationToScreen(Patrol::View::Cm(Bore.point),Projected,true))
+            {
+                const double U=Clamp(Projected.X/Scale,X-665*K,X+665*K);
+                const double V=Clamp(Projected.Y/Scale,Y-163*K,Y+163*K);
+                const Color Stroke=Side || End ? Gold : Moving ? Ivory : Brass;
+                for (const double Sign : {-1.,1.})
+                {
+                    const double A=U+8.*Sign;
+                    Line(A,V-6.,A,V+6.,Shadow,4.5);
+                    Line(A,V,U+18.*Sign,V,Shadow,4.5);
+                    Line(A,V-6.,A,V+6.,Stroke,1.9);
+                    Line(A,V,U+18.*Sign,V,Stroke,1.9);
+                }
+            }
+            if (Moving)
+            {
+                const TCHAR* Stop=Side?(Aim.yaw<0.?TEXT("LEFT LIMIT"):TEXT("RIGHT LIMIT")):
+                    End?(Aim.pitch<0.?TEXT("LOW LIMIT"):TEXT("HIGH LIMIT")):TEXT("C  CENTER");
+                Label(FString::Printf(TEXT("BOW    %+.1f°    %+.1f°     /     %s"),Aim.yaw/Deg,Aim.pitch/Deg,Stop),
+                    X,Y+310*K,11,Side || End?Gold:Marking,true,true);
+            }
+        }
         Dial(*this,X-445.,B,std::abs(Hull.speed)*2.23694,TEXT("MPH"));
         Dial(*this,X-304.,B,Hull.rpm*.01,TEXT("RPM x100"));
         const FString Gear=Hull.gear<0?TEXT("R"):!Hull.gear?TEXT("N"):FString::FromInt(Hull.gear);
-        Label(FString::Printf(TEXT("%02d KM/H    GEAR %s"),FMath::RoundToInt32(std::abs(Hull.speed)*3.6),*Gear),
-            X+350.,B-12,15,Marking,true,true);
-        Label(FString::Printf(TEXT("HULL   %03d / %03d"),War.health,MaxHealth),
-            X+350.,B+17,11,War.health>65?Brass:Warn,true,true);
+        Label(FString::Printf(TEXT("%02d KM/H"),FMath::RoundToInt32(std::abs(Hull.speed)*3.6)),
+            X+278.,B-12,15,Marking,true,true);
+        Label(FString::Printf(TEXT("GEAR %s"),*Gear),X+278.,B+17,12,Brass,true,true);
         Label(Sim.Watching()?FString(TEXT("Commander lost   /   V  Change spectator view")):
             War.bow.loading>0.?FString::Printf(TEXT("BOW .30    /    NEW BELT   %.1f s"),War.bow.loading):
-            FString::Printf(TEXT("WASD  DRIVE    SPACE  BRAKE    RMB  BOW .30   %03d"),War.bow.rounds),X,B+29.,11,Marking,true,true);
+            FString::Printf(TEXT("WASD  DRIVE    MOUSE  AIM    RMB  BOW .30   %03d"),War.bow.rounds),X,B+29.,11,Marking,true,true);
         if (War.damage)
         {
             const TCHAR* Part=(War.damage&TrackFault)?TEXT("Track"):(War.damage&EngineFault)?TEXT("Engine"):TEXT("Turret");
@@ -111,7 +143,7 @@ void FOverlay::Station() const
         Label(FString::Printf(TEXT("BLOCK   %02d   /   06"),Sector+1),X-428.,B,12,Brass,true,true);
         Label(Sim.Bots?TEXT("O  Open hatch    F  Call shot    X  Clear    H  Controls"):
             TEXT("O  Open hatch     F  Mark     X  Clear     H  Controls"),X,B+15.,12,Marking,true,true);
-        Label(War.hatchOpen?TEXT("OPENING"):War.hatch>0.?TEXT("CLOSING"):TEXT("HATCH SECURED"),X+419.,B,12,Brass,true,true);
+        Label(War.hatchOpen?TEXT("OPENING"):War.hatch>0.?TEXT("CLOSING"):TEXT("HATCH SECURED"),X+273.,B,12,Brass,true,true);
         if (!Sim.OnPillar())
         {
             Ring(X,Y,3.,Shadow,3.);

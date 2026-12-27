@@ -8,7 +8,7 @@ import { createServer } from 'node:net'
 import { setTimeout as delay } from 'node:timers/promises'
 import { WebSocket } from 'ws'
 
-const version = 6
+const version = 7
 const layout = 2307142139
 const hello = (code = '', protocol = version, forest = layout) => {
   const packet = Buffer.alloc(6)
@@ -25,13 +25,15 @@ function command(revision, action, x = 0) {
   data.writeFloatLE(x, 4)
   return data
 }
-function motion(revision, drive = 0, aim = 0, fire = false, guns = 0) {
-  const data = Buffer.alloc(28)
+function motion(revision, drive = 0, aim = 0, fire = false, guns = 0, bowYaw = 0, bowPitch = 0) {
+  const data = Buffer.alloc(36)
   data[0] = 3
   data.writeUInt16LE(revision, 1)
   data[3] = (fire ? 4 : 0) | guns
   data.writeFloatLE(drive, 4)
   data.writeFloatLE(aim, 12)
+  data.writeFloatLE(bowYaw, 28)
+  data.writeFloatLE(bowPitch, 32)
   return data
 }
 function state(message) {
@@ -62,6 +64,9 @@ function state(message) {
     enemies: b[war + 1] + 1,
     hp: b[war + 2],
     bow: b[bow],
+    // The seated snapshot ends with the sight offsets and one mechanic flag.
+    bowYaw: b.readFloatLE(n - 9),
+    bowPitch: b.readFloatLE(n - 5),
     coax: b[coax],
     alive: b[commander],
     hatch: b[commander + 1],
@@ -170,7 +175,7 @@ test(
       await denied(hello('', version, 7), 1)
       await denied(hello('AAAAAAAA'), 2)
       await denied(Buffer.of(1, version), 7)
-      for (const bad of ['hello', Buffer.alloc(50), Buffer.of(6, 1)]) {
+      for (const bad of ['hello', Buffer.alloc(37), Buffer.of(6, 1)]) {
         const c = await open()
         const gone = once(c.ws, 'close')
         c.send(bad)
@@ -210,19 +215,21 @@ test(
         a.send(command(traded.revision, 5))
         a.send(command(rev, 10))
         c.send(command(rev, 6))
-        c.send(motion(rev, 1, 1, true, 24))
+        c.send(motion(rev, 1, 1, true, 24, 0.19, 0.03))
         await delay(220)
         const safe = await a.frame((s) => s.serial > battle.serial + 8)
         assert.equal(safe.shots + safe.hatch + safe.distance, 0)
         assert.deepEqual([safe.bow, safe.coax], [150, 150])
+        assert.deepEqual([safe.bowYaw, safe.bowPitch], [0, 0])
         assert.ok(Math.abs(safe.bearing) < 0.15)
-        b.send(motion(rev, 1, 1, false, 8))
+        b.send(motion(rev, 1, 1, false, 8, -0.125, 0.0625))
         a.send(motion(rev, 0, 0.62, false, 16))
         a.send(command(rev, 6))
         await c.next((m) => m[0] === 7 && m[3] === 2)
         const moved = await c.frame((s) => s.distance > 0.037 && s.shots === 1 && s.bearing > 0.07)
         assert.ok(moved.loading > 0)
         assert.ok(moved.bow < 150 && moved.coax < 150)
+        assert.deepEqual([moved.bowYaw, moved.bowPitch], [-0.125, 0.0625])
         assert.ok(moved.underway)
         const stopped = await b.frame((s) => s.distance > 0.08 && Math.abs(s.speed) < 0.0001)
         assert.ok(stopped.distance < 1)

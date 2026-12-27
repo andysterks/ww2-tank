@@ -52,7 +52,7 @@ struct Controls
 // explicitly encoded state, never native object memory or procedural meshes.
 struct Snapshot
 {
-    static constexpr int Version=6;
+    static constexpr int Version=7;
     Crew team;
     uint32_t serial=0;
     Chassis hull;

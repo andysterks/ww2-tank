@@ -16,10 +16,104 @@ static void Stamp(UInstancedStaticMeshComponent* Marks, int32& Cursor, int32 Max
     Cursor = (Cursor+1)%MaxCount;
 }
 
-void Scene::Puff(Vec Place, Vec Velocity, double Size, double Lifetime, Art::Color Color, bool Hot, bool Muzzle)
+void Scene::Puff(Vec Place, Vec Velocity, double Size, double Lifetime, Art::Color Color, bool Hot, bool Muzzle,
+    double Delay,double Stretch,double Density)
 {
     if (Clouds.Num()>=224) return;
-    Clouds.Add(Plume{Place,Velocity,0.,Lifetime,Size,Color,Hot,Muzzle});
+    Clouds.Add(Plume{Place,Velocity,-Delay,Lifetime,Size,Color,Hot,Muzzle,Stretch,Density});
+}
+
+void Scene::ThrowEarth(Vec P,Vec V,double Size,double Life,bool Wood)
+{
+    if (Flecks.Num()>=192) return;
+    Flecks.Add(Fragment{P,V,Life,Size,false,Art::Tint(Wood?0xbb8e5b:0x503825,Seed.Range(.44,1.33))});
+}
+
+void Scene::StrikeSurface(const Impact& Hit)
+{
+    Vec P=Hit.P;
+    const double Size=Hit.Heavy?1.:.83;
+    if (Hit.Ground)
+    {
+        // The Stuka may have changed the road between firing and impact.
+        P.z=Height(P.x,P.y)+Pit.Offset(P)+.026;
+        Stamp(Holes,GroundCursor,160,P,Hit.Angle,Seed.Range(.85,1.27)*Size,Pit);
+    }
+    const Vec Axis=Direction(Hit.Angle)*(Hit.Ground?1.:-1.);
+    const auto Color=Hit.Ground?0x9f805a:0xb09269;
+    const Vec V=Axis*.72+Vec{0.,0.,Hit.Ground?2.18:.39};
+    if (Hit.Ground)
+    {
+        // A dark, narrow core of soil in front of a light spray remains
+        // readable on both the sunlit road and the shadowed forest floor.
+        Puff(P,Axis*.56+Vec{0,0,1.84},.245*Size,.52,0x563b27,false,false,0.,1.68,4.6);
+        Puff(P,Axis*1.54+Vec{0,0,2.14},.395*Size,.89,0xcfad7b,false,false,.029,1.15,3.74);
+    }
+    Puff(P,Axis*1.23+Vec{0.,0.,.47},.32*Size,.48,Art::Tint(Color,.8),false,false,0.,.63,2.7);
+    for (int I=0;I<4;++I)
+    {
+        const Vec Kick=V*Seed.Range(.39,1.8)+Axis.Right()*Seed.Range(-.54,.54);
+        Puff(P,Kick*Size,Seed.Range(.135,.245)*Size,Seed.Range(.35,.87),Art::Tint(Color,Seed.Range(.76,1.18)),
+            false,false,I*.012,Seed.Range(1.,1.8),2.34);
+        ThrowEarth(P,Kick*(1.48*Size)+Vec{0,0,1.06},Seed.Range(.014,.042)*Size,.78,!Hit.Ground);
+    }
+}
+
+void Scene::Detonate(const Field& Land,const Event& What)
+{
+    const Burst Type=Burst(What.amount);
+    const bool AirStrike=Type==Burst::AirBomb, Mine=Type==Burst::Mine;
+    const double Scale=AirStrike?2.26:Mine?1.23:1.;
+    const Vec P=What.point+Vec{0,0,.093};
+    const bool Ground=AirStrike || Mine || P.z-Land.Elevation(P)<(Type==Burst::InfantryHE?1.85:.89);
+    const Vec Base=AirStrike ? P : Land.Ground(P)+Vec{0,0,.075};
+    const Vec Incoming=Direction(What.direction);
+    Light->SetWorldLocation(Cm(P+Vec{0,0,.39*Scale}));
+    FlashTime=AirStrike?.124:.086;
+    if (Ground && !AirStrike) Stamp(Craters,CraterCursor,36,Base,What.direction,.99*Scale,Pit);
+
+    // A brief hot core. The blast wave and the soil outlive the flash.
+    for (int I=0;I<8;++I)
+    {
+        const Vec V=Direction(Seed.Range(-Pi,Pi),Seed.Range(.08,1.39))*Seed.Range(2.6,9.7);
+        Puff(P+V*.026,V*Scale,Seed.Range(.56,1.43)*Scale,Seed.Range(.071,.154),
+            I<2?0xffc171:0xea590e,true,false,0.,1.,I<2?.92:.47);
+    }
+    if (Ground)
+    {
+        // Keep the dust collar close to the ground and break it up at the edges.
+        for (int I=0;I<22;++I)
+        {
+            const Vec D=Direction(What.direction+I*2.4+Seed.Range(-.29,.29));
+            const Vec V=D*Seed.Range(6.7,14.)+Vec{0.,0.,Seed.Range(.39,1.92)};
+            Puff(Base+D*Seed.Range(.06,.53)*Scale,V*Scale,Seed.Range(.72,1.33)*Scale,
+                Seed.Range(.91,1.97),Art::Tint(0x998162,Seed.Range(.7,1.19)),false,false,
+                Seed.Range(0.,.07),Seed.Range(.32,.57),1.61);
+        }
+        // Broken earth is ejected in uneven jets, biased along the incoming round.
+        for (int I=0;I<(AirStrike?13:8);++I)
+        {
+            const Vec V=Direction(Seed.Range(-Pi,Pi),Seed.Range(.41,1.46))*Seed.Range(6.1,15.)+
+                Incoming*(AirStrike||Mine?0.:1.07);
+            for (int J=0;J<4;++J)
+            {
+                const double Fraction=.37+.21*J;
+                Puff(Base,V*(Fraction*Scale),(.88-.155*J)*Scale,Seed.Range(.62,1.33),
+                    Art::Tint(0x503b2c,Seed.Range(.51,1.27)),false,false,.009*J,1.35,2.28);
+                ThrowEarth(Base+Vec{0,0,.19},V*(Fraction*std::sqrt(Scale))+Vec{0,0,1.7},
+                    Seed.Range(.029,.092)*Scale,Seed.Range(1.34,2.75));
+            }
+        }
+    }
+    // Delayed rolling smoke drifts upward after the dirt separates.
+    for (int I=0;I<(AirStrike?31:18);++I)
+    {
+        const Vec V=Direction(Seed.Range(-Pi,Pi),Seed.Range(.29,1.58))*Seed.Range(2.38,7.6);
+        const Vec Kick=V-Incoming*(Ground?.09:1.65);
+        Puff(P+Kick*.061,Kick*Scale,Seed.Range(.75,1.53)*Scale,Seed.Range(1.73,3.71)+(AirStrike?1.69:0.),
+            Art::Tint(I%3?0x474441:0x635d53,Seed.Range(.65,1.3)),false,false,
+            Seed.Range(.025,.255),Seed.Range(.91,1.32),1.39);
+    }
 }
 
 void Scene::Scatter(Vec Point,double Angle,Burst Response,bool Wreck)
@@ -54,16 +148,22 @@ void Scene::Tracers(Art::Mesh& Flames,Vec Camera,double Delta)
         const Vec Old=F.P;
         F.V.z-=9.81*Delta;
         F.P=F.P+F.V*Delta;
-        F.V=F.V*std::exp(-(F.Steel?.67:1.97)*Delta);
+        F.V=F.V*std::exp(-(F.Soil?.79:F.Steel?.67:1.97)*Delta);
         F.Life-=Delta;
         const double Ground=Height(F.P.x,F.P.y)+Pit.Offset(F.P);
-        if (F.P.z<Ground && F.Steel && F.V.z<-1.8)
+        if (F.P.z<Ground && (F.Steel||F.Soil) && F.V.z<-1.8)
         {
             F.P.z=Ground+.017;
             F.V={F.V.x*.51,F.V.y*.51,-F.V.z*.29};
         }
         if (F.P.z<Ground || F.Life<=0.) { Flecks.RemoveAtSwap(I); continue; }
-        if (F.Steel)
+        if (F.Soil)
+        {
+            const double R=F.Size*Clamp(6.*F.Life);
+            const Vec D=Direction(17.*F.Life,21.*F.Life)*R;
+            Steel.Beam(F.P-D,F.P+D,R*1.31,R*.97,F.Soil);
+        }
+        else if (F.Steel)
         {
             const Vec D=Direction(22.*F.Life,14.*F.Life)*F.Size;
             Steel.Beam(F.P-D,F.P+D,F.Size*.89,F.Size*.41,I%3 ? 0x302924 : 0x65533b);
@@ -110,7 +210,8 @@ void Scene::OnEvent(const Field& Land, const Sherman& Tank, const Battle& War, c
     {
         const Vec Source=War.GunMuzzle(Tank,FiredFrom(What.amount));
         const bool Bright=SinceBurst>.32 || BeltCursor%3==0;
-        Belt[BeltCursor%5].Start(Source,What.point,Bright);
+        auto& Trace=Belt[BeltCursor%5];
+        Trace.Start(Source,What.point,Bright);
         BeltCursor=(BeltCursor+1)%15;
         SinceBurst=0.;
         if (FiredFrom(What.amount)==Mount::Roof) RoofRecoil=.022;
@@ -120,7 +221,13 @@ void Scene::OnEvent(const Field& Land, const Sherman& Tank, const Battle& War, c
             for (int I=0;I<6 && Flecks.Num()<192;++I)
                 Flecks.Add(Fragment{What.point,Direction(What.direction+3.14+Seed.Range(-1.,1.),Seed.Range(.03,1.4))
                     *Seed.Range(2.2,8.),.183,.014,false});
-        if ((What.amount&3)==1) Puff(What.point,{.01,.02,.84},.242,.51,0x897557);
+        if ((What.amount&3)==1 && PendingHits.Num()<12)
+        {
+            // Resolve all three mounts at the end of tracer flight. A burst
+            // into a tree throws chips without stamping holes in the road.
+            PendingHits.Add(Impact{What.point,What.direction,Trace.duration,
+                std::abs(What.point.z-Land.Elevation(What.point))<.16,FiredFrom(What.amount)==Mount::Roof});
+        }
         return;
     }
     if (What.type==EventType::SmallArms && What.index>=0 && What.index<War.count)
@@ -176,25 +283,21 @@ void Scene::OnEvent(const Field& Land, const Sherman& Tank, const Battle& War, c
             const Vec V=Direction(Seed.Range(0.,Pi*2.),Seed.Range(-.47,1.32))*Seed.Range(.77,HE?6.3:1.84);
             Puff(What.point,V+Axis*(HE?.48:3.4),Seed.Range(.14,HE?.76:.33),Seed.Range(.18,HE?.81:.49),
                 Art::Tint(0x631f14,Seed.Range(.56,1.14)));
-            if (!HE) continue;
-            Puff(What.point,V*1.16,Seed.Range(.73,1.64),Seed.Range(.08,.25),I%2?0xff6a18:0xffda79,true);
-            Puff(Surface(What.point.x,What.point.y),V*.69,Seed.Range(.46,1.2),Seed.Range(.55,1.49),0x715a3b);
         }
-        if (HE)
-        {
-            Light->SetWorldLocation(Cm(What.point));
-            FlashTime=.125;
-            Stamp(Craters,CraterCursor,36,What.point,What.direction,.91,Pit);
-        }
+        if (!HE) return;
+    }
+    if (!Shot && Explosive(Burst(What.amount)))
+    {
+        Detonate(Land,What);
         return;
     }
     if (!Shot && What.amount!=int(Burst::Ground))
     {
         const Burst Response=Burst(What.amount);
-        const bool Bounce=Response==Burst::Ricochet, HE=Response==Burst::HighExplosive;
+        const bool Bounce=Response==Burst::Ricochet;
         // Keep the pyrotechnics tied to the type of impact. Only kinetic
         // penetrations gain the extra close-range burst of incandescent metal.
-        const bool Kinetic=!Bounce && !HE && (What.index<0 ||
+        const bool Kinetic=!Bounce && (What.index<0 ||
             (What.index<War.count && War.units[What.index].kind!=Unit::Rocket));
         const Vec OriginPoint=What.index>=0 && What.index<War.count?War.units[What.index].p:Tank.hull.position;
         const double Force=Kinetic?1.+.42*(1.-Smooth(8.,125.,(OriginPoint-What.point).Length())):1.;
@@ -203,12 +306,12 @@ void Scene::OnEvent(const Field& Land, const Sherman& Tank, const Battle& War, c
         Light->SetWorldLocation(Cm(P+Out*.19));
         FlashTime=(Bounce?.073:.128)*Force;
         Scatter(P,What.direction,Response);
-        for (int I=0;I<(Bounce?4:HE?26:int(12*Force));++I)
+        for (int I=0;I<(Bounce?4:int(12*Force));++I)
         {
             const Vec V=Direction(Seed.Range(-Pi,Pi),Seed.Range(-.2,1.43))*Seed.Range(.98,5.4)+Out*.84;
-            Puff(P,V*.74,Seed.Range(.24,HE?1.3:.73),Seed.Range(.55,HE?2.35:1.45),
+            Puff(P,V*.74,Seed.Range(.24,.73),Seed.Range(.55,1.45),
                 Bounce?0xaba594:Art::Tint(0x493d33,Seed.Range(.65,1.57)));
-            Puff(P,V*Force,Seed.Range(.31,HE?1.62:.94)*Force,Seed.Range(.09,Bounce?.137:.26),
+            Puff(P,V*Force,Seed.Range(.31,.94)*Force,Seed.Range(.09,Bounce?.137:.26),
                 I%2?0xff7c13:0xffdc7d,true);
         }
         return;
@@ -217,7 +320,7 @@ void Scene::OnEvent(const Field& Land, const Sherman& Tank, const Battle& War, c
     const Vec Origin = What.point + Forward * .085;
     Light->SetWorldLocation(Cm(Origin));
     FlashTime = Shot ? .072 : .13;
-    const double Altitude = Origin.z - Height(Origin.x,Origin.y);
+    const double Altitude = Origin.z - Land.Elevation(Origin);
     if (!Shot && Altitude < .91)
         Stamp(Craters,CraterCursor,36,Origin,What.direction,Seed.Range(.86,1.17),Pit);
 
@@ -275,6 +378,12 @@ void Scene::Trails(const Sherman& Tank, double Delta)
 
 void Scene::Effects(Vec Camera, double Delta)
 {
+    for (int I=PendingHits.Num()-1; I>=0; --I)
+        if ((PendingHits[I].Delay-=Delta)<=0.)
+        {
+            StrikeSurface(PendingHits[I]);
+            PendingHits.RemoveAtSwap(I);
+        }
     FlashTime = std::max(0.,FlashTime-Delta);
     Light->SetIntensity(float(Clamp(FlashTime*12.)*76000.));
     Art::Mesh Mist, Flames;
@@ -282,25 +391,28 @@ void Scene::Effects(Vec Camera, double Delta)
     {
         Plume& Cloud = Clouds[I];
         Cloud.Age += Delta;
+        if (Cloud.Age<0.) continue;
         if (Cloud.Age >= Cloud.Life)
         {
             Clouds.RemoveAtSwap(I);
             continue;
         }
         const double T = Cloud.Age / Cloud.Life;
-        Cloud.Position = Cloud.Position + Cloud.Velocity*Delta;
-        Cloud.Velocity = Cloud.Velocity*std::exp(-2.65*Delta)+Vec{.38,.066,.49}*Delta;
+        const double Dt=std::min(Cloud.Age,Delta);
+        const double Drag=std::exp(-2.65*Dt);
+        Cloud.Position = Cloud.Position + Cloud.Velocity*((1.-Drag)/2.65);
+        Cloud.Velocity = Cloud.Velocity*Drag+Vec{.38,.066,.49}*Dt;
         const Vec P = Cloud.Position;
         const Vec Normal = Art::Unit(Camera-P);
         const Vec X = Art::Unit(Normal.Right());
         const Vec Y = Art::Cross(Normal,X);
-        const double Angle = T*.54+Cloud.Life*8.;
+        const double Angle = (T*.54+Cloud.Life*8.)*(Cloud.Stretch<.75?.015:1.);
         const double Size = Cloud.Size*(Cloud.Hot ? .48+.86*T : .55+2.16*T);
         const Vec A = (X*std::cos(Angle)+Y*std::sin(Angle))*Size;
-        const Vec B = (X*(-std::sin(Angle))+Y*std::cos(Angle))*Size;
+        const Vec B = (X*(-std::sin(Angle))+Y*std::cos(Angle))*(Size*Cloud.Stretch);
         // Near the sight an impact should briefly obscure the target, then
         // clear as the cloud passes the observer.
-        const double Strength=(Cloud.Hot ? .92 : Cloud.Life<1. ? .26 : .55)
+        const double Strength=Cloud.Density*(Cloud.Hot ? .92 : Cloud.Life<1. ? .26 : .55)
             *(.086+.914*Smooth(.39,3.5,(Camera-P).Length()))
             *(Interior && Cloud.Muzzle ? (Cloud.Hot?.034:.142) : 1.);
         const uint32 Alpha = uint32(Clamp(255.*Strength*Square(1.-T),1.,255.));

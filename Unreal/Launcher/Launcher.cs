@@ -106,18 +106,20 @@ namespace ForestPatrol
             FormClosing+=(s,e)=>{ if (running!=null) { e.Cancel=true; playOnCancel=false; running.Cancel(); } };
         }
 
-        static void Insignia(Graphics g, float x,float y,float r)
+        internal static void Insignia(Graphics g, float x,float y,float r)
         {
-            using(var pen=new Pen(Gold, r*.074f))
+            // A solid US vehicle marking. Walk the outer and inner points in
+            // perimeter order so there are no crossing lines or enclosing ring.
+            using(var paint=new SolidBrush(Ivory))
             {
-                g.DrawEllipse(pen,x-r,y-r,r*2,r*2);
-                var corners=new PointF[5];
-                for(int i=0;i<5;++i)
+                var corners=new PointF[10];
+                for(int i=0;i<corners.Length;++i)
                 {
-                    double a=i*4*Math.PI/5-Math.PI/2;
-                    corners[i]=new PointF(x+r*.81f*(float)Math.Cos(a),y+r*.81f*(float)Math.Sin(a));
+                    double a=i*Math.PI/5-Math.PI/2;
+                    float radius=(i%2==0?r:r*.39f);
+                    corners[i]=new PointF(x+radius*(float)Math.Cos(a),y+r*.069f+radius*(float)Math.Sin(a));
                 }
-                g.DrawPolygon(pen,corners);
+                g.FillPolygon(paint,corners);
             }
         }
         static Icon CreateInsignia()
@@ -136,7 +138,7 @@ namespace ForestPatrol
         [System.Runtime.InteropServices.DllImport("user32.dll")]
         static extern bool DestroyIcon(IntPtr icon);
 
-        static void Fir(Graphics g,Brush ink,Random rng,int x,int baseY,int height)
+        internal static void Fir(Graphics g,Brush ink,Random rng,int x,int baseY,int height)
         {
             g.FillRectangle(ink,x-1,baseY-height+8,2,height);
             int count=7+height/21;
@@ -158,7 +160,7 @@ namespace ForestPatrol
             }
         }
 
-        static void Sherman(Graphics g)
+        internal static void Sherman(Graphics g)
         {
             // A side view of the three bogies, welded glacis and cupola.
             using(var steel=new SolidBrush(Color.FromArgb(30,44,33)))

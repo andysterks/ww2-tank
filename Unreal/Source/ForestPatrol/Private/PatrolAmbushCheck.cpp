@@ -577,7 +577,7 @@ bool FPatrolRuntime::PracticeCheck(APlayerController& PC)
     Press(1030,EKeys::T,91);
     if (T==1100)
     {
-        Expect(Soldier().task==Task::Repair && Soldier().remaining<19.,TEXT("hold tool outside to begin repairs"));
+        Expect(Soldier().task==Task::Repair && Soldier().remaining<4. && Soldier().remaining>3.5,TEXT("five second track job starts outside"));
         Capture(TEXT("Practice-Wrench.png"));
     }
     if (T==1129) Expect(!Soldier().Busy() && (War.damage&TrackFault),TEXT("leaving repair early keeps track disabled"));

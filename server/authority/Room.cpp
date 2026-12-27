@@ -80,7 +80,7 @@ ROOM(leave) int leave(int slot)
 }
 ROOM(receive) int receive(int slot, int length)
 {
-    if (length!=Channel::MotionSize && length!=Channel::OrderSize) return -1;
+    if (length!=Channel::MotionSize && length!=Channel::OrderSize && length!=Channel::FootMotionSize) return -1;
     Channel::Input in{{packet.data(),size_t(length)}};
     const int type=in.Byte();
     const uint16_t revision=in.Short();

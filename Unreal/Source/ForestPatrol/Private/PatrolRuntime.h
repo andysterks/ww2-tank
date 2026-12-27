@@ -180,6 +180,8 @@ struct FPatrolRuntime
     Patrol::Orders Order;
     Patrol::Handwheel TraverseKeys, ElevationKeys;
     Patrol::PintleAim MountYaw, MountPitch;
+    Patrol::BowAim BowTarget;
+    double BowGuide=0.;
     Patrol::Gunner CheckAim;
     Patrol::View::Scene Scenery;
     Patrol::View::Soundscape Sound;

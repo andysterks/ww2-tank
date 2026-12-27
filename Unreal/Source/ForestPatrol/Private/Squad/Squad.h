@@ -39,7 +39,7 @@ struct Sighting
     Vec point, velocity;
     double evidence=0.;
     int seen=-10000, acquired=-10000, fired=-10000, shots=0;
-    bool clear=false, identified=false, emplacement=false, moving=false;
+    bool clear=false, identified=false, emplacement=false, moving=false, antiTank=false;
 };
 
 struct Squad
@@ -70,6 +70,8 @@ private:
     int focusSince=0, backing=-1, reverseAgain=-1, attack=-10000;
     int searchUntil=-1, aimAgain=-1, burstEnd=-1, burstNext=-1;
     int stalled=0, reverseUntil=-1;
+    bool diveReverse=false;
+    bool CheckingHit(int now) const { return now-attack<535; }
     int lastCall=-1000, called=-1, fireRequest=-1;
     double danger=0., retreatFrom=0., scan=0., progress=StartRoad;
     Vec gunError, mgError;

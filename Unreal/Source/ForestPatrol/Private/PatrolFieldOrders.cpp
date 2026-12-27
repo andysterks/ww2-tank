@@ -48,6 +48,8 @@ void FOverlay::AmbushGuide() const
     const TCHAR* FootKeys[]={TEXT("WASD  /  MOUSE"),TEXT("SHIFT  /  Q  E"),TEXT("C  /  Z"),TEXT("1  /  2  /  3"),
         TEXT("HOLD RMB"),TEXT("LMB  /  R"),TEXT("RMB + SHIFT"),TEXT("HOLD LMB  /  MINE"),TEXT("F  /  NEAR PAK 38"),
         TEXT("N  /  TAB  /  M"),TEXT("SPACE")};
+    const FString StrikeHelp=FString::Printf(TEXT("Impact in %d s. Release early to cancel."),Ambush::StrikeSeconds);
+    const FString TrackHelp=FString::Printf(TEXT("Refit a damaged track from that side, %.0f s"),TrackSeconds);
     const TCHAR* FootText[]={TEXT("Move   /   look and aim"),TEXT("Sprint   /   lean left or right"),
         TEXT("Toggle crouch   /   toggle prone"),TEXT("Panzerschreck   /   rifle   /   mines"),
         TEXT("Aim down sights. Kneel or stand for rockets."),TEXT("Fire   /   reload"),
@@ -65,7 +67,7 @@ void FOverlay::AmbushGuide() const
         FootKeys[6]=TEXT("X   /   1");
         FootText[6]=TEXT("Recover a dropped launcher   /   equip it");
         FootKeys[7]=Scout?TEXT("HOLD G  /  OPTICS"):Engineer?TEXT("HOLD LMB   /   X"):TEXT("RMB + SHIFT");
-        FootText[7]=Scout?TEXT("Impact in 15 s. Release early to cancel."):
+        FootText[7]=Scout?*StrikeHelp:
             Engineer?TEXT("Plant while crouched   /   recover nearby mine"):TEXT("Steady your aim");
     }
     if (Sim.OnFoot() && !Sim.Player().Defender())
@@ -77,13 +79,13 @@ void FOverlay::AmbushGuide() const
         FootKeys[7]=Captain?TEXT("THOMPSON"):TEXT("M1911A1");
         FootText[7]=Captain?TEXT("Hold to fire automatic bursts"):TEXT("Press once for each pistol shot");
         FootKeys[8]=TEXT("HOLD T");
-        FootText[8]=TEXT("Refit a damaged track from that side, 20 s");
+        FootText[8]=*TrackHelp;
     }
     const TCHAR* TankKeys[]={TEXT("2  /  3  /  4"),TEXT("WASD  /  SPACE"),TEXT("HOLD T"),TEXT("WASD  /  SHIFT"),
         TEXT("LMB  /  B  /  G"),TEXT("O  /  RMB"),TEXT("F  /  X"),TEXT("E  /  HOLD LMB"),TEXT("J  /  MOUNTED"),
         TEXT("N  /  TAB  /  M"),TEXT("Y")};
     const TCHAR* TankText[]={TEXT("Driver   /   gunner   /   commander"),
-        TEXT("Drive   /   brake. RMB fires the bow .30"),TEXT("Track out? Y to exit, T at the broken track"),
+        TEXT("Drive   /   brake. Mouse aims, RMB fires"),TEXT("Track out? Y to exit, T at the broken track"),
         TEXT("Aim   /   fine. Z zooms. RMB fires coax .30"),TEXT("Fire   /   change shell   /   aim at crew mark"),
         TEXT("Open or close hatch   /   binoculars when exposed"),TEXT("Mark a position   /   clear the mark"),
         TEXT("Mount or leave the .50 cal   /   fire"),TEXT("Mark   /   hold Shift for fine .50 aim"),

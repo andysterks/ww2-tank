@@ -110,7 +110,9 @@ bool FPatrolRuntime::SquadCheck(APlayerController& PC)
         }
         if (T==616) Capture(TEXT("Roles-Dive.png"));
         if (T==629) { FootInput.yaw=RouteHeading(36.); FootInput.pitch=-.068; }
+        if (T==669) Capture(TEXT("Roles-BombFlash.png"));
         if (T==679) Capture(TEXT("Roles-Blast.png"));
+        if (T==697) Capture(TEXT("Roles-Earth.png"));
         if (T==699)
         {
             Expect(Land.crater.active && Raid.air.Spent() && !Raid.air.Incoming(Raid.ticks),TEXT("strike deforms the road"));
@@ -393,7 +395,31 @@ bool FPatrolRuntime::SquadCheck(APlayerController& PC)
         Expect(Raid.Fighting() && Raid.Seconds()==180,TEXT("crew gets the full three minutes"));
     }
     press(1530,EKeys::W,127);
+    if (T==1539) TestFlags=Scenery.GroundHits();
     press(1540,EKeys::RightMouseButton,33);
+    if (T==1546)
+    {
+        PC.InputKey(FInputKeyEventArgs::CreateSimulated(EKeys::MouseX,IE_Axis,83.f,1));
+        PC.InputKey(FInputKeyEventArgs::CreateSimulated(EKeys::MouseY,IE_Axis,-71.f,1));
+    }
+    if (T==1558)
+    {
+        Expect(Tank.hull.sight.yaw>.01 && std::abs(Tank.hull.sight.pitch)>.003 &&
+            !Glance && !GlanceUp && !Order.driver.steer && BowGuide>0.,
+            TEXT("mouse slews the bow gun independently of the periscope and steering"));
+        Capture(TEXT("Squad-Bow.png"));
+    }
+    if (T==1559)
+        PC.InputKey(FInputKeyEventArgs::CreateSimulated(EKeys::MouseX,IE_Axis,-192.f,1));
+    if (T==1580)
+    {
+        const auto Hit=War.SightBow(Land,Tank,BowTarget);
+        Expect(Tank.hull.sight.yaw<-.025 && Hit.hit && Scenery.GroundHits()!=TestFlags,
+            TEXT("bow crosses the road with the mouse and kicks up dirt"));
+        Capture(TEXT("Squad-BowLeft.png"));
+    }
+    press(1584,EKeys::C);
+    if (T==1594) Expect(!Tank.hull.sight.yaw && !Tank.hull.sight.pitch,TEXT("C centers the ball mount"));
     press(1536,EKeys::V);
     press(1658,EKeys::SpaceBar,31);
     if (T==1653)
@@ -405,10 +431,17 @@ bool FPatrolRuntime::SquadCheck(APlayerController& PC)
     }
     press(1695,EKeys::F5);
     if (T==1704) Expect(Raid.Briefing() && Raid.Can(Slot,0),TEXT("retry retains driver"));
-    press(1736,EKeys::D,75);
+    press(1736,EKeys::D,59);
+    press(1736,EKeys::S,84);
     press(1800,EKeys::F1);
-    press(1825,EKeys::LeftMouseButton);
-    press(1830,EKeys::RightMouseButton,24);
+    if (T==1814) TestFlags=Scenery.GroundHits();
+    press(1815,EKeys::RightMouseButton,41);
+    if (T==1840)
+    {
+        Expect(!Tank.gun.shots && Scenery.GroundHits()!=TestFlags,TEXT("coax kicks up dirt without a cannon shot"));
+        Capture(TEXT("Squad-CoaxDirt.png"));
+    }
+    press(1843,EKeys::LeftMouseButton);
     if (T==1860)
     {
         Expect(Bots->hold && Raid.Can(Slot,1) && Tank.hull.distance>.36 && std::abs(Tank.hull.speed)<.1 &&
@@ -468,10 +501,11 @@ bool FPatrolRuntime::SquadCheck(APlayerController& PC)
         while (Match.state.ready>0) Bots->Advance({},Order);
         // Isolate a track repair and a change of driver from incoming fire.
         for (int Role=3;Role<Capacity;++Role) Match.Kill(Match.state.AtRole(Role));
-        War.damage=TrackFault;
+        War.health=39;
+        War.damage=TrackFault|EngineFault|TraverseFault;
         War.sinceHit=8.;
         War.wear.Record({0.,TrackHalf,.5},ScarType::Track,false);
-        for (int I=0;I<650;++I) Bots->Advance({},Order);
+        for (int I=0;I<800 && Match.state.feet[3].task!=Task::Repair;++I) Bots->Advance({},Order);
         PracticeEvents();
     }
     if (T==2325)
@@ -484,13 +518,15 @@ bool FPatrolRuntime::SquadCheck(APlayerController& PC)
     if (T==2450)
     {
         Expect(Raid.Can(Slot,0) && (War.damage&TrackFault),TEXT("gunner can take the wheel during a repair"));
-        for (int I=0;I<2200 && (War.damage&TrackFault);++I) Bots->Advance({},Order);
+        for (int I=0;I<500 && (War.damage&TrackFault);++I) Bots->Advance({},Order);
         PracticeEvents();
     }
     if (T==2462)
     {
         Expect(!(War.damage&TrackFault) && Raid.people[0].OnFoot() && Raid.people[0].next>=0,
             TEXT("mechanic climbs back in through a free hatch"));
+        Expect(War.health==39 && War.damage==(EngineFault|TraverseFault),
+            TEXT("fitting a track preserves critical hull and other component damage"));
         Capture(TEXT("Squad-Boarding.png"));
     }
     if (T==2570)

@@ -146,10 +146,19 @@ void Battle::OperateMG(const Field& world, Sherman& tank, Gunner request)
 
 Vec Battle::GunMuzzle(const Sherman& tank,Mount source) const
 {
-    if (source==Mount::Bow) return tank.hull.Point({3.02,.627,1.445});
+    if (source==Mount::Bow) return tank.hull.Point(BowAim::Socket+tank.hull.sight.Axis()*BowAim::Length);
     if (source==Mount::Coax)
         return tank.Pivot()+tank.Axis()*.484+tank.hull.Local(Direction(tank.gun.bearing).Right())*.397-tank.hull.Up()*.012;
     return mg.Muzzle(tank);
+}
+
+// Use the same elevation, muzzle offset, range and drop for the moving
+// guide and the round. Only a fired round includes random dispersion.
+Contact Battle::SightBow(const Field& world,const Sherman& tank,BowAim aim,double drift,double lift) const
+{
+    const Vec start=tank.hull.Point(BowAim::Socket+aim.Axis()*BowAim::Length);
+    const Vec axis=tank.hull.Local(Direction(aim.Bearing()+drift,aim.Elevation()+lift));
+    return Trace(world,start,start+axis*148.-Vec{0,0,.16},{},true);
 }
 
 void Battle::OperateSecondary(const Field& world,Sherman& tank,Mount source,bool trigger)
@@ -176,11 +185,16 @@ void Battle::OperateSecondary(const Field& world,Sherman& tank,Mount source,bool
     const bool hull=source==Mount::Bow;
     const double cone=(hull?.0045:.0022)+.0072*belt.spread+.0012*std::abs(tank.hull.speed);
     belt.spread=std::min(1.,belt.spread+.193);
-    // Slight convergence for the paired gun, short range zero on the
-    // forward mount. Neither weapon is steered by the camera or the mouse.
-    const double yaw=(hull?-.012:tank.gun.bearing-.009)+tracerRandom.Range(-cone,cone);
-    const double pitch=(hull?-.013:tank.gun.elevation)+tracerRandom.Range(-cone,cone);
-    const Vec axis=tank.hull.Local(Direction(yaw,pitch));
+    const double drift=tracerRandom.Range(-cone,cone);
+    const double lift=tracerRandom.Range(-cone,cone);
+    if (hull)
+    {
+        const auto hit=SightBow(world,tank,tank.hull.sight,drift,lift);
+        Bullet(world,tank,hit,source,tank.hull.yaw+tank.hull.sight.Bearing()+drift);
+        return;
+    }
+    const double yaw=tank.gun.bearing-.009+drift;
+    const Vec axis=tank.hull.Local(Direction(yaw,tank.gun.elevation+lift));
     const Vec start=GunMuzzle(tank,source);
     const auto hit=Trace(world,start,start+axis*148.-Vec{0,0,.16},{},true);
     Bullet(world,tank,hit,source,tank.hull.yaw+yaw);

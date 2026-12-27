@@ -80,6 +80,7 @@ struct FOverlay
     void Buttons() const;
     void Result() const;
     void MissionHUD() const;
+    void HullStatus(double Left,double Top) const;
     void TraverseDial() const;
     void Briefing() const;
     void AmbushHUD() const;
@@ -250,7 +251,7 @@ struct FOverlay
         Rect(W-282,B+78,234*(1.-Gun.reload/Patrol::LoadSeconds),3.5,Loaded?Ready:Gold);
 
         const TCHAR* Tip = Over ? TEXT("WASD  Drive   Arrows  Aim   RMB  Orbit   H  Help") :
-            Driving ? TEXT("WASD  Drive   RMB  Bow .30   3  Gunner   H  Help") :
+            Driving ? TEXT("WASD  Drive   Mouse  Aim   RMB  Bow .30   H  Help") :
             TEXT("WASD  Aim    LMB  Fire    RMB  .30    Z  Zoom");
         if (Over && !Cleared && !Gun.shots && Body.distance<.7 && Sim.Clock<10.)
             Tip = TEXT("WASD  Drive   Arrows  Aim   3  Sight   LMB  Fire");

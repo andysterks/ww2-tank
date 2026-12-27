@@ -92,11 +92,26 @@ void Squad::Advance(const Input& input,const Orders& orders)
     match.Advance();
     if (!commands.empty()) events.insert(events.begin(),commands.begin(),commands.end());
     for (const auto& e:events)
-        if (e.type==EventType::Wounded || e.type==EventType::Deflect)
-        {
-            danger=e.direction;
-            attack=s.ticks;
-            searchUntil=attack+360;
-        }
+    {
+        // Only an incoming shell or rocket against steel gives a plate
+        // callout. Mine and air bursts, rifle hits and our own shots do not.
+        if (e.type!=EventType::Blast || e.index<0 || e.index>=MaxEnemies ||
+            (e.amount!=int(Burst::Armor) && e.amount!=int(Burst::Ricochet))) continue;
+        const auto& h=match.tank.hull;
+        const Vec plate=h.Inverse(e.point-h.position);
+        // Use the struck face of the hull. A rotating turret is harder to
+        // read, so keep only the rough quarter the round came from.
+        const double quarter=Pi*.5;
+        const double side=plate.z>=Stats(Unit::Sherman).bodyHeight ?
+            std::round(Wrap(e.direction+Pi-h.yaw)/quarter)*quarter :
+            std::abs(plate.y)*2.>std::abs(plate.x) ? std::copysign(quarter,plate.y) :
+            plate.x<0. ? Pi : 0.;
+        danger=Wrap(h.yaw+side);
+        attack=s.ticks;
+        searchUntil=attack+615;
+        // Let the gunner leave a stale rifle contact on this very tick.
+        if (target>=0 && !contacts[target].antiTank) target=-1;
+        burstEnd=0;
+    }
 }
 }

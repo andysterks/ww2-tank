@@ -22,13 +22,16 @@ void Squad::Guard(int outside)
         // damaged side until the threat has been quiet for a full interval.
         repairLoss=now;
         safeAfter=now+1550;
-        danger=Wrap(h.yaw+w.wear.TrackSide()*Pi*.5);
-        searchUntil=now+680;
+        if (!CheckingHit(now))
+        {
+            danger=Wrap(h.yaw+w.wear.TrackSide()*Pi*.5);
+            searchUntil=now+680;
+        }
         nearbyEnemy=-1;
         lookUntil=evadeUntil=-1;
     }
     mechanic=outside;
-    if (s.air.Incoming(now) && (s.air.target-h.position).FlatSq()<Square(16.))
+    if (s.air.Incoming(now) && s.air.SirenAge(now)>=0.)
         safeAfter=std::max(safeAfter,now+s.air.Until(now)+215);
     const int alive=s.Count(false,true);
     const double budget=TrackSeconds+5.1+std::max(0.,FinishRoad-RoadAt(h.position))/5.7;
@@ -57,8 +60,11 @@ void Squad::Guard(int outside)
         heardFrom=Wrap(std::atan2(line.y,line.x)+dice.Range(-.27,.27));
         heardUntil=now+198;
         safeAfter=std::max(safeAfter,now+382);
-        danger=heardFrom;
-        searchUntil=now+238;
+        if (!CheckingHit(now))
+        {
+            danger=heardFrom;
+            searchUntil=now+238;
+        }
         if (work) lookUntil=now+191;
     }
     if (work)

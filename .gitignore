@@ -6,6 +6,11 @@ scratch/
 *.pem
 *.key
 *.dpapi
+*.lekb
+*.ekb
+*.msixvc
+*.xvc
+PackageIdentity.json
 release.tar
 *.log
 .DS_Store

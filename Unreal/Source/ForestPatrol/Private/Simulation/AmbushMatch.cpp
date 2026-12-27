@@ -397,6 +397,7 @@ bool Match::Command(int slot,uint16_t revision,Action action,Vec data)
 
 void Match::Sample(int slot,uint16_t revision,const Orders& orders)
 {
+    if (!orders.driver.sight.Valid()) return;
     if (!state.Fighting() || slot<0 || slot>=Capacity || revision!=state.revision) return;
     const auto& p=state.people[slot];
     if (!p.Alive() || p.OnFoot() || p.next>=0) return;

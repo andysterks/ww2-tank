@@ -157,6 +157,14 @@ Mesh MakePart(Part part)
         case Part::Sprocket: return Wheel(true, false);
         case Part::Idler: return Wheel(false, true);
         case Part::Shoe: return Shoe();
+        case Part::BowGun:
+        {
+            Mesh m;
+            m.Tube({.07,0,0},{BowAim::Length,0,0},.026,0x343733,10);
+            m.Tube({.462,0,0},{.501,0,0},.031,0x494b44,10);
+            m.Tube({BowAim::Length,0,0},{BowAim::Length+.001,0,0},.014,0x141513,9);
+            return m;
+        }
         default: return {};
     }
 }
@@ -185,6 +193,7 @@ void Animate(const Sherman& tank, Rig& rig)
         Track(body, side, rig[int(Part::Shoe)]);
     }
     rig[int(Part::Body)].push_back({{}});
+    rig[int(Part::BowGun)].push_back({BowAim::Socket,body.sight.Bearing(),body.sight.Elevation()});
     rig[int(Part::Turret)].push_back({{RingX, 0., RingHeight}, tank.gun.bearing});
     const Vec pivot = Vec{RingX,0.,BoreHeight} + Direction(tank.gun.bearing) * PivotX;
     const Vec axis = Direction(tank.gun.bearing,tank.gun.elevation);

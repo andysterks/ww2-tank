@@ -1,5 +1,6 @@
 import { randomBytes } from 'node:crypto'
 import { parentPort } from 'node:worker_threads'
+import { motionBytes, footMotionBytes } from './packets.ts'
 
 // A single worker runs bounded fixed-step rooms. Never give WASM access to
 // WASI, node:* modules, user-supplied code, sockets, clocks or file paths.
@@ -177,9 +178,10 @@ export function serveRooms(bytes: Uint8Array<ArrayBuffer>) {
         return
       }
       if (!room) return admit(id, bytes)
-      const sample = bytes[0] === motion || (room.ambush && bytes[0] === footMotion)
-      if ((!sample || bytes.length !== 28) && (bytes[0] !== command || bytes.length !== 16))
-        return reject(id, invalid)
+      const sample =
+        (bytes[0] === motion && bytes.length === motionBytes) ||
+        (room.ambush && bytes[0] === footMotion && bytes.length === footMotionBytes)
+      if (!sample && (bytes[0] !== command || bytes.length !== 16)) return reject(id, invalid)
       new Uint8Array(room.sim.memory.buffer, room.sim.address(), bytes.length).set(bytes)
       const result = room.sim.receive(room.slots.indexOf(id), bytes.length)
       if (result < 0) return reject(id, invalid)

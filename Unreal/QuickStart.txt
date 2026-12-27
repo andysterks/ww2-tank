@@ -16,7 +16,10 @@ N shows the field map. H or Esc pauses the match and shows controls.
 F5 retries the same layout. F6 picks another. Both keep your chosen role.
 
 SHERMAN
-2   Driver      WASD drives. Space brakes. RMB fires the forward .30.
+2   Driver      WASD drives. Space brakes. Mouse aims the bow .30.
+                Hold RMB to fire. Shift aims finely. C centers the gun.
+                The brackets show where the burst is aimed. At a limit,
+                move back toward center to keep aiming inside the mount.
 3   Gunner      WASD aims the cannon. Hold Shift for fine aim. G aligns
                 with a crew mark. LMB fires. B switches HE and AP.
                 Hold RMB to fire the coaxial .30. Z or wheel zooms.
@@ -28,6 +31,11 @@ If you climb out, they wait for you. Surviving crew must all finish.
 If you take the wheel while the driver fixes a track, wait until the
 boarding countdown ends. He'll climb into a free seat.
 
+The hull gauge shows how much of your 130 HP remains. It turns red below
+34%. L TRACK and R TRACK show which side is out. SLOW means reduced
+engine power or turret traverse. A repair fixes the part, not lost HP.
+Find the gauge at the lower right behind glass and lower left otherwise.
+
 DEFEND WITH OTTO AND EMIL
 1   Anti-tank   Rifle and one Panzerschreck with three rockets.
 5   Engineer    Rifle and three mines. Press 3, crouch and hold LMB.
@@ -37,7 +45,7 @@ launcher to pick it up with its remaining rockets. Anyone can man a Pak.
 As scout, press B to raise binoculars. Click to mark a sighting for six
 seconds. Once the race starts, look at ground or a target at least 11 m
 away. Hold G for 1.15 seconds to commit a strike. Release early to cancel.
-The bomb hits the original spot 15 seconds after you start holding G.
+The bomb hits the original spot 22 seconds after you start holding G.
 Aim ahead of a moving tank. The siren sounds for the last 5.5 seconds.
 Its crater slows tracks for the rest of the round. B returns to the MP 40.
 N shows squad destinations and marks planted mines with small red rings.
@@ -156,7 +164,7 @@ Foliage stops shells. Hard cover also stops most fragments.
 
 BROKEN TRACKS IN ALL MODES
 Stop. Press Y to climb out. Stand beside the damaged track and hold T
-for 20 uninterrupted seconds. Wait five seconds after a hit before starting.
+for 5 uninterrupted seconds. Wait five seconds after a hit before starting.
 You are exposed. Releasing the tool or moving cancels the work. Repairing
 the track restores mobility only. In regular missions the driver steps
 directly to the track. Press 2 to board again. In Ambush any surviving

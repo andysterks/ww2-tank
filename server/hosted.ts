@@ -1,6 +1,7 @@
 import { Worker } from 'node:worker_threads'
 import { WebSocket } from 'ws'
 import type { Request, Reply } from './authority/worker.ts'
+import { maxClientBytes } from './authority/packets.ts'
 
 export interface Hosted {
   version: number
@@ -65,7 +66,7 @@ export async function startHosted(file: string): Promise<Hosted> {
         if (
           !binary ||
           !Buffer.isBuffer(data) ||
-          data.length > 28 ||
+          data.length > maxClientBytes ||
           !data.length ||
           (first ? data[0] !== 1 : data[0] === 1)
         )

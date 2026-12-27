@@ -200,6 +200,53 @@ void FOverlay::TraverseDial() const
     Label(FString::Printf(TEXT("EL  %+.1f\u00b0"),Gun.elevation/Deg),X-2,Y+29,12,Ivory,false,true);
 }
 
+void FOverlay::HullStatus(double Left,double Top) const
+{
+    const auto& War=Sim.War;
+    const double Health=Clamp(double(War.health)/MaxHealth);
+    const Color Hull=Health<.34?Red:Health<.65?Gold:Ready;
+    const int Track=(War.damage&TrackFault)?War.wear.TrackSide():0;
+    const bool Engine=(War.damage&EngineFault)!=0;
+    const bool Turret=(War.damage&TraverseFault)!=0;
+    Rect(Left,Top,316,114,Ink);
+    Rect(Left,Top,3,114,Hull);
+
+    // Fixed overhead silhouette, nose up. A broken track is a different
+    // failure from reduced engine power or slower turret traverse.
+    const double X=Left+46,Y=Top+60;
+    Rect(X-17,Y-30,34,61,Color(.18f,.23f,.15f));
+    for (int Side:{-1,1})
+    {
+        const double U=X+Side*23;
+        const bool Out=Track==Side;
+        Rect(U-4,Y-34,8,69,Out?Red:Pale);
+        for (int J=-3;J<=3;++J) Rect(U-4,Y+J*9,8,1.5,Dark);
+        if (Out) Rect(U-5,Y-5,10,9,Ink);
+        Line(X,Y-36,X+14*Side,Y-30,Hull,2.);
+    }
+    for (int I=0;I<3;++I) Rect(X-12,Y+15+I*5,24,3,Engine?Gold:Pale);
+    Rect(X-2,Y-47,4,29,Turret?Gold:Ivory);
+    Ring(X,Y-6,14,Turret?Gold:Ivory,3.);
+    Ring(X+4,Y-3,4,Turret?Gold:Pale,2.);
+    Rect(Left+82,Top+12,1,90,Dark);
+    const double A=Left+96;
+    Label(!War.health?TEXT("LOST"):Health<.34?TEXT("CRITICAL"):TEXT("HULL"),A,Top+22,14,Hull);
+    Label(FString::Printf(TEXT("%d / %d"),War.health,MaxHealth),A+112,Top+22,11,Ivory,true,true);
+    Label(FString::Printf(TEXT("%d%%"),FMath::RoundToInt32(Health*100.)),A+182,Top+22,16,Hull,true);
+    Rect(A,Top+40,204,7,Dark);
+    if (Health>0.) Rect(A,Top+40,Health*204.,7,Hull);
+    for (int J=1;J<10;++J) Rect(A+20.4*J,Top+40,1.25,7,Ink);
+    const auto Part=[&](double U,double V,const TCHAR* Name,bool Broken,bool Link) {
+        Label(Name,U,V,11,Broken?Ivory:Pale,false,true);
+        Label(!Broken?TEXT("OK"):Link?TEXT("OUT"):TEXT("SLOW"),U+78,V,11,
+            !Broken?Ready:Link?Red:Gold,true,true);
+    };
+    Part(A,Top+67,TEXT("L TRACK"),Track<0,true);
+    Part(A+107,Top+67,TEXT("R TRACK"),Track>0,true);
+    Part(A,Top+93,TEXT("ENGINE"),Engine,false);
+    Part(A+107,Top+93,TEXT("TURRET"),Turret,false);
+}
+
 void FOverlay::MissionHUD() const
 {
     const auto& War=Sim.War;
@@ -229,31 +276,21 @@ void FOverlay::MissionHUD() const
     if (Sim.Online && !Sim.LocalAuthority() && Sim.NetTime-Sim.LastReceive>1.)
         Label(Sim.Remote ? TEXT("Waiting for server...") : TEXT("Waiting for host..."),X,201,16,Gold,true);
 
-    Rect(28,B,295,92,Ink);
-    const Color HullColor=War.health<44 ? Red : War.health<85 ? Gold : Ready;
-    Rect(28,B,3,92,HullColor);
-    Label(TEXT("M4A3  SHERMAN"),46,B+21,14,Ivory);
-    Label(FString::Printf(TEXT("%d / %d"),War.health,MaxHealth),255,B+21,12,HullColor,true,true);
-    Label(FString::Printf(TEXT("%02d"),int32(FMath::RoundToInt(std::abs(Body.speed)*3.6))),46,B+54,27,Ivory);
-    Label(TEXT("KM/H"),99,B+59,11,Pale,false,true);
+    HullStatus(28,B-22);
+    Rect(28,B-62,316,36,Ink);
+    Label(TEXT("M4A3"),44,B-44,13,Ivory);
+    Label(FString::Printf(TEXT("%02d KM/H"),FMath::RoundToInt32(std::abs(Body.speed)*3.6)),163,B-44,13,Ivory,true,true);
     Label(Body.gear<0 ? TEXT("REVERSE") : Body.gear==0 ? TEXT("NEUTRAL") :
-        FString::Printf(TEXT("GEAR  %d"),Body.gear),251,B+55,12,Gold,true,true);
-    Rect(46,B+79,258,4,Dark);
-    Rect(46,B+79,258.*War.health/MaxHealth,4,HullColor);
+        FString::Printf(TEXT("GEAR  %d"),Body.gear),285,B-44,12,Gold,true,true);
     if (War.damage)
     {
-        FString Faults;
-        if (War.damage&TrackFault) Faults+=TEXT("TRACK  ");
-        if (War.damage&EngineFault) Faults+=TEXT("ENGINE  ");
-        if (War.damage&TraverseFault) Faults+=TEXT("TURRET  ");
-        Rect(28,B-72,295,64,Ink);
-        Label(Faults,46,B-54,12,Red,false,true);
+        Rect(28,B-106,316,40,Ink);
         const auto Repair=(War.damage&TrackFault)?FString::Printf(TEXT("Y   Exit     T   Refit %s track"),War.wear.TrackSide()<0?TEXT("left"):TEXT("right")):
             War.repair>0. ? FString::Printf(TEXT("Repairing    %.1f s"),RepairSeconds-War.repair) :
             War.sinceHit<5. ? FString::Printf(TEXT("Wait %.1f s to repair"),5.-War.sinceHit) :
             Sim.Can(Seat::Driver) ? FString(TEXT("Stop and hold T to repair")) : FString(TEXT("Driver can repair while stopped"));
-        Label(Repair,46,B-30,13,Ivory);
-        Rect(46,B-14,258.*War.repair/RepairSeconds,3,Ready);
+        Label(Repair,46,B-86,13,Ivory);
+        Rect(46,B-70,278.*War.repair/RepairSeconds,3,Ready);
     }
     Rect(W-318,B,290,92,Ink);
     const bool Roof=Sim.AtRoof() && War.mg.Busy();

@@ -99,20 +99,22 @@ void RadioAndBomb()
     CHECK(s.air.Incoming(s.ticks) && (target-s.air.target).Length()<.001);
     CHECK((target-r.tank.hull.position).Length()<3.5);
     const int called=s.air.called;
-    CHECK(called-pressed==115 && s.air.Until(called)==1385);
+    CHECK(called-pressed==115 && s.air.Until(called)==2085);
     CHECK(s.air.SirenAge(called)<0.);
     advance(135);
     CHECK(s.air.called==called && !f.radio);
     r.SnapshotTest(scout);
     r.game.Kill(scout);
-    r.Tick(pressed+949-s.ticks);
+    r.Tick(pressed+1500-s.ticks);
+    CHECK(!r.world.crater.active && s.air.Until(s.ticks)==700 && s.air.SirenAge(s.ticks)<0.);
+    r.Tick(149);
     CHECK(!r.world.crater.active && s.air.SirenAge(s.ticks)<0.);
     r.Tick(1);
     CHECK(s.air.SirenAge(s.ticks)==0. && s.air.Until(s.ticks)==550);
     r.Tick(549);
     CHECK(!r.world.crater.active && s.air.Until(s.ticks)==1);
     r.Tick(1);
-    CHECK(s.ticks-pressed==1500 && s.air.SirenAge(s.ticks)==5.5);
+    CHECK(s.ticks-pressed==2200 && s.air.SirenAge(s.ticks)==5.5);
     CHECK(r.world.crater.active && r.war.health>0 && r.war.health<MaxHealth);
     CHECK(!s.air.Incoming(s.ticks) && s.air.Spent());
     CHECK(r.world.crater.Offset(target)<-1. && r.world.crater.Drag(target)>.1);
@@ -132,20 +134,54 @@ void GunStations()
     const int driver=s.AtStation(0), gunner=s.AtStation(1), commander=s.AtStation(2);
     Orders held;
     held.bow=held.coax=true;
+    BowAim fine;
+    fine.Move(140.,-40.,true);
+    held.driver.sight.Move(140.,-40.,false);
+    CHECK(fine.yaw>0. && fine.pitch<0. && fine.yaw<held.driver.sight.yaw*.3);
+    fine.Move(20000.,-20000.,false);
+    CHECK(fine.Valid() && fine.yaw==BowAim::Arc && fine.pitch==BowAim::Low);
+    fine.Move(-20000.,20000.,false);
+    CHECK(fine.Valid() && fine.yaw==-BowAim::Arc && fine.pitch==BowAim::High);
     r.game.Sample(commander,s.revision,held);
     r.game.Sample(s.AtRole(3),s.revision,held);
     r.Tick(4);
+    CHECK(!r.tank.hull.sight.yaw && !r.tank.hull.sight.pitch);
     CHECK(r.war.coax.rounds==Browning::BeltSize && r.war.bow.rounds==Browning::BeltSize);
+    Orders bogus=held;
+    bogus.driver.sight.pitch=BowAim::High+.01;
+    r.game.Sample(driver,s.revision,bogus);
+    r.Tick(2);
+    CHECK(!r.tank.hull.sight.pitch && r.war.bow.rounds==Browning::BeltSize);
+    const auto before=r.war.GunMuzzle(r.tank,Mount::Bow);
+    const double turret=r.tank.gun.bearing;
     r.game.Sample(driver,s.revision,held);
     r.Tick(13);
     CHECK(r.war.coax.rounds==Browning::BeltSize && r.war.bow.rounds==Browning::BeltSize-2);
+    CHECK(r.tank.hull.sight.yaw==held.driver.sight.yaw && r.tank.hull.sight.pitch==held.driver.sight.pitch);
+    CHECK((r.war.GunMuzzle(r.tank,Mount::Bow)-before).Length()>.044);
+    CHECK(std::abs(r.tank.gun.bearing-turret)<.001 && !r.tank.hull.speed);
+    r.SnapshotTest(gunner);
     r.game.Sample(driver,s.revision,{});
     r.game.Sample(gunner,s.revision,held);
     r.Tick(60);
     const int remaining=r.war.coax.rounds;
+    CHECK(!r.tank.hull.sight.yaw && !r.tank.hull.sight.pitch);
     CHECK(remaining<Browning::BeltSize-2 && r.war.bow.rounds==Browning::BeltSize-2);
     r.Tick(50);
     CHECK(remaining==r.war.coax.rounds && r.war.mg.rounds==RoofGun::BeltSize && !r.tank.gun.shots);
+    {
+        const BowAim left{-.095,-.126}, right{.075,-.126};
+        const auto a=r.war.SightBow(r.world,r.tank,left);
+        const auto b=r.war.SightBow(r.world,r.tank,right);
+        CHECK(a.hit && b.hit && (b.point-a.point).Dot(r.tank.hull.Right())>1.);
+        Orders crippled;
+        crippled.driver={1.,1.,false,left};
+        r.war.damage|=TrackFault;
+        r.war.Prepare(r.tank,crippled);
+        CHECK(!crippled.driver.throttle && !crippled.driver.steer && crippled.driver.brake);
+        CHECK(crippled.driver.sight.yaw==left.yaw && crippled.driver.sight.pitch==left.pitch);
+        r.war.damage=0;
+    }
     r.war.bow.rounds=1;
     r.game.Sample(driver,s.revision,held);
     r.Tick(39);
@@ -224,6 +260,44 @@ void PassingRounds()
     CHECK(!w.exposedShock && w.commanderAlive);
 }
 
+void DiveWarning()
+{
+    // The siren conveys no coordinates. With the spotter down the same
+    // road and noise must produce the same manoeuvre, even for a direct hit.
+    Scenario front,behind;
+    for (Scenario* run:{&front,&behind})
+    {
+        run->ClearRoad();
+        run->match.Kill(run->s.AtStation(2));
+        run->tank.Place(Route(12.),0.);
+        run->s.ticks=DiveTicks-SirenTicks-50;
+        run->s.air={Lane(run==&front?32.:-10.),0,run==&front?.35:Pi+.35};
+    }
+    for (int n=0;n<SirenTicks+49;++n)
+    {
+        front.squad.Advance({});
+        behind.squad.Advance({});
+        CHECK((front.tank.hull.position-behind.tank.hull.position).FlatSq()<1.e-9);
+    }
+    CHECK(front.tank.hull.speed>3. && behind.tank.hull.speed>3.);
+    for (bool hidden:{false,true})
+    {
+        Scenario sight;
+        sight.ClearRoad();
+        sight.tank.Place(Route(12.),0.);
+        sight.war.hatchOpen=true;
+        sight.war.hatch=1.;
+        sight.s.ticks=DiveTicks-SirenTicks-50;
+        sight.s.air={Lane(32.),0,.35};
+        const auto p=sight.tank.hull.position;
+        if (hidden) sight.land.Add(Kind::Spruce,p.x+6.,p.y);
+        sight.StepFor(72);
+        CHECK(sight.tank.hull.speed>0.);
+        sight.StepFor(246);
+        CHECK(hidden ? sight.tank.hull.speed>=0. : sight.tank.hull.speed<-.6);
+    }
+}
+
 void CraterPassage()
 {
     for (int at:{68,176,206,340})
@@ -231,6 +305,12 @@ void CraterPassage()
         Scenario trial(at==340?921:at+20,true);
         trial.ClearRoad();
         trial.s.air={Lane(at),0,.54};
+        trial.StepFor(DiveTicks-SirenTicks);
+        if (at==68) CHECK(trial.tank.hull.speed>1. && !trial.land.crater.active);
+        trial.StepFor(SirenTicks);
+        if (at==68) CHECK(std::abs(trial.tank.hull.speed)>.5);
+        std::printf("Crater at %d m. Distance at impact %.2f m, %d HP.\n",at,
+            std::sqrt((trial.tank.hull.position-Lane(at)).FlatSq()),trial.war.health);
         trial.StepFor(RoundTicks);
         CHECK(trial.land.crater.active && trial.s.result==Result::Reached && trial.s.Arrivals()==3);
         CHECK(trial.s.ticks<RoundTicks-1000 && trial.war.health==MaxHealth);
@@ -283,6 +363,7 @@ void Specialists()
     GunStations();
     Suppression();
     PassingRounds();
+    DiveWarning();
     CraterPassage();
     DangerAtTrack();
 }

@@ -117,7 +117,7 @@ void Rifleman(const FOverlay& UI)
             !Look.hit?TEXT("Aim at the road or the Sherman     B   MP 40"):
             Distance<11.?TEXT("Target too close   /   Minimum 11 m"):
             Man.support!=Support::Ground?TEXT("Return to the ground to call the Stuka"):
-            TEXT("LMB   Spot      Hold G   Stuka in 15 s      B   MP 40");
+            FString::Printf(TEXT("LMB   Spot      Hold G   Stuka in %d s      B   MP 40"),StrikeSeconds);
         if (Look.hit && Aim)
             UI.Label(FString::Printf(TEXT("6x    /    %.0f m"),Distance),X,UI.H*.73,13,Gold,true,true);
         if (Man.radio>0.) Timed(UI,TEXT("RADIO   /   STUKA"),Man.radio/RadioSeconds,RadioSeconds-Man.radio);
@@ -263,6 +263,7 @@ void FOverlay::AmbushHUD() const
         {
             if (Glass) Station();
             else Compass();
+            if (!Defender && !Dead && !Glass && War.health) HullStatus(28.,H-(FootView?247.:139.));
             if (Gunner) TraverseDial();
             if (FootView) RaidUI::Rifleman(*this);
             else if (!Glass)

@@ -157,7 +157,8 @@ struct Packet
         }
         else if (mg.closeAfter) ok=false;
         Marks(b.wear);
-        Float(b.elapsed); Float(b.sinceHit); Float(b.repair,TrackSeconds+.01);
+        // The same field carries longer in-hull engine and traverse work.
+        Float(b.elapsed); Float(b.sinceHit); Float(b.repair,std::max(TrackSeconds,RepairSeconds)+.01);
         Float(b.mark.time,13.);
         if (b.mark.time>0.) { Point(b.mark.point); Number(b.mark.id,-1,b.count-1); }
         for (int i=0; i<b.count; ++i)
@@ -174,6 +175,8 @@ struct Packet
             if (e.kind==Unit::Rocket || FieldGun(e.kind))
                 for (auto& f:e.fallen) Fallen(f);
         }
+        Float(h.sight.yaw,.32); Float(h.sight.pitch,.18);
+        if (!h.sight.Valid()) ok=false;
         const int expected=mission==Mission::Contact ? 1 : mission==Mission::Ambush ?
             Ambush::FirstGun+Ambush::GunCount : PatrolSize;
         if (b.count!=expected) ok=false;
@@ -203,7 +206,7 @@ struct Packet
             Number(f.gun,-1,GunCount-1); Number(f.target,-1,GunCount-1);
             Number(f.rockets,0,RocketCount); Number(f.rounds,0,32); Number(f.clips,0,3);
             Flag(f.loaded); Flag(f.running);
-            Float(f.remaining,TrackSeconds+.01); Float(f.delay,1.3); Float(f.ads,1.); Float(f.lean,.31);
+            Float(f.remaining,std::max(TrackSeconds,RocketLoad)+.01); Float(f.delay,1.3); Float(f.ads,1.); Float(f.lean,.31);
             Float(f.breath,1.); Float(f.travel); Float(f.yaw,3.16); Float(f.pitch,1.32);
             Float(f.winded,3.); Float(f.shock,1.);
             Point(f.velocity);
@@ -343,6 +346,7 @@ void Snapshot::Present(Sherman& tank, Battle& war, double dt, bool snap) const
     h.yaw=turn(old.yaw,h.yaw);
     h.pitch.value=blend(old.pitch.value,h.pitch.value);
     h.roll.value=blend(old.roll.value,h.roll.value);
+    h.sight={blend(old.sight.yaw,h.sight.yaw),blend(old.sight.pitch,h.sight.pitch)};
     for (int i=0; i<2; ++i) h.tracks[i]=blend(old.tracks[i],h.tracks[i]);
     for (int i=0; i<12; ++i) h.wheels[i]=blend(old.wheels[i],h.wheels[i]);
     tank.gun.bearing=turn(previous.bearing,gun.bearing);

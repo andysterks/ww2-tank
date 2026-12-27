@@ -7,7 +7,7 @@ namespace Patrol
 constexpr int PatrolSize = 7, MaxEnemies = 8; // Ambush has six dismounts and two field guns.
 constexpr int MaxHealth = 130;
 constexpr double RepairSeconds = 14.;
-constexpr double TrackSeconds = 20.;
+constexpr double TrackSeconds = 5.;
 constexpr double DoorSeconds = 1.65;
 constexpr double MarkSeconds = 12.;
 constexpr double HatchSeconds = .62;
@@ -173,6 +173,7 @@ public:
     void PassingFire(const Field& world,const Sherman& tank,Vec start,Vec end,bool fromSherman,
         double intensity,double radius,bool sustained=false);
     Vec GunMuzzle(const Sherman& tank,Mount source) const;
+    Contact SightBow(const Field& world,const Sherman& tank,BowAim aim,double drift=0.,double lift=0.) const;
     void OperateSecondary(const Field& world,Sherman& tank,Mount source,bool trigger);
     double hatch = 0.;
     bool Exposed() const { return commanderAlive && hatch>.57; }

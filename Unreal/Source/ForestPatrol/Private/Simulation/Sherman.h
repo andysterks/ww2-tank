@@ -20,11 +20,34 @@ constexpr double PivotX = 1.04;
 constexpr double Barrel = 2.28;
 constexpr double WheelX[] = {-1.905, -1.145, -.38, .38, 1.145, 1.905};
 
+// Hull-relative movement of the ball-mounted .30. A centred input
+// preserves the original close-range zero, independent of the turret.
+struct BowAim
+{
+    static constexpr double Arc=18.*Deg, Low=-10.*Deg, High=4.*Deg;
+    static constexpr Vec Socket{2.477,.627,1.438};
+    static constexpr double Length=.543;
+    double yaw=0.,pitch=0.;
+    bool Valid() const
+    {
+        return std::abs(yaw)<=Arc+1.e-6 && pitch>=Low-1.e-6 && pitch<=High+1.e-6;
+    }
+    void Move(double dx,double dy,bool fine)
+    {
+        const double gain=fine?.24:1.;
+        yaw=Clamp(yaw+dx*.00124*gain,-Arc,Arc);
+        pitch=Clamp(pitch+dy*.00112*gain,Low,High);
+    }
+    double Bearing() const { return yaw-.012; }
+    double Elevation() const { return pitch-.013; }
+    Vec Axis() const { return Direction(Bearing(),Elevation()); }
+};
 struct Driver
 {
     double throttle = 0;
     double steer = 0;
     bool brake = false;
+    BowAim sight{};
 };
 struct Gunner
 {
@@ -55,6 +78,7 @@ struct Chassis
     Spring ride, pitch, roll;
     std::array<double, 2> tracks{};
     std::array<double, 12> wheels{};
+    BowAim sight{};
     Vec Forward() const { return Direction(yaw, pitch.value); }
     Vec Right() const;
     Vec Up() const;
@@ -80,7 +104,12 @@ enum class EventType : uint8_t
 };
 // Shot, EnemyShot and Blast identify the same flight by its shooter (-1 for
 // the Sherman). Blast carries the surface response in amount, never a prop ID.
-enum class Burst : uint8_t { Ground, Armor, HighExplosive, Ricochet, InfantryAP, InfantryHE };
+enum class Burst : uint8_t { Ground, Armor, HighExplosive, Ricochet, InfantryAP, InfantryHE, ShellHE, AirBomb, Mine };
+inline bool Explosive(Burst impact)
+{
+    return impact==Burst::HighExplosive || impact==Burst::InfantryHE ||
+        impact==Burst::ShellHE || impact==Burst::AirBomb || impact==Burst::Mine;
+}
 struct Event
 {
     EventType type;

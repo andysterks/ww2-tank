@@ -92,6 +92,92 @@ void Vision()
     CHECK(sound.squad.contacts[0].fired>=0 && sound.squad.target<0);
     sound.StepFor(294);
     CHECK(sound.tank.gun.shots==0 && sound.war.mg.rounds==RoofGun::BeltSize);
+
+    // The prone collision shape extends past the tree. It must not be
+    // mistaken for a clear ray to the soldier's head behind the trunk.
+    Scenario trunk;
+    trunk.Alone();
+    auto& man=trunk.war.units[0];
+    man.p=Surface(origin.x+18.,origin.y);
+    const int tree=trunk.land.Add(Kind::Spruce,man.p.x-.81,man.p.y);
+    trunk.s.feet[0].stance=Stance::Prone;
+    trunk.s.feet[0].yaw=0.;
+    man.prone=true;
+    man.flash=.18;
+    ++man.shots;
+    trunk.StepFor(372);
+    CHECK(man.prone && trunk.squad.contacts[0].fired>=0);
+    CHECK(!trunk.squad.contacts[0].identified && !trunk.squad.contacts[0].evidence && trunk.squad.target<0);
+    CHECK(!trunk.tank.gun.shots && trunk.war.mg.rounds==RoofGun::BeltSize);
+    trunk.land.objects[tree].broken=true;
+    trunk.StepFor(178);
+    CHECK(trunk.squad.contacts[0].clear);
+}
+
+void Threats()
+{
+    // Simulate an actual incoming rocket from beside the hull while a
+    // rifleman ahead keeps firing. An impact does not disclose its source.
+    for (int side:{-1,1}) for (bool blocked:{false,true})
+    {
+        Scenario hit;
+        hit.Alone();
+        hit.war.damage=0;
+        hit.match.Kill(hit.s.AtStation(2));
+        hit.s.feet[0].kit=Kit::Rifle;
+        hit.StepFor(106);
+        CHECK(hit.squad.target==0 && !hit.squad.contacts[0].antiTank);
+        const auto& h=hit.tank.hull;
+        if (blocked) hit.land.Add(Kind::Cottage,h.position.x-7.9,h.position.y);
+        auto& round=hit.war.units[1];
+        round.inFlight=true;
+        round.flight=.1;
+        round.projectile=h.Point({-.35,side*2.03,1.14});
+        round.velocity=h.Right()*(-side*110.);
+        hit.StepFor(1);
+        CHECK(hit.war.health<MaxHealth);
+        auto& rifle=hit.war.units[0];
+        rifle.flash=.24;
+        ++rifle.shots;
+        hit.StepFor(35);
+        CHECK(blocked ? hit.squad.tactic==Tactic::Face : hit.squad.tactic==Tactic::Withdraw);
+        hit.StepFor(121);
+        CHECK(hit.squad.target<0 && hit.squad.contacts[0].fired>100);
+        CHECK(side*h.yaw>.18 && side*Wrap(hit.tank.gun.bearing+h.yaw)>.52);
+        std::printf("Impact on %s, rear %s. Speed %.2f, hull %.1f, turret %.1f.\n",
+            side<0?"left":"right",blocked?"blocked":"clear",h.speed,h.yaw/Deg,(h.yaw+hit.tank.gun.bearing)/Deg);
+        CHECK(blocked ? h.speed>=-.01 : h.speed<-.28);
+        CHECK(hit.squad.tactic==(blocked?Tactic::Face:Tactic::Withdraw));
+        hit.StepFor(200);
+        CHECK(!hit.tank.gun.shots && hit.war.coax.rounds==Browning::BeltSize);
+        CHECK(side*Wrap(hit.tank.gun.bearing+h.yaw)>1.19);
+    }
+    // Present a nearby firing rifle and a more distant, visible launcher.
+    // Hiding the launcher must take away its priority.
+    Scenario duel(45,false,-2);
+    duel.match.Kill(duel.s.AtRole(5));
+    duel.s.ready=1;
+    duel.squad.Advance({});
+    duel.tank.Place(Route(12.),0.);
+    duel.war.damage=TrackFault;
+    duel.war.sinceHit=0.;
+    const auto p=duel.tank.hull.position;
+    duel.war.units[0].p=Surface(p.x+15.,p.y-4.);
+    duel.s.feet[0].kit=Kit::Rifle;
+    for (int tick=0;tick<140;++tick)
+    {
+        auto& launcher=duel.s.feet[1];
+        launcher.stance=Stance::Stand;
+        launcher.kit=Kit::Launcher;
+        duel.war.units[1].p=Surface(p.x+37.,p.y+7.);
+        if (tick%40==0) { ++duel.war.units[0].shots; duel.war.units[0].flash=.19; }
+        duel.squad.Advance({});
+    }
+    CHECK(duel.squad.contacts[0].clear && duel.squad.contacts[1].clear);
+    CHECK(duel.squad.target==1 && duel.squad.contacts[1].antiTank);
+    duel.land.Add(Kind::Cottage,p.x+24.,p.y+5.);
+    duel.StepFor(20);
+    CHECK(!duel.squad.contacts[1].clear && duel.squad.target==0);
 }
 
 void ArmorAndCrew()
@@ -117,12 +203,12 @@ void ArmorAndCrew()
     Scenario repair;
     repair.Alone();
     repair.match.Kill(repair.squad.human);
-    repair.StepFor(763);
+    for (int i=0;i<850 && repair.s.feet[3].task!=Task::Repair;++i) repair.StepFor(1);
     CHECK(repair.s.AtStation(0)<0 && (repair.war.damage&TrackFault));
     CHECK(repair.s.people[0].OnFoot() && repair.s.feet[3].task==Task::Repair);
-    repair.StepFor(1380);
+    repair.StepFor(495);
     CHECK(repair.war.damage&TrackFault);
-    repair.StepFor(790);
+    repair.StepFor(320);
     CHECK(!(repair.war.damage&TrackFault) && repair.s.Can(0,0));
     repair.StepFor(15000);
     CHECK(repair.s.result==Result::Reached && repair.s.Arrivals()==3);
@@ -438,6 +524,7 @@ void Poses()
 void All()
 {
     Vision();
+    Threats();
     ArmorAndCrew();
     Rounds();
     HumanStations();

@@ -320,7 +320,7 @@ void Match::StepMines()
         const bool track=std::abs(q.x)<2.66 && std::abs(std::abs(q.y)-TrackHalf)<.455;
         if (!cleared && (mine.arming>0. || !track)) continue;
         mine.active=false;
-        tank.events.push_back({EventType::Blast,mine.p,MaxEnemies,0.,int(Burst::HighExplosive)});
+        tank.events.push_back({EventType::Blast,mine.p,MaxEnemies,0.,int(Burst::Mine)});
         if (!cleared)
         {
             war.damage|=TrackFault;

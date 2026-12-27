@@ -276,7 +276,10 @@ void Sherman::Operate(Field& world, Gunner input, Battle* battle)
         gun.travel=std::max(0.,gun.travel-(gun.projectile-contact.point).Length());
         gun.projectile = contact.point;
         const double direction = std::atan2(gun.velocity.y, gun.velocity.x);
-        const Burst response=battle ? battle->Impact(world,*this,contact) : Burst::Ground;
+        Burst response=battle ? battle->Impact(world,*this,contact) : Burst::Ground;
+        // Send the impact type with the event. A client might not have
+        // received a snapshot of the projectile before a close hit.
+        if (response==Burst::Ground && gun.projectileRound==Shell::HE) response=Burst::ShellHE;
         events.push_back({EventType::Blast,contact.point,-1,direction,int(response)});
         if (contact.index >= 0)
         {
@@ -295,6 +298,7 @@ void Sherman::Tick(Field& world, Orders input, Battle* battle)
 {
     events.clear();
     if (battle) battle->Prepare(*this,input);
+    hull.sight=input.driver.sight.Valid()?input.driver.sight:BowAim{};
     Move(world, input.driver, battle);
     Operate(world, input.gunner, battle);
     if (battle && !battle->Finished()) battle->OperateMG(world,*this,input.spotter);

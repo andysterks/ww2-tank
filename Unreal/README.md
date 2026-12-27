@@ -2,6 +2,8 @@
 
 This Windows 64-bit Unreal Engine 5.9 playtest includes solo tank missions, offline infantry and crew practice, online co-op and first-person Ambush for two to six players. Regular co-op also supports direct LAN sessions. The browser game has separate rooms.
 
+The [Microsoft Store packaging guide](Store/README.md) covers the separate Windows Store build and its update path.
+
 ## Play
 
 [Get the launcher](https://github.com/andysterks/ww2-tank/releases/latest/download/ForestPatrol-Launcher.exe), review the [playtest terms](Playtest.txt) and select **Install and play**. Open the launcher every time you play. It checks for a newer signed game package on GitHub, installs a new version when available and keeps a previous build. Updates download the full Windows ZIP. A failed check offers the installed copy. Launching a portable ZIP directly skips updates. Unreal Editor is only needed for development. The launcher and game executables do not have a Windows publisher certificate.
@@ -22,7 +24,9 @@ The default window is 1600 × 900. **Alt + Enter** switches fullscreen. The rend
 | **5** Engineer | Three mines. Equip with **3**, crouch and hold left click. Recover a nearby mine with **X**. |
 | **6** Scout | MP 40 and binoculars. Press **B** to use the binoculars and click to share a sighting for six seconds. During the race hold **G** for 1.15 seconds to call the squad's single Stuka strike at the original target. Release early to cancel. |
 
-The bomb hits 15 seconds after you start holding **G**. Both teams see the countdown once you confirm. The siren sounds for the last 5.5 seconds. The bomb leaves a crater that slows the Sherman. A direct hit cannot destroy a fresh tank. A disabled computer crew listens for footsteps, looks for threats and holds back after a repair casualty. The last survivor of a disabled tank tries to finish on foot.
+The bomb hits 22 seconds after you start holding **G**. Both teams see the countdown once you confirm. The siren sounds for the last 5.5 seconds. The bomb leaves a crater that slows the Sherman. A direct hit cannot destroy a fresh tank. A disabled computer crew listens for footsteps, looks for threats and holds back after a repair casualty. The last survivor of a disabled tank tries to finish on foot.
+
+The crew's hull gauge shows remaining HP, the left and right tracks, engine power and turret traverse. It appears at the lower right in the driver and closed cupola views, and the lower left in the other crew views. Defenders cannot see the gauge. The computer crew can react to the side of a hit even after losing the spotter. It checks sight lines through the forest before firing, prioritizes visible anti-tank weapons, and reacts to an audible Stuka without knowing where the bomb will land.
 
 Passing bullets and shells can suppress exposed crew and infantry. Repeated fire blurs peripheral vision and increases aim sway. Solid cover shields you. Computer soldiers also react to near misses.
 
@@ -63,7 +67,8 @@ For a **LAN** session, use **Host LAN game** and **Copy invite**. **A** cycles l
 | E with hatch fully open | Mount or dismount the roof gun. Hold left click or F for a burst. |
 | Hold right mouse overhead | Orbit and tilt the camera |
 | Wheel | Adjust overhead distance or magnification |
-| Right mouse | Hold to fire the driver's forward .30 or the gunner's coaxial .30. As commander, toggle binoculars above the hatch. |
+| Driver's mouse | Aim the bow .30 within its ball mount. Hold Shift for fine adjustments and press C to center it. The brackets follow the expected hit before shot spread. At the edge of travel the sight shows a limit. The periscope stays fixed. |
+| Right mouse | Hold to fire the driver's bow .30 or the gunner's coaxial .30. As commander, toggle binoculars above the hatch. |
 | Left Ctrl / middle mouse overhead | Bow / coaxial .30 |
 | O | Open or shut the commander's hatch from the commander's station |
 | Z | Toggle binoculars above the hatch or cycle the gunner's magnification |
@@ -100,7 +105,7 @@ The model distinguishes hull and turret facings, plate slope, incoming direction
 
 AP needs to strike an infantryman directly. HE fragmentation reaches around shrubs and thin fencing, while solid cover can shield a target. Foliage stops a shell even when the overhead camera hides branches. A direct hit knocks an individual down. Nearby blasts can throw men, limbs, helmets and equipment. Fallen infantry and gun crews stay on the ground until a reset. The remains are visual and do not stop a shot.
 
-A broken track stops the tank in every Windows mode. Wait five seconds after the hit. Press **Y** to get out and hold **T** beside the damaged track for 20 uninterrupted seconds. Regular solo and co-op place the driver beside the damaged track. In Ambush any crew member can do the work. Releasing the tool, moving away or taking a hit interrupts repairs. Press **2** to board as driver. Engine damage limits power and a traverse fault slows the turret. The driver can fix these from inside while stopped by holding **T** for 14 seconds per module. Repairs never restore hull points.
+A broken track stops the tank in every Windows mode. Wait five seconds after the hit. Press **Y** to get out and hold **T** beside the damaged track for 5 uninterrupted seconds. Regular solo and co-op place the driver beside the damaged track. In Ambush any crew member can do the work. Releasing the tool, moving away or taking a hit interrupts repairs. Press **2** to board as driver. Engine damage limits power and a traverse fault slows the turret. The driver can fix these from inside while stopped by holding **T** for 14 seconds per module. Repairs never restore hull points.
 
 ## Build and check
 

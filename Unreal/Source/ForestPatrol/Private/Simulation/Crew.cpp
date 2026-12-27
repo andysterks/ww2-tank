@@ -161,13 +161,13 @@ void Controls::Reset(const Sherman& tank)
 void Controls::Sample(const Crew& team, int slot, uint16_t revision, const Orders& input, double time)
 {
     if (!team.underway || revision!=team.revision || slot<0 || slot>=3 || team.seats[slot]<0) return;
-    if (!std::isfinite(input.driver.throttle) || !std::isfinite(input.driver.steer) ||
+    if (!input.driver.sight.Valid() || !std::isfinite(input.driver.throttle) || !std::isfinite(input.driver.steer) ||
         !std::isfinite(input.gunner.bearing) || !std::isfinite(input.gunner.elevation) ||
         !std::isfinite(input.spotter.bearing) || !std::isfinite(input.spotter.elevation)) return;
     received[slot]=time;
     if (team.Can(slot,Seat::Driver))
     {
-        command.driver={Clamp(input.driver.throttle,-1.,1.),Clamp(input.driver.steer,-1.,1.),input.driver.brake};
+        command.driver={Clamp(input.driver.throttle,-1.,1.),Clamp(input.driver.steer,-1.,1.),input.driver.brake,input.driver.sight};
         command.repair=input.repair;
         command.bow=input.bow;
     }

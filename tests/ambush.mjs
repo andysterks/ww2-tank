@@ -31,7 +31,7 @@ function command(rev, action, n = 0) {
   return msg
 }
 function motion(rev, type, forward = 0, yaw = 0) {
-  const m = Buffer.alloc(28)
+  const m = Buffer.alloc(type === 3 ? 36 : 28)
   m[0] = type
   m.writeUInt16LE(rev, 1)
   m.writeFloatLE(forward, 4)
@@ -145,7 +145,8 @@ test('one life Ambush over real private rooms', { timeout: 94000 }, async (t) =>
       if (b[0] === 7) {
         user.events.push(b[3])
         // A bomb is a Blast from MaxEnemies, distinct from a gun or rocket.
-        if (b[3] === 3 && b.readInt32LE(4) === 8) user.airBursts.push({ before: user.latest.tick })
+        if (b[3] === 3 && b.readInt32LE(4) === 8 && b.readInt32LE(8) === 7)
+          user.airBursts.push({ before: user.latest.tick })
       }
       if (b[0] === 5 || b[0] === 6) {
         user.latest = read(b)
@@ -306,8 +307,8 @@ test('one life Ambush over real private rooms', { timeout: 94000 }, async (t) =>
   }
   const warning = await a.wait((s) => s.called >= 0)
   // The call commits after a 115-tick hold. The full delay from key down
-  // to impact is 1,500 ticks, including the radio transmission.
-  const impactTick = warning.called + 1385
+  // to impact is 2,200 ticks, including the radio transmission.
+  const impactTick = warning.called + 2085
   assert.ok(warning.called > spotted.tick && warning.tick < impactTick)
   c.act('transfer', 1)
   await delay(230)
@@ -344,7 +345,7 @@ test('one life Ambush over real private rooms', { timeout: 94000 }, async (t) =>
   // The server sends effects between snapshots. Verify that the first
   // snapshot after the explosion brackets the same impact on both teams.
   for (const client of [a, e]) {
-    await client.wait((s) => s.tick >= impactTick, 16000)
+    await client.wait((s) => s.tick >= impactTick, 24000)
     assert.equal(client.airBursts.length, 1)
     const [burst] = client.airBursts
     assert.ok(burst.before < impactTick && burst.after >= impactTick)

@@ -53,6 +53,7 @@ struct Plume
     Art::Color Color = 0xffffff;
     bool Hot = false;
     bool Muzzle = false;
+    double Stretch=1., Density=1.;
 };
 
 struct Fragment
@@ -60,6 +61,7 @@ struct Fragment
     Vec P,V;
     double Life, Size;
     bool Steel;
+    Art::Color Soil=0;
 };
 
 struct DamageView
@@ -85,6 +87,7 @@ public:
     void EnterSeat(const Sherman& Tank,int From,int To,bool Blocked,double Progress);
     void OnEvent(const Field& Land, const Sherman& Tank, const Battle& War, const Event& What);
     bool HasTrace() const { return Shots[0].tail>0.; }
+    int GroundHits() const { return GroundCursor; }
     bool HasBeltTrace() const
     {
         for (const auto& Trace:Belt) if (Trace.Showing()) return true;
@@ -139,6 +142,15 @@ private:
     bool FallenSlots[MaxEnemies][2]{};
     UInstancedStaticMeshComponent* Marks = nullptr;
     UInstancedStaticMeshComponent* Craters = nullptr;
+    UInstancedStaticMeshComponent* Holes = nullptr;
+    struct Impact
+    {
+        Vec P;
+        double Angle=0.,Delay=0.;
+        bool Ground=false;
+        bool Heavy=false;
+    };
+    TArray<Impact> PendingHits;
     UPointLightComponent* Light = nullptr;
     TArray<Instance> Objects;
     TArray<Plume> Clouds;
@@ -157,7 +169,7 @@ private:
     Defender Opponents[MaxEnemies];
     Random Seed{480509};
     double LastPrint[2]{};
-    int32 MarkCursor = 0, CraterCursor = 0;
+    int32 MarkCursor = 0, CraterCursor = 0, GroundCursor=0;
     double Exhaust = 0., FlashTime = 0.;
 
     UInstancedStaticMeshComponent* Batch(const Art::Mesh& Shape, Art::SurfaceType Material, bool AttachToTank, double Range = 0.);
@@ -167,7 +179,11 @@ private:
     void Uncover(const Field& Land, Vec Position, Vec Camera, bool Overhead, double Delta);
     void Trails(const Sherman& Tank, double Delta);
     void Effects(Vec Camera, double Delta);
-    void Puff(Vec Place, Vec Velocity, double Size, double Lifetime, Art::Color Color, bool Hot=false, bool Muzzle=false);
+    void Puff(Vec Place, Vec Velocity, double Size, double Lifetime, Art::Color Color, bool Hot=false, bool Muzzle=false,
+        double Delay=0., double Stretch=1.,double Density=1.);
+    void ThrowEarth(Vec P,Vec V,double Size,double Life,bool Wood=false);
+    void StrikeSurface(const Impact& Hit);
+    void Detonate(const Field& Land,const Event& What);
     void Scatter(Vec Point,double Angle,Burst Response,bool Wreck=false);
     void Armor(DamageView& State,Unit Kind,const Wear& Hits,int Health,uint8 Faults,
                const FTransform& Hull,const FTransform& Top,double Dt);

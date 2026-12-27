@@ -151,6 +151,8 @@ void FPatrolRuntime::View(EPatrolView NewMode)
     ShiftLeft=0.;
     TraverseKeys=ElevationKeys={};
     MountYaw=MountPitch={};
+    BowTarget={};
+    BowGuide=0.;
     Order.spotter.fire=Order.bow=Order.coax=false;
     Glance = GlanceUp = 0.;
     Zoom = 1.;
@@ -337,7 +339,8 @@ void FPatrolRuntime::Input(APlayerController& PC,double Dt)
         Pointing = false;
         Orbit = Glance = GlanceUp = 0.;
         Incline = DefaultIncline;
-        if (Mode!=EPatrolView::Commander && Aim && !Roof) Order.gunner = {};
+        if (Mode==EPatrolView::Driver) { BowTarget={}; BowGuide=1.25; }
+        else if (Mode!=EPatrolView::Commander && Aim && !Roof) Order.gunner = {};
         Linger=0.;
     }
     const bool Fine = Held(EKeys::LeftShift)||Held(EKeys::RightShift);
@@ -356,7 +359,7 @@ void FPatrolRuntime::Input(APlayerController& PC,double Dt)
     const bool Letters=AtSight || (!Drive && KeyAim);
     const auto Pressed=[&](FKey K) { return double(Held(K) || Tap(K)); };
     const bool Over=Mode==EPatrolView::Overhead;
-    Order.bow=Drive && ((Mode==EPatrolView::Driver && RightClick) || (Over && Held(EKeys::LeftControl)));
+    Order.bow=Drive && !Chart && ((Mode==EPatrolView::Driver && RightClick) || (Over && Held(EKeys::LeftControl)));
     Order.coax=Aim && ((AtSight && RightClick) || (Over && Held(EKeys::MiddleMouseButton)));
     const bool LayMG=Roof && (!Over || !RightClick);
     const double MX=MountYaw.Move(DX,LayMG ? Pressed(EKeys::Right)-Pressed(EKeys::Left) : 0.,Dt,Fine,false,Over);
@@ -427,6 +430,16 @@ void FPatrolRuntime::Input(APlayerController& PC,double Dt)
         // turret or moving the mouse cannot swing the whole vision block.
         Glance=GlanceUp=0.;
         Zoom=1.;
+        BowGuide=std::max(0.,BowGuide-Dt);
+        if (Drive)
+        {
+            if (!Chart && !Tap(EKeys::C))
+            {
+                BowTarget.Move(DX,DY,Fine);
+                if (DX || DY || RightClick) BowGuide=1.65;
+            }
+            Order.driver.sight=BowTarget;
+        }
     }
     else if (Mode==EPatrolView::Commander)
     {
@@ -507,9 +520,15 @@ void FPatrolRuntime::ProcessEvent(const Event& Event)
     if (Event.type!=EventType::Destroyed || Event.index<0 || Event.index>=War.count ||
         War.units[Event.index].kind!=Unit::Rocket) Scenery.OnEvent(Land,Tank,War,Event);
     if (SilentCasualty()) return;
+    const bool Heavy=Event.type==EventType::MachineGun || Event.type==EventType::Blast;
+    const bool Cabin=!ViewingFoot() && !Servicing() && Mode!=EPatrolView::Overhead &&
+        !(Mode==EPatrolView::Commander && War.Exposed());
+    const Vec Muzzle=Event.type==EventType::MachineGun ? War.GunMuzzle(Tank,FiredFrom(Event.amount)) : Event.point;
+    const bool Routed=Heavy && Sound.Heavy(Event,Mode==EPatrolView::Overhead?Tank.hull.position:Patrol::View::Metres(Lens.Location),
+        Muzzle,Cabin,std::abs(Event.point.z-Land.Elevation(Event.point))<.16);
     if (SpectatingSquad() && FollowMan<0)
     {
-        Sound.OnEvent(Tank,Event,true);
+        if (!Routed) Sound.OnEvent(Tank,Event,true);
         return;
     }
     if (ViewingFoot() || Servicing())
@@ -517,11 +536,10 @@ void FPatrolRuntime::ProcessEvent(const Event& Event)
         const bool Fired=Event.type==EventType::SmallArms || Event.type==EventType::EnemyShot;
         const int Weapon=ViewingFoot()?(EyeBody().gun>=0 ? Ambush::FirstGun+EyeBody().gun : EyeMan()):-1;
         const bool Own=ViewingFoot() && Fired && Event.index==Weapon;
-        const Vec Source=Fired && Event.index>=0 && Event.index<War.count ? War.units[Event.index].Breech() :
-            Event.type==EventType::MachineGun ? War.GunMuzzle(Tank,FiredFrom(Event.amount)) : Event.point;
+        const Vec Source=Fired && Event.index>=0 && Event.index<War.count ? War.units[Event.index].Breech() : Muzzle;
         const bool SMG=Ambushing && Event.index>=0 && Event.index<Ambush::DefenderCount &&
             Raid.feet[Event.index].kit==Ambush::Kit::MP40;
-        Sound.OnFootEvent(Tank,Event,Patrol::View::Metres(Lens.Location),Source,Own,SMG);
+        if (!Routed) Sound.OnFootEvent(Tank,Event,Patrol::View::Metres(Lens.Location),Source,Own,SMG);
         if (Event.type==EventType::Repaired) Notice(TEXT("Track fitted. The Sherman can move again."),2.4f);
         if (Servicing() && Event.type==EventType::Wounded && !Event.amount) Notice(TEXT("Under fire   /   taking cover"),2.4f);
         if (Own)
@@ -531,7 +549,7 @@ void FPatrolRuntime::ProcessEvent(const Event& Event)
         }
         return;
     }
-    Sound.OnEvent(Tank,Event,Mode!=EPatrolView::Overhead);
+    if (!Routed) Sound.OnEvent(Tank,Event,Mode!=EPatrolView::Overhead);
     if (Ambushing && (Event.type==EventType::Hit || Event.type==EventType::Destroyed)) return;
     switch (Event.type)
     {

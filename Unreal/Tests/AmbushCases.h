@@ -252,13 +252,13 @@ void March()
     CHECK(!s.feet[3].Busy());
     hand.p=good;
     work(50);
-    CHECK(s.feet[3].task==Task::Repair && s.feet[3].remaining>19.);
+    CHECK(s.feet[3].task==Task::Repair && std::abs(s.feet[3].remaining-4.5)<.011);
     r.SnapshotTest(0);
     tools.tool=false;
     work(1);
     CHECK(!s.feet[3].Busy() && (r.war.damage&TrackFault));
     tools.tool=true;
-    work(1999);
+    work(499);
     CHECK((r.war.damage&TrackFault) && s.feet[3].remaining<.02);
     work(1);
     CHECK(!r.war.damage && r.war.health==MaxHealth-33 && !s.feet[3].Busy());
@@ -586,7 +586,9 @@ void RouteTest()
         std::printf("Ambush route %d: %.2f s, %d impacts, %.1f m, repair %.2f s. Guns at %.0f and %.0f m.\n",
             seed,s.ticks*Step,hits,r.tank.hull.distance,brakes*Step,road,r.war.units[FirstGun+1].road);
         CHECK(s.result==Result::Reached && !hits && s.Seconds()>15);
-        CHECK(!mined || brakes>1800);
+        // This route gets a mechanic in place during the five-second
+        // quiet period, then spends five seconds working on the track.
+        CHECK(!mined || (brakes>=999 && brakes<=1001));
         r.SnapshotTest(1);
     }
 }

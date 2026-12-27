@@ -32,6 +32,7 @@ void APatrolHUD::DrawHUD()
     if (Sim.Servicing() && !Sim.War.Finished())
     {
         const auto& War=Sim.War;
+        if (!Sim.HideUI) UI.HullStatus(28.,UI.H-139.);
         const double X=UI.W*.5,Y=UI.H-104.;
         UI.Rect(X-246,Y-34,492,76,PatrolUI::Ink);
         const auto Text=War.door>0.?TEXT("CLIMBING OUT"):War.door<0.?TEXT("RETURNING TO THE DRIVER'S SEAT"):

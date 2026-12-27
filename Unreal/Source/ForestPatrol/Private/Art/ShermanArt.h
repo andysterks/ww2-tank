@@ -4,7 +4,7 @@
 
 namespace Patrol::Art
 {
-enum class Part { Body, Turret, Mantlet, Gun, Bogie, Wheel, Sprocket, Idler, Shoe, Count };
+enum class Part { Body, Turret, Mantlet, Gun, Bogie, Wheel, Sprocket, Idler, Shoe, BowGun, Count };
 constexpr int PartCount = static_cast<int>(Part::Count);
 constexpr double RingHeight = TurretBase;
 constexpr int ShoeCount = 79;

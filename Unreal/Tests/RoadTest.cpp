@@ -426,12 +426,14 @@ static void DamageModel()
     CHECK(war.mechanic==1 && war.door>0.);
     for (int i=0;i<166;++i) tank.Tick(land,cmd,&war);
     CHECK(war.WorkingOutside() && war.BesideTrack(tank,war.servicePoint));
-    for (int i=0;i<1200;++i) tank.Tick(land,cmd,&war);
-    CHECK(war.repair>11.9 && (war.damage&TrackFault));
+    for (int i=0;i<400;++i) tank.Tick(land,cmd,&war);
+    CHECK(war.repair>=3.99 && war.repair<4.1 && (war.damage&TrackFault));
     war.Incoming(tank,shooter,tank.hull.Point({1.,0.,2.2}),{-91.,0.,0.});
     CHECK(war.repair==0. && (war.damage&TraverseFault));
-    for (int i=0;i<2460;++i) tank.Tick(land,cmd,&war);
-    CHECK(war.damage&TrackFault);
+    for (int i=0;i<500;++i) tank.Tick(land,cmd,&war);
+    CHECK(!war.repair && (war.damage&TrackFault));
+    for (int i=0;i<460;++i) tank.Tick(land,cmd,&war);
+    CHECK(war.repair>4.5 && (war.damage&TrackFault));
     for (int i=0;i<60;++i) tank.Tick(land,cmd,&war);
     CHECK(war.damage==(EngineFault|TraverseFault));
     CHECK(war.health==MaxHealth-74);
@@ -583,12 +585,22 @@ static void RoofGunChecks()
     CHECK(team.Can(2,Seat::Commander) && team.Join()==1 && team.Valid());
     std::array<uint8_t,64> data{};
     Channel::Output out{data.data()};
+    order.driver.sight={BowAim::Arc,BowAim::Low};
     out.Sample(team.revision,order);
     CHECK(out.size==Channel::MotionSize);
     Channel::Input input{{data.data(),size_t(out.size)}};
     Orders decoded;
     CHECK(input.Byte()==Channel::Motion && input.Short()==team.revision && input.Sample(decoded));
     CHECK(decoded.spotter.fire && std::abs(decoded.spotter.bearing-order.spotter.bearing)<.00001);
+    CHECK(std::abs(decoded.driver.sight.yaw-BowAim::Arc)<1.e-6 &&
+        std::abs(decoded.driver.sight.pitch-BowAim::Low)<1.e-6);
+    Channel::Input truncated{{data.data()+3,size_t(Channel::FootMotionSize-3)}};
+    CHECK(!truncated.Sample(decoded));
+    order.driver.sight.pitch=.095;
+    out.size=0;
+    out.Sample(team.revision,order);
+    Channel::Input forbidden{{data.data()+3,size_t(out.size-3)}};
+    CHECK(!forbidden.Sample(decoded));
     out.size=0;
     out.Cue(team.round,{EventType::MachineGun,{1.,2.,3.},-1,-2.,3});
     CHECK(out.size==Channel::EffectSize);
@@ -955,6 +967,7 @@ static void CrewTest()
     frame.battle.mg.state=MountState::Dismounting;
     frame.battle.mg.closeAfter=true;
     frame.battle.mg.remaining=.885;
+    frame.battle.repair=12.75; // Longer internal repairs still fit the network snapshot.
     frame.battle.mg.rounds=41;
     const auto full=frame.Encode(2);
     std::printf("Full damage snapshot: %zu bytes.\n",full.size());
@@ -962,6 +975,7 @@ static void CrewTest()
     CHECK(copy.Decode(full,slot) && copy.Encode(slot)==full && copy.battle.Exposed());
     CHECK(copy.battle.mg.closeAfter && copy.battle.mg.rounds==41 && copy.battle.mg.remaining>.88);
     CHECK(copy.battle.wear==frame.battle.wear && copy.battle.units[0].wear==frame.battle.units[0].wear);
+    CHECK(std::abs(copy.battle.repair-12.75)<.001);
     CHECK(copy.battle.units[1].fallen[1].cause==Fall::Blast);
     CHECK(copy.battle.units[1].fallen[0].tube && copy.battle.units[1].fallen[0].age==Casualty::Duration);
     CHECK(copy.battle.units[3].fallen[0].crouching && !copy.battle.units[3].fallen[1].tube);

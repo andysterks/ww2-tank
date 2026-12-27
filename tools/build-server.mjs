@@ -40,6 +40,7 @@ await build({
   define: {
     __PATROL_MODULE__: JSON.stringify(authority.toString('base64')),
     __PATROL_PAGE__: JSON.stringify(page),
+    __PATROL_PRIVACY__: JSON.stringify(readFileSync('server/privacy.html', 'utf8')),
     __PATROL_IMAGE__: JSON.stringify(readFileSync('server/forest-patrol.jpg').toString('base64')),
     'process.env.BUILD_REVISION': JSON.stringify(revision),
     'process.env.WS_NO_BUFFER_UTIL': '"1"',

@@ -79,18 +79,11 @@ void Scene::Excavate(const Crater& Basin)
     for (auto* Group:Cover) Bury(Group,true);
     Bury(Marks,false);
     Bury(Craters,false);
+    Bury(Holes,false);
     if (!Debris) Debris=Procedural(Art::SurfaceType::Bark);
     DrawMesh(Debris,Art::Rubble(Pit));
     Debris->SetVisibility(true);
-    for (int I=0;I<81;++I)
-    {
-        const double A=Seed.Range(-Pi,Pi);
-        const Vec Axis=Direction(A);
-        const Vec P=Pit.center+Axis*Seed.Range(.12,3.7);
-        const Vec V=Direction(A,Seed.Range(.34,1.55))*Seed.Range(4.5,13.4);
-        if (I<24) Puff(P,V*.55,Seed.Range(1.23,3.1),Seed.Range(.16,.54),I%2?0xff9328:0xffd575,true);
-        Puff(P,V*.73,Seed.Range(.83,2.57),Seed.Range(2.27,5.47),Art::Tint(0x554030,Seed.Range(.56,1.31)));
-        if (Flecks.Num()<192) Flecks.Add(Fragment{P,V*1.34,2.45,Seed.Range(.018,.117),false});
-    }
+    // The impact cue drives the blast once. Restoring a snapshot only
+    // changes the terrain and must never replay the explosion.
 }
 }

@@ -129,22 +129,17 @@ if (-not (Test-Path -LiteralPath "$Batch\Build.bat")) {
 Confirm-PatrolCommand "Editor build"
 if ($Task -eq "Editor") { return }
 
-if ($Task -eq "Assets" -or -not (Test-Path -LiteralPath "$PSScriptRoot\Content\Patrol\M_Solid.uasset") -or
-    -not (Test-Path -LiteralPath "$PSScriptRoot\Content\Patrol\S_crash.uasset") -or
-    -not (Test-Path -LiteralPath "$PSScriptRoot\Content\Patrol\S_ring.uasset") -or
-    -not (Test-Path -LiteralPath "$PSScriptRoot\Content\Patrol\S_pull.uasset") -or
-    -not (Test-Path -LiteralPath "$PSScriptRoot\Content\Patrol\S_report.uasset") -or
-    -not (Test-Path -LiteralPath "$PSScriptRoot\Content\Patrol\S_vault.uasset") -or
-    -not (Test-Path -LiteralPath "$PSScriptRoot\Content\Patrol\S_mp40.uasset") -or
-    -not (Test-Path -LiteralPath "$PSScriptRoot\Content\Patrol\S_siren.uasset") -or
-    -not (Test-Path -LiteralPath "$PSScriptRoot\Content\Patrol\M_Suppression.uasset") -or
-    -not (Test-Path -LiteralPath "$PSScriptRoot\Content\Patrol\T_Cupola.uasset") -or
-    -not (Test-Path -LiteralPath "$PSScriptRoot\Content\Patrol\T_Periscopic.uasset")) {
+$RequiredAssets = @('M_Solid','M_Suppression','S_crash','S_ring','S_pull','S_step1','S_step2','S_step3',
+    'S_bolt','S_report','S_vault','S_mp40','S_siren','S_m2a','S_m2b','S_he','S_dirt1','S_dirt2','S_dirt3',
+    'S_m1919a','S_m1919b','S_m1919c','S_m1919d','T_Cupola','T_Periscopic')
+if ($Task -eq "Assets" -or ($RequiredAssets | Where-Object {
+    -not (Test-Path -LiteralPath "$PSScriptRoot\Content\Patrol\$_.uasset")
+})) {
     & $Python "$PSScriptRoot\Tools\Prepare.py"
     Confirm-PatrolCommand "Texture and audio preparation"
     & "$Bin\UnrealEditor-Cmd.exe" $Project -run=pythonscript "-script=$PSScriptRoot\Tools\Bake.py" -unattended -nop4 -nosplash -nullrhi -corelimit=4 -nosound -stdout -FullStdOutLogOutput
     Confirm-PatrolCommand "Asset import"
-    foreach ($RequiredAsset in 'M_Solid','M_Suppression','S_crash','S_ring','S_pull','S_step1','S_step2','S_step3','S_bolt','S_report','S_vault','S_mp40','S_siren','T_Cupola','T_Periscopic') {
+    foreach ($RequiredAsset in $RequiredAssets) {
         if (-not (Test-Path -LiteralPath "$PSScriptRoot\Content\Patrol\$RequiredAsset.uasset")) {
             throw "Asset import is missing $RequiredAsset."
         }

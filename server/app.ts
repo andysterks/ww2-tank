@@ -5,13 +5,14 @@ import { WebSocketServer, WebSocket } from 'ws'
 import { protocol } from '../src/protocol.ts'
 import { Rooms, type Peer } from './rooms.ts'
 import type { Hosted } from './hosted.ts'
+import { maxClientBytes } from './authority/packets.ts'
 
 interface Options {
   root?: string
   origin?: string
   revision?: string
   hosted?: Hosted
-  download?: { page: Buffer; image: Buffer }
+  download?: { page: Buffer; image: Buffer; privacy: Buffer }
 }
 export function createApp({ root, origin, hosted, download, revision = 'development' }: Options = {}) {
   const rooms = new Rooms()
@@ -37,10 +38,13 @@ export function createApp({ root, origin, hosted, download, revision = 'developm
         .end(health)
     if (
       download &&
-      (url === '/download' || url === '/download/' || url === '/download/forest-patrol.jpg')
+      (url === '/download' ||
+        url === '/download/' ||
+        url === '/privacy' ||
+        url === '/download/forest-patrol.jpg')
     ) {
       const image = url.endsWith('.jpg')
-      const bytes = image ? download.image : download.page
+      const bytes = image ? download.image : url === '/privacy' ? download.privacy : download.page
       res.setHeader('Cache-Control', image ? 'public, max-age=3600' : 'no-cache')
       res.setHeader(
         'Content-Security-Policy',
@@ -68,7 +72,11 @@ export function createApp({ root, origin, hosted, download, revision = 'developm
   })
 
   const sockets = new WebSocketServer({ noServer: true, maxPayload: 1024, perMessageDeflate: false })
-  const native = new WebSocketServer({ noServer: true, maxPayload: 28, perMessageDeflate: false })
+  const native = new WebSocketServer({
+    noServer: true,
+    maxPayload: maxClientBytes,
+    perMessageDeflate: false,
+  })
   const attempts = new Map<string, { count: number; until: number }>()
   server.on('upgrade', (req, socket, head) => {
     const address = origin

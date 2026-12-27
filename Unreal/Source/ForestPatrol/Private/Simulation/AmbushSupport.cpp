@@ -54,7 +54,7 @@ void Match::StepDive()
         tank.events.push_back({EventType::Crack,p.base,index,air.bearing});
     });
     // No gun fired this shot. Keep the Sherman's in-flight tracer intact.
-    tank.events.push_back({EventType::Blast,hit,MaxEnemies,air.bearing,int(Burst::HighExplosive)});
+    tank.events.push_back({EventType::Blast,hit,MaxEnemies,air.bearing,int(Burst::AirBomb)});
     for (auto& mine:state.mines) if (mine.active)
     {
         if ((mine.p-hit).FlatSq()<Square(4.4)) mine.active=false;

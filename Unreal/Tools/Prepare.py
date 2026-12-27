@@ -33,7 +33,9 @@ def sounds():
                 clip.writeframes(bank.readframes(round(duration * hz)))
     for name in ("gun", "impact"):
         (OUT / f"S_{name}.wav").write_bytes((PROJECT.parent / "assets" / f"{name}.wav").read_bytes())
-    for name in ("crash", "ring", "pull", "step1", "step2", "step3", "bolt", "report", "vault", "mp40", "siren"):
+    for name in ("crash", "ring", "pull", "step1", "step2", "step3", "bolt", "report", "vault", "mp40", "siren",
+                 "m2a", "m2b", "dirt1", "dirt2", "dirt3", "he",
+                 "m1919a", "m1919b", "m1919c", "m1919d"):
         path = PROJECT / "Tools" / "Audio" / f"S_{name}.wav"
         (OUT / path.name).write_bytes(path.read_bytes())
 

@@ -40,7 +40,7 @@ def import_files():
                                save=False, replace_existing=True, replace_existing_settings=True).items():
             task.set_editor_property(key, value)
         tasks.append(task)
-    if len(tasks) != 31:
+    if len(tasks) != 41:
         raise RuntimeError(f"Run Tools/Prepare.py first, found {len(tasks)} assets at {source}")
     tools.import_asset_tasks(tasks)
     # Let the importer close its file handles before writing the final packages.

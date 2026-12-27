@@ -330,7 +330,8 @@ void FPatrolRuntime::CrewFrame(double Dt)
             if (Remote) RemoteSample();
             else PC->ServerMotion(Team.revision,float(Order.driver.throttle),float(Order.driver.steer),
                 Order.driver.brake,Order.repair,float(Order.gunner.bearing),float(Order.gunner.elevation),
-                float(Order.spotter.bearing),float(Order.spotter.elevation),Order.spotter.fire,Order.bow,Order.coax);
+                float(Order.spotter.bearing),float(Order.spotter.elevation),Order.spotter.fire,Order.bow,Order.coax,
+                float(Order.driver.sight.yaw),float(Order.driver.sight.pitch));
         }
         Latest.Present(Tank,War,Dt,false);
         if (!Can(Seat::Gunner)) Order.gunner={Tank.gun.bearing,Tank.gun.elevation};

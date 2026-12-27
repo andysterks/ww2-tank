@@ -130,13 +130,13 @@ void APatrolController::ServerReady_Implementation()
 
 void APatrolController::ServerMotion_Implementation(uint16 Revision, float Throttle, float Steer, bool Brake,
                                                    bool Repair, float Aim, float Elevation, float RoofYaw, float RoofPitch, bool MGFire,
-                                                   bool BowFire, bool CoaxFire)
+                                                   bool BowFire, bool CoaxFire, float BowYaw, float BowPitch)
 {
     auto* Game=AuthorityState();
     if (!Game || !Receiving || Game->NetTime-LastMotion<.004) return;
     LastMotion=Game->NetTime;
     Orders Input;
-    Input.driver={Throttle,Steer,Brake};
+    Input.driver={Throttle,Steer,Brake,{BowYaw,BowPitch}};
     Input.repair=Repair;
     Input.gunner={Aim,Elevation};
     Input.spotter={RoofYaw,RoofPitch,MGFire};

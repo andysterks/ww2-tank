@@ -1,6 +1,7 @@
 #include "PatrolAudio.h"
 #include "PatrolMode.h"
 #include "PatrolScene.h"
+#include "Simulation/Battle.h"
 #include "Components/AudioComponent.h"
 #include "Sound/SoundWave.h"
 
@@ -10,9 +11,13 @@ void Soundscape::Start(APatrolTank& Owner)
 {
     const TCHAR* Names[] = {TEXT("medium"),TEXT("tracks"),TEXT("servo"),TEXT("birds"),TEXT("wind"),
         TEXT("gun"),TEXT("impact"),TEXT("explosion"),TEXT("wood"),TEXT("case"),TEXT("reload"),TEXT("bounce"),
-        TEXT("crash"),TEXT("ring"),TEXT("impact"),TEXT("gun"),TEXT("pull"),TEXT("step1"),TEXT("step2"),
+        TEXT("crash"),TEXT("ring"),TEXT("impact"),TEXT("pull"),TEXT("step1"),TEXT("step2"),
         TEXT("step3"),TEXT("report"),TEXT("bolt"),TEXT("gun"),TEXT("vault"),TEXT("explosion"),
-        TEXT("mp40"),TEXT("siren"),TEXT("medium"),TEXT("tracks"),TEXT("report"),TEXT("step1"),TEXT("step2"),TEXT("step3"),TEXT("gun"),TEXT("mp40")};
+        TEXT("mp40"),TEXT("siren"),TEXT("medium"),TEXT("tracks"),TEXT("report"),TEXT("step1"),TEXT("step2"),TEXT("step3"),TEXT("gun"),TEXT("mp40"),
+        TEXT("m2a"),TEXT("m2b"),TEXT("m2a"),TEXT("m2b"),TEXT("m2a"),TEXT("m2b"),
+        TEXT("dirt1"),TEXT("dirt2"),TEXT("dirt3"),TEXT("he"),TEXT("he"),TEXT("he"),
+        TEXT("m1919a"),TEXT("m1919b"),TEXT("m1919c"),TEXT("m1919d"),
+        TEXT("m1919c"),TEXT("m1919a"),TEXT("m1919d"),TEXT("m1919b")};
     static_assert(UE_ARRAY_COUNT(Names)==int(Cue::Count));
     for (int Id=0; Id<int(Cue::Count); ++Id)
     {
@@ -54,12 +59,15 @@ void Soundscape::Mute(bool Value)
 {
     if (Value == Quiet) return;
     Quiet = Value;
+    if (Value) for (auto& A : arrivals) A.delay=0.;
     for (UAudioComponent* Channel : Clips)
         if (Channel) Channel->SetPaused(Value);
 }
 
 void Soundscape::Reset()
 {
+    for (auto& A : arrivals) A.delay=0.;
+    shots=impacts=bursts=bowShots=coaxShots=0;
     SirenPlaying=false;
     CaseDelay = BurstDelay = ImpactGain = CrackDelay = RingTime = 0.;
     DuckTime=Secondary=BurnGain=0.;
@@ -72,6 +80,60 @@ void Soundscape::Stop()
 {
     for (UAudioComponent* Channel : Clips)
         if (Channel) Channel->Stop();
+}
+
+void Soundscape::Arrive(const Arrival& A)
+{
+    auto* Clip=Clips[int(A.clip)];
+    Clip->SetWorldLocation(Cm(A.at));
+    Clip->SetLowPassFilterEnabled(A.cutoff>0.f);
+    if (A.cutoff>0.f) Clip->SetLowPassFilterFrequency(A.cutoff);
+    Play(A.clip,A.gain,A.pitch);
+}
+
+void Soundscape::Schedule(Cue Id,Vec At,double Delay,double Gain,double Pitch,bool Cabin)
+{
+    if (Quiet || Gain<.012) return;
+    // The .30 receivers cycle inside the fighting compartment. The .50
+    // and impacts outside the hull sound more muffled through the armor.
+    const bool InsideGun=Id>=Cue::Bow1 && Id<=Cue::Coax4;
+    const Arrival Sound{Id,At,Delay,float(Gain),float(Pitch),Cabin?(InsideGun?4050.f:2450.f):0.f};
+    if (Delay<.012) { Arrive(Sound); return; }
+    for (auto& A : arrivals)
+        if (A.delay<=0.) { A=Sound; return; }
+}
+
+bool Soundscape::Heavy(const Event& What,Vec Ear,Vec Muzzle,bool Cabin,bool Soil)
+{
+    const double Range=(What.point-Ear).Length();
+    if (What.type==EventType::MachineGun)
+    {
+        const Mount Gun=FiredFrom(What.amount);
+        const bool Roof=Gun==Mount::Roof;
+        // Separate voice pools let both .30s fire together without
+        // restarting the other gun's mechanical tail on each shot.
+        int& Count=Roof?shots:(Gun==Mount::Bow?bowShots:coaxShots);
+        const int First=int(Roof?Cue::Fifty1:(Gun==Mount::Bow?Cue::Bow1:Cue::Coax1));
+        const double Distance=(Muzzle-Ear).Length();
+        const double Pitch=(Roof?1.:Gun==Mount::Bow?.977:1.006)+.022*std::sin(2.47*Count);
+        const double Volume=Roof?(Cabin?.43:.76):(Cabin?.59:.575);
+        Schedule(Cue(First+Count++%(Roof?6:4)),Muzzle,Distance/343.,
+            Volume/(1.+.019*Distance),Pitch,Cabin);
+        if ((What.amount&3)==1 && Soil)
+            Schedule(Cue(int(Cue::Dirt1)+impacts++%3),What.point,
+                (What.point-Muzzle).Length()/870.+Range/343.,
+                (Cabin?.21:.55)*(Roof?1.:.81)/(1.+.046*Range),(Roof?.96:1.07)+.07*std::sin(1.35*Count),Cabin);
+        return true;
+    }
+    if (What.type==EventType::Blast && Explosive(Burst(What.amount)))
+    {
+        const bool Air=What.amount==int(Burst::AirBomb);
+        const double Power=(Air?1.15:.98)*(Cabin && Range<5.?.36:Cabin?.78:1.);
+        const double Tone=(Air?.78:What.amount==int(Burst::Mine)?.9:1.)+.036*std::sin(2.11*bursts);
+        Schedule(Cue(int(Cue::HE1)+bursts++%3),What.point,Range/343.,Power/(1.+Range*.009),Tone,Cabin);
+        return true;
+    }
+    return false;
 }
 
 void Soundscape::OnEvent(const Sherman& Tank, const Event& What, bool Inside)
@@ -89,10 +151,6 @@ void Soundscape::OnEvent(const Sherman& Tank, const Event& What, bool Inside)
         case EventType::Hatch: Play(Cue::Clank,.37f,What.amount?.75f:.54f); break;
         case EventType::Mount: Play(Cue::Clank,.28f,What.amount==2?1.24f:.84f); break;
         case EventType::Belt: Play(What.amount?Cue::Clank:Cue::Reload,.44f,.94f); break;
-        case EventType::MachineGun:
-            if (What.amount>=4) Play(Cue::RifleNear,Inside?.54f:.43f,float(1.2+.047*std::sin(What.point.z*19.)));
-            else Play(Cue::Fifty,Inside?.49f:.38f,float(1.86+.092*std::sin(What.point.z*23.)));
-            break;
         case EventType::SmallArms:
             Play(Cue::Rifle,.315f,float(1.72+.15*std::sin(What.point.z*17.))); break;
         case EventType::CommanderLost: Play(Cue::Case,.48f,.64f); break;
@@ -213,9 +271,8 @@ void Soundscape::OnFootEvent(const Sherman& Tank,const Event& What,Vec Ear,Vec S
             Play(Cue::RifleFar,.76f*Falloff,Pitch*.966f);
         }
     }
-    else if (What.type==EventType::EnemyShot || What.type==EventType::Shot || What.type==EventType::MachineGun)
+    else if (What.type==EventType::EnemyShot || What.type==EventType::Shot)
     {
-        const bool MG=What.type==EventType::MachineGun;
         if (OwnShot)
         {
             Play(Cue::GunNear,1.f,What.index<3?1.19f:1.07f);
@@ -224,7 +281,7 @@ void Soundscape::OnFootEvent(const Sherman& Tank,const Event& What,Vec Ear,Vec S
             return;
         }
         Clips[int(Cue::Report)]->SetWorldLocation(Cm(Source));
-        Play(Cue::Report,(MG?.54f:.98f)*Falloff,MG?1.86f:What.type==EventType::Shot?.86f:What.index<3?1.32f:.96f);
+        Play(Cue::Report,.98f*Falloff,What.type==EventType::Shot?.86f:What.index<3?1.32f:.96f);
     }
     else if (What.type==EventType::Blast)
     {
@@ -254,6 +311,8 @@ void Soundscape::Update(const Sherman& Tank, bool Inside, double Delta,bool Wrec
         CaseDelay = BurstDelay = RingTime = Secondary = DuckTime = 0.;
         return;
     }
+    for (auto& A : arrivals)
+        if (A.delay>0. && (A.delay-=Delta)<=0.) Arrive(A);
     RingTime=std::max(0.,RingTime-Delta);
     DuckTime=std::max(0.,DuckTime-Delta);
     if (Secondary>0. && (Secondary-=Delta)<=0.) Play(Cue::Cookoff,float(BurnGain),.71f);
