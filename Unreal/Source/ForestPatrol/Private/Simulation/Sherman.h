@@ -39,6 +39,7 @@ struct Orders
     Shell shell = Shell::HE;
     bool repair = false;
     Gunner spotter;
+    bool bow=false, coax=false;
 };
 
 struct Spring
@@ -93,7 +94,7 @@ class Sherman
 {
     double shift = 0, braking = 0, impactCooldown = 0;
     void Move(Field& world, Driver input, Battle* battle);
-    void Settle(double acceleration, bool reset = false);
+    void Settle(double acceleration, bool reset = false, const Crater& crater={});
     void Operate(Field& world, Gunner input, Battle* battle);
     void Break(Field& world, int index, double direction);
 public:

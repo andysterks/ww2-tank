@@ -20,6 +20,7 @@ const actions = {
   fire: 17,
   jump: 18,
   dismount: 19,
+  salvage: 20,
 }
 function command(rev, action, n = 0) {
   const msg = Buffer.alloc(16)
@@ -39,9 +40,9 @@ function motion(rev, type, forward = 0, yaw = 0) {
 }
 function read(packet) {
   const size = packet.readUInt16LE(1)
-  assert.ok(size > 400 && size <= 2304 && size + 3 <= packet.length)
+  assert.ok(size > 400 && size <= 2560 && size + 3 <= packet.length)
   const b = packet.subarray(3, 3 + size)
-  assert.equal(b[0], 2)
+  assert.equal(b[0], 3)
   let offset = 19
   const people = Array.from({ length: 6 }, () => {
     const role = b[offset] - 1,
@@ -60,6 +61,7 @@ function read(packet) {
       task: b[offset + 2],
       support: b[offset + 3],
       gun: b[offset + 4] - 1,
+      rockets: b[offset + 6],
       rounds: b[offset + 7],
       travel: b.readFloatLE(offset + 31),
       yaw: b.readFloatLE(offset + 35),
@@ -68,7 +70,21 @@ function read(packet) {
     return f
   })
   for (let i = 0; i < 3; i++) offset += b[offset] ? 17 : 1
+  for (const f of feet.slice(0, 3)) {
+    f.specialty = b[offset]
+    f.radio = b.readFloatLE(offset + 1)
+    offset += 5
+  }
+  const dropped = b[offset]
+  offset += dropped ? 14 : 1
+  const markedAt = b.readUInt16LE(offset) - 600
+  offset += markedAt >= 0 && b.readUInt16LE(15) - markedAt < 600 ? 14 : 2
+  const called = b.readUInt16LE(offset) - 1
+  offset += called < 0 ? 2 : 18
   return {
+    dropped,
+    markedAt,
+    called,
     slot: b[1],
     rev: b.readUInt16LE(6),
     round: b.readUInt16LE(8),
@@ -83,7 +99,7 @@ function read(packet) {
     feet,
     tankX: b.readFloatLE(offset),
     distance: b.readFloatLE(offset + 24),
-    shots: b.readUInt16LE(offset + 117),
+    shots: b.readUInt16LE(offset + 93),
   }
 }
 test('one life Ambush over real private rooms', { timeout: 94000 }, async (t) => {
@@ -113,7 +129,7 @@ test('one life Ambush over real private rooms', { timeout: 94000 }, async (t) =>
   })
   await once(app.stdout, 'data', { signal: AbortSignal.timeout(7000) })
   const health = await fetch('http://127.0.0.1:' + port + '/healthz').then((r) => r.json())
-  assert.equal(health.ambush, 2)
+  assert.equal(health.ambush, 3)
   const open = async (code = '', legacy = false, reject = 0) => {
     const socket = new WebSocket('ws://127.0.0.1:' + port + '/patrol', {
       headers: { 'X-Forest-Patrol': 'windows' },
@@ -123,7 +139,7 @@ test('one life Ambush over real private rooms', { timeout: 94000 }, async (t) =>
     socket.on('message', (b) => {
       if (b[0] === 8) user.error = b[1]
       if (b[0] === 1) {
-        assert.equal(b[10], 35)
+        assert.equal(b[10], 37)
         user.code = b.subarray(2, 10).toString()
       }
       if (b[0] === 7) user.events.push(b[3])
@@ -135,7 +151,7 @@ test('one life Ambush over real private rooms', { timeout: 94000 }, async (t) =>
     hello[0] = 1
     hello[1] = health.windows
     hello.writeUInt32LE(2307142139, 2)
-    if (!legacy) hello[6] = code ? 34 : 35
+    if (!legacy) hello[6] = code ? 36 : 37
     socket.send(Buffer.concat([hello, Buffer.from(code)]))
     user.wait = async (check, timeout = 3500) => {
       const until = performance.now() + timeout
@@ -186,6 +202,19 @@ test('one life Ambush over real private rooms', { timeout: 94000 }, async (t) =>
   await b.wait((s) => s.active && s.ready > 4300)
   assert.equal(b.latest.tankX, -512)
   assert.equal(a.latest.tankX, -26)
+  assert.deepEqual(
+    b.latest.feet.slice(0, 3).map((f) => f.specialty),
+    [0, 1, 2]
+  )
+  assert.deepEqual(
+    b.latest.feet.slice(0, 3).map((f) => f.rockets),
+    [3, 0, 0]
+  )
+  assert.deepEqual(
+    b.latest.feet.slice(0, 3).map((f) => f.kit),
+    [0, 1, 5]
+  )
+  assert.equal(b.latest.called, -1)
   b.socket.send(motion(b.latest.rev, 9, 1))
   b.act('use')
   await delay(275)
@@ -198,8 +227,21 @@ test('one life Ambush over real private rooms', { timeout: 94000 }, async (t) =>
   // along their actual facing so the carriage cannot block the test step.
   const deployed = await d.wait((s) => s.ready > 0 && s.ready <= 1500)
   d.socket.send(motion(deployed.rev, 9, -1, deployed.feet[1].yaw))
+  d.act('equip', 6)
+  d.act('salvage')
+  e.act('equip', 6)
   b.act('use')
   await b.wait((s) => s.feet[0].gun === 0)
+  await e.wait((s) => s.feet[2].kit === 6 && !s.feet[2].task)
+  assert.equal(d.latest.feet[1].kit, 1)
+  assert.equal(d.latest.feet[1].rockets, 0)
+  const call = () => {
+    const look = motion(e.latest.rev, 9, 0, deployed.feet[2].yaw)
+    look[3] = 16
+    look.writeFloatLE(-0.065, 16)
+    e.socket.send(look)
+  }
+  call()
   await b.wait((s) => s.feet[1].travel > 0.15 && s.ready > 0)
   b.act('fire')
   await delay(200)
@@ -209,6 +251,7 @@ test('one life Ambush over real private rooms', { timeout: 94000 }, async (t) =>
   assert.equal(a.latest.feet[0].gun, -1)
   assert.ok(b.latest.feet[1].travel > 0)
   assert.equal(b.latest.tankX, -512)
+  assert.equal(e.latest.feet[2].radio, 0)
   assert.ok(!g.events.includes(8))
   await b.wait((s) => s.active && !s.ready, 17000)
   assert.ok(b.latest.tick < 40)
@@ -228,6 +271,22 @@ test('one life Ambush over real private rooms', { timeout: 94000 }, async (t) =>
   a.act('transfer', 1)
   const clearing = await b.wait((s) => s.people[0].next === 1)
   assert.ok(clearing.people[0].transfer > 5)
+  // The crew only receives the warning after a completed call. The scout's
+  // spotting pin and partial radio progress belong to the defenders.
+  call()
+  await e.wait((s) => s.feet[2].radio > 0)
+  e.act('fire')
+  const spotted = await d.wait((s) => s.markedAt >= 0 && s.feet[2].radio > 0)
+  const privateView = await a.wait((s) => s.tick >= spotted.tick)
+  assert.equal(privateView.feet[2].radio, 0)
+  assert.ok(privateView.markedAt < 0)
+  assert.equal(privateView.called, -1)
+  for (let i = 0; i < 15 && e.latest.called < 0; i++) {
+    call()
+    await delay(105)
+  }
+  const warning = await a.wait((s) => s.called >= 0)
+  assert.ok(warning.called > spotted.tick && warning.tick < warning.called + 550)
   c.act('transfer', 1)
   await delay(230)
   assert.equal(c.latest.people[4].next, -1)
@@ -260,6 +319,8 @@ test('one life Ambush over real private rooms', { timeout: 94000 }, async (t) =>
   a.act('transfer', 0)
   await a.wait((s) => s.people[0].seat === 0)
   assert.equal(a.latest.feet[3].rounds, 6)
+  assert.ok(a.latest.tick >= warning.called + 550)
+  assert.equal(b.latest.called, warning.called)
   a.act('lobby')
   await delay(155)
   assert.equal(b.latest.active, 1)
@@ -270,6 +331,7 @@ test('one life Ambush over real private rooms', { timeout: 94000 }, async (t) =>
   assert.equal(e.latest.active, 1)
   b.act('lobby')
   await b.wait((s) => !s.active)
+  assert.equal(b.latest.called, -1)
   await d.quit()
   await e.quit()
   const fresh = await open(b.code)

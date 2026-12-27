@@ -4,12 +4,13 @@
 
 namespace Patrol::View
 {
-static void Stamp(UInstancedStaticMeshComponent* Marks, int32& Cursor, int32 MaxCount, Vec P, double Heading, double Size)
+static void Stamp(UInstancedStaticMeshComponent* Marks, int32& Cursor, int32 MaxCount, Vec P, double Heading, double Size,const Crater& Pit)
 {
     const Vec X = Direction(Heading)*.13, Y = X.Right();
-    const double Pitch = std::atan((Height(P.x+X.x,P.y+X.y)-Height(P.x-X.x,P.y-X.y))/.26);
-    const double Roll = -std::atan((Height(P.x+Y.x,P.y+Y.y)-Height(P.x-Y.x,P.y-Y.y))/.26);
-    const FTransform T = Transform({{P.x,P.y,Height(P.x,P.y)+.013},Heading,Pitch,Roll,Size});
+    const auto Floor=[&](Vec V) { return Height(V.x,V.y)+Pit.Offset(V); };
+    const double Pitch = std::atan((Floor(P+X)-Floor(P-X))/.26);
+    const double Roll = -std::atan((Floor(P+Y)-Floor(P-Y))/.26);
+    const FTransform T = Transform({{P.x,P.y,Floor(P)+.013},Heading,Pitch,Roll,Size});
     if (Marks->GetInstanceCount() < MaxCount) Marks->AddInstance(T);
     else Marks->UpdateInstanceTransform(Cursor,T,false,true,true);
     Cursor = (Cursor+1)%MaxCount;
@@ -55,7 +56,7 @@ void Scene::Tracers(Art::Mesh& Flames,Vec Camera,double Delta)
         F.P=F.P+F.V*Delta;
         F.V=F.V*std::exp(-(F.Steel?.67:1.97)*Delta);
         F.Life-=Delta;
-        const double Ground=Height(F.P.x,F.P.y);
+        const double Ground=Height(F.P.x,F.P.y)+Pit.Offset(F.P);
         if (F.P.z<Ground && F.Steel && F.V.z<-1.8)
         {
             F.P.z=Ground+.017;
@@ -107,19 +108,19 @@ void Scene::OnEvent(const Field& Land, const Sherman& Tank, const Battle& War, c
     }
     if (What.type==EventType::MachineGun)
     {
-        const Vec Source=War.mg.Muzzle(Tank);
+        const Vec Source=War.GunMuzzle(Tank,FiredFrom(What.amount));
         const bool Bright=SinceBurst>.32 || BeltCursor%3==0;
         Belt[BeltCursor%5].Start(Source,What.point,Bright);
         BeltCursor=(BeltCursor+1)%15;
         SinceBurst=0.;
-        RoofRecoil=.022;
+        if (FiredFrom(What.amount)==Mount::Roof) RoofRecoil=.022;
         Puff(Source,{.04,.05,.46},.161,.053,0xffad3c,true);
         Puff(Source,{.17,.13,.33},.091,.41,0xafafa8);
-        if (What.amount==2)
+        if ((What.amount&3)==2)
             for (int I=0;I<6 && Flecks.Num()<192;++I)
                 Flecks.Add(Fragment{What.point,Direction(What.direction+3.14+Seed.Range(-1.,1.),Seed.Range(.03,1.4))
                     *Seed.Range(2.2,8.),.183,.014,false});
-        if (What.amount==1) Puff(What.point,{.01,.02,.84},.242,.51,0x897557);
+        if ((What.amount&3)==1) Puff(What.point,{.01,.02,.84},.242,.51,0x897557);
         return;
     }
     if (What.type==EventType::SmallArms && What.index>=0 && What.index<War.count)
@@ -183,7 +184,7 @@ void Scene::OnEvent(const Field& Land, const Sherman& Tank, const Battle& War, c
         {
             Light->SetWorldLocation(Cm(What.point));
             FlashTime=.125;
-            Stamp(Craters,CraterCursor,36,What.point,What.direction,.91);
+            Stamp(Craters,CraterCursor,36,What.point,What.direction,.91,Pit);
         }
         return;
     }
@@ -218,7 +219,7 @@ void Scene::OnEvent(const Field& Land, const Sherman& Tank, const Battle& War, c
     FlashTime = Shot ? .072 : .13;
     const double Altitude = Origin.z - Height(Origin.x,Origin.y);
     if (!Shot && Altitude < .91)
-        Stamp(Craters,CraterCursor,36,Origin,What.direction,Seed.Range(.86,1.17));
+        Stamp(Craters,CraterCursor,36,Origin,What.direction,Seed.Range(.86,1.17),Pit);
 
     for (int I=0; I<(Shot?17:34); ++I)
     {
@@ -254,7 +255,7 @@ void Scene::Trails(const Sherman& Tank, double Delta)
         {
             LastPrint[Side] += Sign*PitchLink;
             const Vec P = H.Point({-Sign*1.93-(H.tracks[Side]-LastPrint[Side]),Side?TrackHalf:-TrackHalf,.086});
-            Stamp(Marks,MarkCursor,840,P,H.yaw,1.);
+            Stamp(Marks,MarkCursor,840,P,H.yaw,1.,Pit);
             if (Seed.Unit() < .194*Clamp(std::abs(H.speed)/3.))
             {
                 const Vec Speed = Vec{0.,0.,Seed.Range(.24,.69)}-H.Forward()*(.14*H.speed);

@@ -26,7 +26,8 @@ struct Teammate
     Vec position, watch, order;
     double sector=0.;
     int shift=-1, contact=-1, shelter=-1, lastSeen=-10000, rethink=-10000;
-    int shotsAtPost=0;
+    int shotsAtPost=0, plantUntil=-1, radioUntil=-1, laid=0;
+    Vec trap, strike;
     bool ordered=false, gun=false, seen=false;
     Duty duty=Duty::Moving;
 };
@@ -55,6 +56,8 @@ struct Squad
     Tactic tactic=Tactic::Advance;
     ShotRequest request=ShotRequest::None;
     int target=-1;
+    int mechanic=-1, safeAfter=0, heardUntil=-1, repairLoss=-1;
+    bool escaping=false;
     void Start(uint32_t seed,int station=-1);
     void Advance(const Input& input,const Orders& orders={});
     bool OrderDriver();
@@ -70,7 +73,14 @@ private:
     int lastCall=-1000, called=-1, fireRequest=-1;
     double danger=0., retreatFrom=0., scan=0., progress=StartRoad;
     Vec gunError, mgError;
+    double heardFrom=0., bypass=0.;
+    int lookUntil=-1, evadeUntil=-1, nearbyEnemy=-1, buttonUp=-1;
+    std::array<double,DefenderCount> lastStep{};
+    void Guard(int outside);
+    void Evacuate();
+    double Detour(double road);
     void Defend(int id);
+    bool Specialist(int id,Input& input,bool visible,bool infantry);
     void Plan(int id,double sector,bool useGun=false);
     void DriveCrew();
     void Observe();

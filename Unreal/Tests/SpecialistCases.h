@@ -1,0 +1,281 @@
+#pragma once
+
+namespace Patrol::Ambush::SquadChecks
+{
+void SpecialistKits()
+{
+    for (int role:{-1,-2,-3,0,1,2})
+    {
+        Scenario test(17,false,role);
+        CHECK(test.s.feet[0].specialty==(role<0?Specialty(-role-1):Specialty::Engineer));
+        int rockets=0, engineers=0, scouts=0;
+        for (int i=0;i<DefenderCount;++i)
+        {
+            const auto& f=test.s.feet[i];
+            rockets+=f.rockets;
+            engineers+=f.Allows(Kit::Mine);
+            scouts+=f.Allows(Kit::Glasses);
+            CHECK(f.Allows(Kit::Launcher)==(f.specialty==Specialty::AntiTank));
+            CHECK(f.Personal()==(f.Allows(Kit::Glasses)?Kit::MP40:Kit::Rifle));
+        }
+        CHECK(rockets==RocketCount && engineers==1 && scouts==1);
+    }
+    Checks::Run r(6);
+    r.Start();
+    auto& s=r.s;
+    const int at=s.AtRole(3), engineer=s.AtRole(4), scout=s.AtRole(5);
+    const auto select=[&](int who,Kit kit){ r.game.Command(who,s.revision,Action::Equip,{double(kit)}); };
+    select(scout,Kit::Mine);
+    select(engineer,Kit::Glasses);
+    select(at,Kit::MP40);
+    CHECK(!s.feet[0].Busy() && !s.feet[1].Busy() && !s.feet[2].Busy());
+    s.feet[0].rockets=2;
+    s.feet[0].loaded=false;
+    r.war.units[0].p=Route(21.);
+    r.war.units[1].p=Route(36.);
+    r.game.Kill(at);
+    CHECK(!s.feet[0].rockets && s.launcher.rounds==2 && !s.launcher.loaded);
+    r.game.Command(engineer,s.revision,Action::Salvage);
+    CHECK(!s.feet[1].rockets && s.launcher.rounds==2);
+    r.SnapshotTest(engineer);
+    Frame read;
+    int receiver=-1;
+    CHECK(read.Decode(r.SnapshotTest(0),receiver) && !read.state.launcher.rounds);
+    r.war.units[1].p=Route(21.7);
+    r.game.Command(engineer,s.revision,Action::Salvage);
+    CHECK(!s.launcher.rounds && s.feet[1].rockets==2 && !s.feet[1].loaded && s.feet[1].kit==Kit::Launcher);
+    CHECK(s.feet[1].Allows(Kit::Mine) && !s.feet[2].Allows(Kit::Launcher));
+    r.SnapshotTest(engineer);
+    r.game.Kill(engineer);
+    CHECK(s.launcher.rounds==2);
+    r.SnapshotTest(scout);
+}
+
+void RadioAndBomb()
+{
+    Checks::Run r(6);
+    r.Start();
+    auto& s=r.s;
+    const int scout=s.AtRole(5);
+    auto& f=s.feet[2];
+    const Vec p=Route(28.);
+    r.war.units[2].p=p;
+    r.tank.Place(Route(55.),RouteHeading(55.));
+    r.game.Command(scout,s.revision,Action::Equip,{double(Kit::Glasses)});
+    Input cmd;
+    cmd.aiming=true;
+    cmd.pitch=1.28;
+    cmd.yaw=RouteHeading(28.);
+    const auto advance=[&](int ticks) {
+        for (int i=0;i<ticks;++i) { r.game.Move(scout,s.revision,cmd);r.Tick(1); }
+    };
+    advance(100);
+    CHECK(f.Optics() && f.ads>.9);
+    cmd.tool=true;
+    advance(144);
+    CHECK(!s.air.Spent() && !f.radio);
+    const Vec axis=r.tank.hull.position+Vec{0.,0.,1.13}-FootEye(r.war.units[2],f);
+    cmd.yaw=std::atan2(axis.y,axis.x);
+    cmd.pitch=std::atan2(axis.z,std::sqrt(axis.FlatSq()));
+    advance(11);
+    CHECK(f.radio>.05 && !s.air.Spent());
+    r.game.Command(scout,s.revision,Action::FireFoot);
+    CHECK(s.Marked() && !s.air.Spent());
+    Frame read;
+    int receiver=-1;
+    CHECK(read.Decode(r.SnapshotTest(0),receiver) && !read.state.Marked() && !read.state.feet[2].radio);
+    CHECK(read.Decode(r.SnapshotTest(scout),receiver) && read.state.Marked() && read.state.feet[2].radio);
+    cmd.tool=false;
+    advance(2);
+    CHECK(!f.radio);
+    cmd.tool=true;
+    advance(15);
+    const auto target=f.transmission;
+    cmd.yaw=Wrap(cmd.yaw+1.);
+    advance(99);
+    CHECK(!s.air.Spent());
+    advance(1);
+    CHECK(s.air.Incoming(s.ticks) && (target-s.air.target).Length()<.001);
+    CHECK((target-r.tank.hull.position).Length()<3.5);
+    const int called=s.air.called;
+    advance(135);
+    CHECK(s.air.called==called && !f.radio);
+    r.SnapshotTest(scout);
+    r.game.Kill(scout);
+    r.Tick(DiveTicks-136);
+    CHECK(!r.world.crater.active && s.air.Until(s.ticks)==1);
+    r.Tick(1);
+    CHECK(r.world.crater.active && r.war.health>0 && r.war.health<MaxHealth);
+    CHECK(!s.air.Incoming(s.ticks) && s.air.Spent());
+    CHECK(r.world.crater.Offset(target)<-1. && r.world.crater.Drag(target)>.1);
+    const auto hp=r.war.health;
+    r.Tick(100);
+    CHECK(r.war.health==hp && !s.Marked());
+    CHECK(read.Decode(r.SnapshotTest(0),receiver) && read.state.air.Basin(s.ticks).active);
+    r.game.Init(329);
+    CHECK(!r.world.crater.active && !r.s.air.Spent());
+}
+
+void GunStations()
+{
+    Checks::Run r(6);
+    r.Start();
+    auto& s=r.s;
+    const int driver=s.AtStation(0), gunner=s.AtStation(1), commander=s.AtStation(2);
+    Orders held;
+    held.bow=held.coax=true;
+    r.game.Sample(commander,s.revision,held);
+    r.game.Sample(s.AtRole(3),s.revision,held);
+    r.Tick(4);
+    CHECK(r.war.coax.rounds==Browning::BeltSize && r.war.bow.rounds==Browning::BeltSize);
+    r.game.Sample(driver,s.revision,held);
+    r.Tick(13);
+    CHECK(r.war.coax.rounds==Browning::BeltSize && r.war.bow.rounds==Browning::BeltSize-2);
+    r.game.Sample(driver,s.revision,{});
+    r.game.Sample(gunner,s.revision,held);
+    r.Tick(60);
+    const int remaining=r.war.coax.rounds;
+    CHECK(remaining<Browning::BeltSize-2 && r.war.bow.rounds==Browning::BeltSize-2);
+    r.Tick(50);
+    CHECK(remaining==r.war.coax.rounds && r.war.mg.rounds==RoofGun::BeltSize && !r.tank.gun.shots);
+    r.war.bow.rounds=1;
+    r.game.Sample(driver,s.revision,held);
+    r.Tick(39);
+    CHECK(!r.war.bow.rounds && r.war.bow.loading>3.);
+    r.SnapshotTest(gunner);
+    r.Tick(450);
+    CHECK(r.war.bow.rounds==Browning::BeltSize && r.war.bow.spare==2 && r.war.coax.rounds==remaining);
+}
+
+void Suppression()
+{
+    Scenario t;
+    t.Alone();
+    auto& w=t.war;
+    auto& m=w.units[0];
+    const Vec head=m.p+Vec{0.,0.,1.43};
+    auto pass=[&](bool incoming,double strength=.35) {
+        w.PassingFire(t.land,t.tank,head+Vec{-9.,.4,0.},head+Vec{64.,.4,0.},incoming,strength,3.15);
+    };
+    pass(false);
+    CHECK(w.pressure[0]==0. && !w.exposedShock);
+    pass(true);
+    CHECK(w.pressure[0]>.3 && w.pressure[0]<.36);
+    t.StepFor(1);
+    CHECK(t.s.feet[0].shock>.28);
+    pass(true,.55);
+    pass(true,.55);
+    t.StepFor(1);
+    CHECK(t.s.feet[0].shock>.96 && m.Up());
+    t.StepFor(225);
+    CHECK(!t.s.feet[0].shock && !w.pressure[0]);
+    w.PassingFire(t.land,t.tank,head+Vec{-7.,5.6,0.},head+Vec{70.,5.6,0.},true,.55,5.1);
+    CHECK(!w.pressure[0]);
+    const int trunk=t.land.Add(Kind::Cottage,head.x,head.y+4.);
+    const Vec wall=t.land.objects[trunk].base;
+    w.PassingFire(t.land,t.tank,wall+Vec{0.,6.,1.4},wall+Vec{0.,2.,1.4},true,.55,10.);
+    CHECK(!w.pressure[0]);
+    t.land.objects[trunk].broken=true;
+    w.PassingFire(t.land,t.tank,wall+Vec{0.,6.,1.4},wall+Vec{0.,2.,1.4},true,.55,10.);
+    CHECK(w.pressure[0]>.05);
+}
+
+void PassingRounds()
+{
+    Scenario r;
+    r.Alone();
+    auto& w=r.war;
+    auto& man=w.units[0];
+    const auto p=r.tank.hull.position;
+    man.p=Surface(p.x+12.,p.y+1.35);
+    const auto head=man.p+Vec{0.,0.,1.43};
+    // The shot continues far down the road. It misses both the body and
+    // the ground here, but a close pass should still affect the defender.
+    w.RifleShot(r.land,r.tank,3,head+Vec{-6.,.64,0.},{1.,0.,0.});
+    const double rifle=w.pressure[0];
+    CHECK(rifle>.25 && rifle<.36 && man.Up());
+    CHECK((r.tank.events.back().point-head).Length()>4.);
+    w.pressure={};
+    w.OperateSecondary(r.land,r.tank,Mount::Bow,true);
+    CHECK(man.Up() && w.pressure[0]>.12 && w.bow.rounds==Browning::BeltSize-1);
+    w.pressure={};
+    w.hatchOpen=true;
+    w.hatch=1.;
+    w.mg.state=MountState::Manned;
+    w.mg.elevation=-.125;
+    w.OperateMG(r.land,r.tank,{0.,-.125,true});
+    CHECK(man.Up() && w.pressure[0]>rifle && w.mg.rounds==RoofGun::BeltSize-1);
+    CHECK(!w.exposedShock);
+    const auto ear=w.CommanderEye(r.tank);
+    w.RifleShot(r.land,r.tank,0,ear+Vec{10.,.62,0.},{-1.,0.,0.});
+    CHECK(w.commanderAlive && w.exposedShock>.2);
+    w.exposedShock=w.hatch=0.;
+    w.hatchOpen=false;
+    w.mg={};
+    w.RifleShot(r.land,r.tank,0,ear+Vec{10.,.62,0.},{-1.,0.,0.});
+    CHECK(!w.exposedShock && w.commanderAlive);
+}
+
+void CraterPassage()
+{
+    for (int at:{68,176,206,340})
+    {
+        Scenario trial(at==340?921:at+20,true);
+        trial.ClearRoad();
+        trial.s.air={Lane(at),0,.54};
+        trial.StepFor(RoundTicks);
+        CHECK(trial.land.crater.active && trial.s.result==Result::Reached && trial.s.Arrivals()==3);
+        CHECK(trial.s.ticks<RoundTicks-1000 && trial.war.health==MaxHealth);
+    }
+}
+
+void DangerAtTrack()
+{
+    Scenario t;
+    t.Alone();
+    auto& s=t.s;
+    t.war.units[0].p=Route(300.);
+    t.StepFor(793);
+    CHECK(s.people[0].OnFoot() && s.feet[3].task==Task::Repair && t.squad.mechanic==0);
+    t.match.Kill(0);
+    t.StepFor(1020);
+    CHECK(t.squad.repairLoss>0 && t.squad.safeAfter>s.ticks);
+    for (const auto& p:s.people)
+        if (p.Alive() && !p.Defender()) CHECK(!p.OnFoot() && p.next!=ExitSeat);
+    t.match.Kill(s.AtRole(1));
+    const int last=s.AtRole(2);
+    CHECK(s.Count(false,true)==1 && last>=0);
+    t.StepFor(741);
+    CHECK(t.squad.escaping && s.people[last].OnFoot());
+    CHECK(s.feet[5].task!=Task::Repair && s.feet[5].travel>4. && (t.war.damage&TrackFault));
+
+    Scenario ears;
+    ears.Alone();
+    auto& g=ears.s;
+    auto& intruder=ears.war.units[0];
+    intruder.p=Route(300.);
+    ears.StepFor(800);
+    const auto mechanic=ears.war.units[3].p;
+    const auto away=Direction(ears.tank.hull.yaw).Right()*ears.war.wear.TrackSide();
+    intruder.p=ears.land.Ground(mechanic+away*6.4);
+    g.feet[0].stance=Stance::Crouch;
+    g.feet[0].travel=2.;
+    ears.StepFor(11);
+    CHECK(ears.squad.heardUntil<g.ticks);
+    g.feet[0].stance=Stance::Stand;
+    g.feet[0].travel=3.;
+    ears.StepFor(11);
+    CHECK(ears.squad.heardUntil>g.ticks && ears.squad.safeAfter>g.ticks);
+}
+
+void Specialists()
+{
+    SpecialistKits();
+    RadioAndBomb();
+    GunStations();
+    Suppression();
+    PassingRounds();
+    CraterPassage();
+    DangerAtTrack();
+}
+}

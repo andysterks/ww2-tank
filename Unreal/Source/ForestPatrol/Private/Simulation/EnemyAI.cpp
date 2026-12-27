@@ -136,7 +136,7 @@ void Battle::Engage(Field& world, Sherman& tank, int index)
     const double distance=(focus-bot.p).Length();
     const double reach=launcher ? 41. : gun ? 104. : bot.kind==Unit::Panzer ? 64. : 69.;
     const double velocity=launcher ? 98. : gun ? 805. : 640.;
-    const bool allowed=distance<reach && bot.intent==Maneuver::Hold;
+    const bool allowed=distance<reach && bot.intent==Maneuver::Hold && pressure[index]<.54;
     // Test visibility at 10 Hz, staggered across units. A round still traces
     // against the exact scene at every fixed simulation step.
     const int tick=static_cast<int>(elapsed/Step+.5);
@@ -207,6 +207,8 @@ void Battle::Advance(Field& world, Sherman& tank)
     if (outcome!=Outcome::Fighting) return;
     elapsed+=Step;
     sinceHit+=Step;
+    exposedShock=std::max(0.,exposedShock-Step*(Exposed() || WorkingOutside()?.48:1.9));
+    for (auto& p:pressure) p=std::max(0.,p-Step*.48);
     mark.time=std::max(0.,mark.time-Step);
     for (int i=0; i<count && (health || mission==Mission::Ambush); ++i)
     {

@@ -16,6 +16,8 @@ constexpr double ChangeSeconds=1.8, ClearSeconds=5.4, PlantSeconds=2.65;
 constexpr double BailSeconds=DoorSeconds, ClimbSeconds=1.18, GrabSpeed=1.2;
 constexpr double MountFieldGun=1.3, LeaveFieldGun=.95, RocketLoad=4.8, RifleLoad=3.15;
 constexpr int RocketCount=3, Magazine=5;
+constexpr int DiveTicks=550, SpotTicks=600;
+constexpr double RadioSeconds=1.15;
 constexpr double EyeStand=1.595, EyeCrouch=1.014, EyeProne=.405;
 constexpr double DeckHeight=1.773, RoofHeight=2.66;
 // Hatch centres and landing points are in hull space. Only the two
@@ -27,9 +29,11 @@ struct Hatch
 };
 Hatch StationHatch(const Sherman& tank,int station);
 enum class Stance : uint8_t { Stand, Crouch, Prone };
-enum class Kit : uint8_t { Launcher, Rifle, Mine, Pistol, Thompson };
-constexpr bool Firearm(Kit kit) { return kit==Kit::Rifle || kit==Kit::Pistol || kit==Kit::Thompson; }
-constexpr int FullMag(Kit kit) { return kit==Kit::Thompson?30:kit==Kit::Pistol?7:Magazine; }
+enum class Specialty : uint8_t { AntiTank, Engineer, Scout };
+enum class Kit : uint8_t { Launcher, Rifle, Mine, Pistol, Thompson, MP40, Glasses };
+constexpr bool Automatic(Kit kit) { return kit==Kit::Thompson || kit==Kit::MP40; }
+constexpr bool Firearm(Kit kit) { return kit==Kit::Rifle || kit==Kit::Pistol || Automatic(kit); }
+constexpr int FullMag(Kit kit) { return kit==Kit::MP40?32:kit==Kit::Thompson?30:kit==Kit::Pistol?7:Magazine; }
 enum class Result : uint8_t { Playing, Reached, Destroyed, NoCrew, Time };
 enum class Task : uint8_t { None, Equip, Reload, Plant, Mount, Leave, Climb, Repair };
 enum class Support : uint8_t { Ground, Air, Deck, Roof };
@@ -52,9 +56,19 @@ struct Foot
     double yaw=0., pitch=0., winded=0., shock=0.;
     Vec velocity, plant;
     Support support=Support::Ground;
+    Specialty specialty=Specialty::AntiTank;
+    double radio=0.;
+    Kit Personal() const { return specialty==Specialty::Scout?Kit::MP40:Kit::Rifle; }
+    bool Optics() const { return gun<0 && kit==Kit::Glasses && !Busy() && !running; }
+    bool Allows(Kit choice,bool range=false) const
+    {
+        return choice==Personal() || (choice==Kit::Launcher && (rockets || specialty==Specialty::AntiTank)) ||
+            (choice==Kit::Mine && (specialty==Specialty::Engineer || range)) ||
+            (choice==Kit::Glasses && specialty==Specialty::Scout);
+    }
     // Only the authority needs the attachment and ballistic state. The
     // replicated world position is the source of truth for rendering.
-    Vec anchor, reach;
+    Vec anchor, reach, transmission;
     double vertical=0., jumpWait=0.;
     bool Riding() const { return support==Support::Deck || support==Support::Roof; }
     double EyeHeight() const;
@@ -67,6 +81,23 @@ struct Mine
     Vec p;
     bool active=false;
     double arming=0.;
+};
+struct Drop
+{
+    Vec p;
+    int rounds=0;
+    bool loaded=false;
+};
+struct AirSupport
+{
+    // A committed call stays fixed in the world, even if the scout dies.
+    Vec target;
+    int called=-1;
+    double bearing=0.;
+    bool Spent() const { return called>=0; }
+    int Until(int ticks) const { return called+DiveTicks-ticks; }
+    bool Incoming(int ticks) const { return Spent() && Until(ticks)>0; }
+    Crater Basin(int ticks) const { return {target,Spent() && Until(ticks)<=0}; }
 };
 struct Player
 {
@@ -86,6 +117,14 @@ struct State
     std::array<Player,Capacity> people{};
     std::array<Foot,Capacity> feet{};
     std::array<Mine,MineCount> mines{};
+    Drop launcher;
+    AirSupport air;
+    Vec spot;
+    int spotted=-SpotTicks;
+    bool range=false;
+    bool Marked() const { return spotted>=0 && ticks-spotted<SpotTicks; }
+    bool Pickup(const Battle& war,int id) const;
+    int RecoverableMine(const Battle& war,int id) const;
     int host=0, bodies=0, used=0, ticks=0, ready=0;
     uint16_t round=1, revision=1;
     uint32_t seed=0;
@@ -127,6 +166,7 @@ Vec GunEye(const Enemy& gun);
 Vec MinePoint(const Enemy& man);
 bool CanPlant(const Field& world,const State& state,Vec point);
 bool ClearGround(const Field& world,Vec p,double radius);
+Contact ScoutSight(const Field& land,const Sherman& tank,const Enemy& man,const Foot& body);
 double WeaponSway(const Foot& body,double clock,bool side);
 void Walk(const Field& world,const Battle& battle,const Sherman& tank,Enemy& man,
           Foot& body,const Input& input,double dt);
@@ -157,6 +197,7 @@ struct Match
     void Advance();
     void Kill(int slot);
     void Restart(bool launch);
+    void Assign(int id,Specialty role);
 private:
     void Arrange();
     void ClearControls(int slot);
@@ -169,6 +210,7 @@ private:
     void StepFoot(int slot);
     void Shoot(int slot);
     void StepMines();
+    void StepDive();
     void Finish(Result why);
 };
 
@@ -176,7 +218,7 @@ private:
 // and timed infantry state followed by the existing vehicle/impact data.
 struct Frame
 {
-    static constexpr int Version=2, Limit=2304;
+    static constexpr int Version=3, Limit=2560;
     State state;
     Snapshot scene;
     std::vector<uint8_t> Encode(int slot) const;

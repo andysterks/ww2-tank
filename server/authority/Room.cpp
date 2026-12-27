@@ -103,7 +103,7 @@ ROOM(receive) int receive(int slot, int length)
         {
             const Action action=Action(in.Byte());
             const Vec data=in.Point();
-            if (type!=Channel::Order || !in.Done() || action>Action::Dismount) return -1;
+            if (type!=Channel::Order || !in.Done() || action>Action::Salvage) return -1;
             const bool publish=match.Command(slot,revision,action,data);
             collect();
             return publish;

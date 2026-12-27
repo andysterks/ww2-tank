@@ -198,6 +198,9 @@ void March()
     CHECK(man.prone && f.EyeHeight()<.5);
     r.game.Command(1,s.revision,Action::FireFoot);
     CHECK(f.loaded && !man.shots);
+    r.game.Command(1,s.revision,Action::Equip,{2});
+    CHECK(!f.Busy() && f.kit==Kit::Launcher);
+    r.game.Assign(0,Specialty::Engineer);
     r.game.Command(1,s.revision,Action::Posture,{1});
     r.game.Command(1,s.revision,Action::Equip,{2});
     r.Tick(69);

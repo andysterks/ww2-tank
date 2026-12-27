@@ -82,7 +82,7 @@ double Foot::Duration() const
         case Task::Plant: return PlantSeconds;
         case Task::Mount: return MountFieldGun;
         case Task::Leave: return LeaveFieldGun;
-        case Task::Reload: return kit==Kit::Launcher ? RocketLoad : kit==Kit::Pistol?1.89:kit==Kit::Thompson?2.41:RifleLoad;
+        case Task::Reload: return kit==Kit::Launcher ? RocketLoad : kit==Kit::Pistol?1.89:Automatic(kit)?2.41:RifleLoad;
         case Task::Equip: return .68;
         case Task::Climb: return ClimbSeconds;
         case Task::Repair: return TrackSeconds;
@@ -268,7 +268,7 @@ void Walk(const Field& world,const Battle& battle,const Sherman& tank,Enemy& man
         input.sprint && input.forward>.15 && !body.winded && body.support==Support::Ground;
     body.running=canRun && body.breath>0.;
     body.winded=std::max(0.,body.winded-dt);
-    body.ads=Approach(body.ads,input.aiming && !body.Busy() && body.kit!=Kit::Mine ? 1. : 0.,
+    body.ads=Approach(body.ads,(input.aiming || body.Optics()) && !body.Busy() && body.kit!=Kit::Mine ? 1. : 0.,
         dt/(body.kit==Kit::Launcher ? .48 : .29));
     const double lean=body.stance==Stance::Prone || body.running || forced ? 0. : input.lean*.295;
     const Vec head=man.p+Vec{0,0,body.EyeHeight()};
@@ -282,6 +282,7 @@ void Walk(const Field& world,const Battle& battle,const Sherman& tank,Enemy& man
     if (body.task==Task::Reload) speed*=.42;
     if (body.Riding()) speed=std::min(speed,1.69);
     if (body.kit==Kit::Launcher) speed*=.94;
+    if (body.support==Support::Ground) speed*=1.-.27*world.crater.Drag(man.p);
     speed*=1.-body.ads*.63;
     if (input.forward<0.) speed*=.72;
     const Vec axes=f*input.forward+r*input.side;
@@ -300,7 +301,7 @@ void Walk(const Field& world,const Battle& battle,const Sherman& tank,Enemy& man
             const auto& gun=battle.units[i];
             if (Touch(q,gun.p,gun.aim,1.02,1.23,.21) && (q-gun.p).FlatSq()<(man.p-gun.p).FlatSq()) return;
         }
-        if (body.support!=Support::Air) q.z=Height(q.x,q.y);
+        if (body.support!=Support::Air) q.z=world.Elevation(q);
         if (q.z-man.p.z>.10+std::sqrt(step.FlatSq())*.85) return;
         man.p=q;
     };
@@ -314,7 +315,7 @@ void Walk(const Field& world,const Battle& battle,const Sherman& tank,Enemy& man
         {
             man.p.z+=dt*(body.vertical-4.905*dt);
             body.vertical-=9.81*dt;
-            const double floor=Height(man.p.x,man.p.y);
+            const double floor=world.Elevation(man.p);
             if (man.p.z<=floor)
             {
                 man.p.z=floor;

@@ -61,14 +61,14 @@ bool FPatrolRuntime::CheckCombat(APlayerController& PC)
     Tap(81,EKeys::Four);
     Tap(98,EKeys::F);
     Tap(119,EKeys::G);
-    Tap(125,EKeys::RightMouseButton);
+    Tap(125,EKeys::Z);
     Tap(154,EKeys::F);
     Tap(185,EKeys::F);
     Tap(216,EKeys::One);
     Tap(250,EKeys::Two);
     Tap(293,EKeys::Three);
-    Tap(312,EKeys::RightMouseButton);
-    Tap(342,EKeys::RightMouseButton);
+    Tap(312,EKeys::Z);
+    Tap(342,EKeys::Z);
     Tap(464,EKeys::F);
     Tap(548,EKeys::R); // A stray reload key must leave the debrief intact.
     Tap(554,EKeys::Escape);

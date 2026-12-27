@@ -30,7 +30,7 @@ void Sherman::Place(Vec ground, double yaw)
 // Estimate the terrain plane from the six road wheels under each track.
 // Ride, pitch and roll have independent dampers. The running gear can move
 // relative to the sprung mass without letting the whole hull follow every rut.
-void Sherman::Settle(double acceleration, bool reset)
+void Sherman::Settle(double acceleration, bool reset, const Crater& crater)
 {
     const Vec f = Direction(hull.yaw), r = f.Right();
     double mean = 0., along = 0., across = 0., weight = 0.;
@@ -40,7 +40,7 @@ void Sherman::Settle(double acceleration, bool reset)
         const double side = i < 6 ? -TrackHalf : TrackHalf;
         const double x = WheelX[i % 6];
         const Vec p = hull.position + f * x + r * side;
-        const double h = Height(p.x, p.y);
+        const double h = Height(p.x, p.y)+crater.Offset(p);
         ground[i] = h;
         mean += h;
         along += x * h;
@@ -104,7 +104,11 @@ void Sherman::Move(Field& world, Driver input, Battle* battle)
     const double steer = input.brake ? 0. : Clamp(input.steer, -1., 1.);
     const double dirt = Smooth(2.1, 5.4, RoadDistance(hull.position.x, hull.position.y));
     const double fraction = Clamp(speed / 6.);
-    const double grip = 1. - dirt * .29;
+    // Leave the rim traversable at bends. Ploughing through the centre
+    // costs several seconds, but even a damaged tank can crawl out.
+    const double churn=std::max(world.crater.Drag(hull.position),
+        world.crater.Drag(hull.position+Direction(hull.yaw)*(throttle<0.?-2.74:2.74)));
+    const double grip = (1. - dirt * .29)*(1.-.38*churn);
 
     // Low gear creeps the outer track around a nearly stopped inner track.
     // Steering never counter-rotates both tracks with the hull stationary.
@@ -113,7 +117,8 @@ void Sherman::Move(Field& world, Driver input, Battle* battle)
     const double creep = std::abs(turn) * TrackHalf;
     hull.yawRate = Approach(hull.yawRate, turn, (steer ? 1.28 : 1.95) * Step);
     const bool reversing = old * throttle < -.0001;
-    const double cruise = throttle * (throttle < 0 ? 1.55 : 6.) * grip * (1. - .39 * std::abs(steer));
+    const double cruise = throttle * (throttle < 0 ? 1.55 : 6.) * grip * (1. - .39 * std::abs(steer))*
+        (1.-(throttle<0.?.43:.816)*churn);
     const double want = reversing ? 0. : (std::abs(cruise) >= creep ? cruise : (old < 0. ? -creep : creep));
     const bool brakingNow = reversing || std::abs(want) + .01 < speed || input.brake;
     const double grade = std::sin(hull.pitch.value) * (throttle < 0 ? -1. : 1.);
@@ -210,7 +215,7 @@ void Sherman::Move(Field& world, Driver input, Battle* battle)
                 Break(world, index, hull.yaw + (delta < 0. ? Pi : 0.));
         });
     }
-    Settle((hull.speed - old) / Step);
+    Settle((hull.speed - old) / Step,false,world.crater);
 }
 
 Vec Sherman::Axis() const { return hull.Local(Direction(gun.bearing, gun.elevation)); }
@@ -264,6 +269,7 @@ void Sherman::Operate(Field& world, Gunner input, Battle* battle)
     gun.velocity.z -= 9.81 * Step;
     gun.travel += gun.velocity.Length()*Step;
     const Contact contact = battle ? battle->Trace(world,start,gun.projectile) : world.Trace(start,gun.projectile);
+    if (battle) battle->PassingFire(world,*this,start,contact.hit?contact.point:gun.projectile,true,.78,6.15,true);
     if (contact.hit)
     {
         gun.inFlight = false;
@@ -292,6 +298,11 @@ void Sherman::Tick(Field& world, Orders input, Battle* battle)
     Move(world, input.driver, battle);
     Operate(world, input.gunner, battle);
     if (battle && !battle->Finished()) battle->OperateMG(world,*this,input.spotter);
+    if (battle && !battle->Finished())
+    {
+        battle->OperateSecondary(world,*this,Mount::Bow,input.bow);
+        battle->OperateSecondary(world,*this,Mount::Coax,input.coax);
+    }
     if (battle) battle->Advance(world,*this);
 }
 }

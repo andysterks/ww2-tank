@@ -250,8 +250,8 @@ struct FOverlay
         Rect(W-282,B+78,234*(1.-Gun.reload/Patrol::LoadSeconds),3.5,Loaded?Ready:Gold);
 
         const TCHAR* Tip = Over ? TEXT("WASD  Drive   Arrows  Aim   RMB  Orbit   H  Help") :
-            Driving ? TEXT("WASD  Drive   Mouse  Look   3  Gunner   H  Help") :
-            TEXT("WASD  Aim   Shift  Fine   LMB  Fire   RMB  Zoom");
+            Driving ? TEXT("WASD  Drive   RMB  Bow .30   3  Gunner   H  Help") :
+            TEXT("WASD  Aim    LMB  Fire    RMB  .30    Z  Zoom");
         if (Over && !Cleared && !Gun.shots && Body.distance<.7 && Sim.Clock<10.)
             Tip = TEXT("WASD  Drive   Arrows  Aim   3  Sight   LMB  Fire");
         Rect(X-260,H-64,520,39,Ink);

@@ -169,10 +169,12 @@ void Controls::Sample(const Crew& team, int slot, uint16_t revision, const Order
     {
         command.driver={Clamp(input.driver.throttle,-1.,1.),Clamp(input.driver.steer,-1.,1.),input.driver.brake};
         command.repair=input.repair;
+        command.bow=input.bow;
     }
     if (team.Can(slot,Seat::Gunner))
     {
         command.gunner.bearing=Wrap(input.gunner.bearing);
+        command.coax=input.coax;
         command.gunner.elevation=Clamp(input.gunner.elevation,-10.*Deg,25.*Deg);
     }
     if (team.Can(slot,Seat::Commander))
@@ -196,8 +198,9 @@ Orders Controls::Consume(const Crew& team, const Sherman& tank, double time)
         {
             command.driver={0.,0.,true};
             command.repair=false;
+            command.bow=false;
         }
-        if (team.Can(i,Seat::Gunner)) command.gunner={tank.gun.bearing,tank.gun.elevation};
+        if (team.Can(i,Seat::Gunner)) { command.gunner={tank.gun.bearing,tank.gun.elevation}; command.coax=false; }
         if (team.Can(i,Seat::Commander)) command.spotter.fire=false;
     }
     const Orders result=command;

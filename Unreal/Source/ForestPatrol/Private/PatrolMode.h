@@ -77,7 +77,7 @@ public:
     void ServerReady();
     UFUNCTION(Server, Unreliable)
     void ServerMotion(uint16 Revision, float Throttle, float Steer, bool Brake, bool Repair, float Aim, float Elevation,
-        float RoofYaw, float RoofPitch, bool MGFire);
+        float RoofYaw, float RoofPitch, bool MGFire, bool BowFire, bool CoaxFire);
     UFUNCTION(Server, Reliable)
     void ServerOrder(uint16 Revision, uint8 Command, FVector Point);
     UFUNCTION(Client, Unreliable)

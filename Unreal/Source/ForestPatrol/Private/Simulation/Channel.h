@@ -9,7 +9,7 @@ namespace Patrol::Channel
 {
 enum Message : uint8_t { Hello=1, Leave, Motion, Order, Baseline, State, Effect, Error, FootMotion };
 enum ErrorCode : uint8_t { Mismatch=1, Missing, Full, Capacity, Expired, Unavailable, Invalid, InProgress };
-constexpr int AmbushCapability=34;
+constexpr int AmbushCapability=36;
 constexpr int MaxFrame=16384;
 constexpr int CodeSize=8;
 constexpr int MotionSize=28, OrderSize=16, EffectSize=28;
@@ -27,7 +27,8 @@ struct Output
     void Sample(uint16_t revision, const Orders& cmd)
     {
         Byte(Motion); Short(revision);
-        Byte(int(cmd.driver.brake) | (int(cmd.repair)<<1) | (int(cmd.spotter.fire)<<2));
+        Byte(int(cmd.driver.brake) | (int(cmd.repair)<<1) | (int(cmd.spotter.fire)<<2) |
+            (int(cmd.bow)<<3) | (int(cmd.coax)<<4));
         Real(cmd.driver.throttle); Real(cmd.driver.steer);
         Real(cmd.gunner.bearing); Real(cmd.gunner.elevation);
         Real(cmd.spotter.bearing); Real(cmd.spotter.elevation);
@@ -85,7 +86,9 @@ struct Input
         cmd.repair=mask&2;
         cmd.gunner={Real(3.15),Real(.5)};
         cmd.spotter={Real(3.15),Real(1.),bool(mask&4)};
-        return mask<=7 && Done();
+        cmd.bow=mask&8;
+        cmd.coax=mask&16;
+        return mask<=31 && Done();
     }
     bool FootPacket(Ambush::Input& move)
     {

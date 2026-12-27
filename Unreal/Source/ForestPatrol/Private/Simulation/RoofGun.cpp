@@ -136,21 +136,70 @@ void Battle::OperateMG(const Field& world, Sherman& tank, Gunner request)
     if (!request.fire || mg.interval>1.e-8) return;
     mg.interval=.12;
     --mg.rounds;
-    const double cone=.00135+.005*mg.spread+.00068*std::abs(tank.hull.speed);
+    const double cone=.00135+.005*mg.spread+.00068*std::abs(tank.hull.speed)+.014*exposedShock;
     mg.spread=std::min(1.,mg.spread+.202);
     const double drift=tracerRandom.Range(-cone,cone);
     const double lift=tracerRandom.Range(-cone,cone);
     const Contact hit=SightMG(world,tank,drift,lift);
+    Bullet(world,tank,hit,Mount::Roof,tank.hull.yaw+mg.bearing);
+}
+
+Vec Battle::GunMuzzle(const Sherman& tank,Mount source) const
+{
+    if (source==Mount::Bow) return tank.hull.Point({3.02,.627,1.445});
+    if (source==Mount::Coax)
+        return tank.Pivot()+tank.Axis()*.484+tank.hull.Local(Direction(tank.gun.bearing).Right())*.397-tank.hull.Up()*.012;
+    return mg.Muzzle(tank);
+}
+
+void Battle::OperateSecondary(const Field& world,Sherman& tank,Mount source,bool trigger)
+{
+    auto& belt=source==Mount::Bow?bow:coax;
+    belt.interval=std::max(0.,belt.interval-Step);
+    belt.spread=std::max(0.,belt.spread-Step*.78);
+    if (!belt.rounds)
+    {
+        if (!belt.spare) return;
+        if (!belt.loading) belt.loading=4.5;
+        belt.loading=std::max(0.,belt.loading-Step);
+        if (belt.loading<=1.e-8)
+        {
+            belt.loading=0.;
+            belt.rounds=Browning::BeltSize;
+            --belt.spare;
+        }
+        return;
+    }
+    if (!trigger || !health || belt.interval>1.e-8) return;
+    belt.interval=.112;
+    --belt.rounds;
+    const bool hull=source==Mount::Bow;
+    const double cone=(hull?.0045:.0022)+.0072*belt.spread+.0012*std::abs(tank.hull.speed);
+    belt.spread=std::min(1.,belt.spread+.193);
+    // Slight convergence for the paired gun, short range zero on the
+    // forward mount. Neither weapon is steered by the camera or the mouse.
+    const double yaw=(hull?-.012:tank.gun.bearing-.009)+tracerRandom.Range(-cone,cone);
+    const double pitch=(hull?-.013:tank.gun.elevation)+tracerRandom.Range(-cone,cone);
+    const Vec axis=tank.hull.Local(Direction(yaw,pitch));
+    const Vec start=GunMuzzle(tank,source);
+    const auto hit=Trace(world,start,start+axis*148.-Vec{0,0,.16},{},true);
+    Bullet(world,tank,hit,source,tank.hull.yaw+yaw);
+}
+
+void Battle::Bullet(const Field& world,Sherman& tank,Contact hit,Mount source,double bearing)
+{
+    const bool heavy=source==Mount::Roof;
+    PassingFire(world,tank,GunMuzzle(tank,source),hit.point,true,heavy?.55:.33,heavy?5.1:3.8);
     // This stream never changes the main gun reload, shell or hit counter.
     Enemy* target=hit.actor>=0 ? &units[hit.actor] : nullptr;
     const bool crew=target && !target->tanker && target->Up() && (target->kind==Unit::Rocket ||
         (FieldGun(target->kind) && hit.part>=2));
-    tank.events.push_back({EventType::MachineGun,hit.point,hit.actor,tank.hull.yaw+mg.bearing,
-        !hit.hit ? 0 : crew ? 3 : target ? 2 : 1});
+    tank.events.push_back({EventType::MachineGun,hit.point,hit.actor,bearing,
+        int(source)*4+(!hit.hit ? 0 : crew ? 3 : target ? 2 : 1)});
     if (!crew) return;
     Enemy& bot=*target;
     const int j=hit.part%2;
-    bot.CasualtyAt(j,hit.point,hit.point-mg.Pivot(tank),false);
+    bot.CasualtyAt(j,hit.point,hit.point-GunMuzzle(tank,source),false);
     bot.members&=~(1<<j);
     bot.spotted=std::max(bot.spotted,2.);
     bot.lock=0.;

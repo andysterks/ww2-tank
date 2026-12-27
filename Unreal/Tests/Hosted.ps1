@@ -71,14 +71,14 @@ try {
             if ($Service.HasExited) { throw "Standalone server failed to start." }
             try {
                 $Status = Invoke-RestMethod -Uri "http://127.0.0.1:$Port/healthz" -TimeoutSec 2
-                $Ready = ($Status.windows -eq 5 -and (-not $AmbushPlayers -or $Status.ambush -eq 2))
+                $Ready = ($Status.windows -eq 6 -and (-not $AmbushPlayers -or $Status.ambush -eq 3))
             } catch { $Ready=$false }
         }
         if (-not $Ready -or $Service.HasExited) { throw "Wrong or unavailable Windows game service." }
     }
     $Founder = Start-HostedClient "Founder"
     $Code = Wait-HostedFile $Founder "PatrolInvite.txt" 45
-    $Roles = if ($AmbushPlayers -eq 6) { 'Defender','Gunner','Rockets','Commander','Scout' }
+    $Roles = if ($AmbushPlayers -eq 6) { 'Defender','Gunner','Engineer','Commander','Scout' }
         elseif ($AmbushPlayers -eq 2) { 'Defender' } else { 'Gunner','Commander' }
     foreach ($Role in $Roles) {
         $Client = Start-HostedClient $Role $Code

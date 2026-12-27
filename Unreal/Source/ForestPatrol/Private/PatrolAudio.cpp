@@ -12,7 +12,7 @@ void Soundscape::Start(APatrolTank& Owner)
         TEXT("gun"),TEXT("impact"),TEXT("explosion"),TEXT("wood"),TEXT("case"),TEXT("reload"),TEXT("bounce"),
         TEXT("crash"),TEXT("ring"),TEXT("impact"),TEXT("gun"),TEXT("pull"),TEXT("step1"),TEXT("step2"),
         TEXT("step3"),TEXT("report"),TEXT("bolt"),TEXT("gun"),TEXT("vault"),TEXT("explosion"),
-        TEXT("medium"),TEXT("tracks"),TEXT("report"),TEXT("step1"),TEXT("step2"),TEXT("step3"),TEXT("gun")};
+        TEXT("mp40"),TEXT("siren"),TEXT("medium"),TEXT("tracks"),TEXT("report"),TEXT("step1"),TEXT("step2"),TEXT("step3"),TEXT("gun"),TEXT("mp40")};
     static_assert(UE_ARRAY_COUNT(Names)==int(Cue::Count));
     for (int Id=0; Id<int(Cue::Count); ++Id)
     {
@@ -60,6 +60,7 @@ void Soundscape::Mute(bool Value)
 
 void Soundscape::Reset()
 {
+    SirenPlaying=false;
     CaseDelay = BurstDelay = ImpactGain = CrackDelay = RingTime = 0.;
     DuckTime=Secondary=BurnGain=0.;
     Outside=false;
@@ -89,7 +90,8 @@ void Soundscape::OnEvent(const Sherman& Tank, const Event& What, bool Inside)
         case EventType::Mount: Play(Cue::Clank,.28f,What.amount==2?1.24f:.84f); break;
         case EventType::Belt: Play(What.amount?Cue::Clank:Cue::Reload,.44f,.94f); break;
         case EventType::MachineGun:
-            Play(Cue::Fifty,Inside?.49f:.38f,float(1.86+.092*std::sin(What.point.z*23.)));
+            if (What.amount>=4) Play(Cue::RifleNear,Inside?.54f:.43f,float(1.2+.047*std::sin(What.point.z*19.)));
+            else Play(Cue::Fifty,Inside?.49f:.38f,float(1.86+.092*std::sin(What.point.z*23.)));
             break;
         case EventType::SmallArms:
             Play(Cue::Rifle,.315f,float(1.72+.15*std::sin(What.point.z*17.))); break;
@@ -157,13 +159,44 @@ void Soundscape::Walk(int StepNumber,double Speed,Vec At,double Distance)
     Play(Sound,float(Strength),float(.91+.053*std::sin(StepNumber*7.62)+.036*Speed));
 }
 
-void Soundscape::OnFootEvent(const Sherman& Tank,const Event& What,Vec Ear,Vec Source,bool OwnShot)
+void Soundscape::Dive(double Age,bool Interior)
+{
+    auto* Clip=Clips[int(Cue::Siren)];
+    if (Age<0. || Age>=8.3)
+    {
+        if (SirenPlaying) Clip->Stop();
+        SirenPlaying=false;
+        return;
+    }
+    Clip->SetVolumeMultiplier(Interior?.49f:.63f);
+    if (Quiet || SirenPlaying) return;
+    Clip->Play(float(Age));
+    SirenPlaying=true;
+}
+
+void Soundscape::NearMiss(double Strength)
+{
+    if (Quiet || CrackDelay>0.) return;
+    Play(Cue::Wood,float(.24+.45*Strength),float(1.58+.34*Strength));
+    CrackDelay=.17;
+    DuckTime=std::max(DuckTime,.19*Strength);
+}
+
+void Soundscape::OnFootEvent(const Sherman& Tank,const Event& What,Vec Ear,Vec Source,bool OwnShot,bool SMG)
 {
     if (Quiet) return;
     const double Range=(Source-Ear).Length();
     const float Falloff=float(1./(1.+.019*Range));
     if (What.type==EventType::SmallArms)
     {
+        if (SMG)
+        {
+            if (!OwnShot) Clips[int(Cue::MP40Far)]->SetWorldLocation(Cm(Source));
+            Play(OwnShot?Cue::MP40:Cue::MP40Far,OwnShot?.93f:.72f*Falloff,
+                float(1.+.042*std::sin(Tank.hull.rpm+What.direction*83.)));
+            if (OwnShot) DuckTime=.19;
+            return;
+        }
         const bool Rifle=What.index<3;
         const float Pitch=float((Rifle?1.:What.index==5?1.33:1.21)+.021*std::sin(What.direction*43.));
         if (OwnShot)

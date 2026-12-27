@@ -1,9 +1,23 @@
 #include "Art/Opposition.h"
+#include "Art/AmbushArt.h"
 
 namespace Patrol::Art
 {
 constexpr Color Feldgrau=0x616955, Webbing=0x473a2b, Boot=0x2a2823, Skin=0xb8805a;
 constexpr Color Helmet=0x555b45, Wool=0x727762, Pack=0x897b59, Iron=0x414338;
+
+static void FieldGlasses(Mesh& m,Vec eye)
+{
+    m.Box(eye+Vec{.066,0.,0.},{.066,.106,.03},Boot);
+    for (double sign:{-1.,1.})
+    {
+        const Vec p=eye+Vec{0.,sign*.036,0.};
+        m.Tube(p,p+Vec{.06,0.,0.},.021,Boot,12);
+        m.Tube(p+Vec{.04,0.,0.},p+Vec{.131,0.,0.},.028,Iron,12,.034);
+        m.Tube(p+Vec{.125,0.,0.},p+Vec{.144,0.,0.},.036,Boot,12);
+        m.Tube(p+Vec{.144,0.,0.},p+Vec{.146,0.,0.},.027,0x436366,12);
+    }
+}
 
 // The elbow and knee contact points are authored in metres, relative to
 // the ground under the eye. The head and weapon stay level when prone.
@@ -30,6 +44,7 @@ static Mesh LowPosture(Layer piece)
     }
     const bool tube=piece==Layer::ProneLauncher, us=piece==Layer::PronePistol || piece==Layer::ProneThompson;
     const bool pistol=piece==Layer::PronePistol;
+    const bool glasses=piece==Layer::ProneBinoculars;
     const Color cloth=us?0x948256:Feldgrau, cap=us?0x60452e:Helmet;
     const Vec hip{-.576,0.,.186}, chest{-.195,0.,.263};
     m.Ellipsoid(hip,{.183,.209,.135},cloth,14,8);
@@ -53,7 +68,7 @@ static Mesh LowPosture(Layer piece)
         m.Ellipsoid({.087,s*.041,.395},{.012,.016,.009},Boot);
         m.Ellipsoid({-.021,s*.099,.374},{.038,.024,.053},us?cap:Skin);
         const Vec shoulder{-.191,s*.178,.262}, elbow{.024,s*.254,.079};
-        const Vec hand=tube?Vec{s>0.?.252:.307,s>0.?.222:-.131,.165}:
+        const Vec hand=glasses?Vec{.183,.093*s,.376}:tube?Vec{s>0.?.252:.307,s>0.?.222:-.131,.165}:
             Vec{pistol?.344:s>0.?.204:.384,s>0.?.109:.049,.271};
         m.Ellipsoid(shoulder,{.112,.082,.092},cloth);
         m.Tube(shoulder,elbow,.09,cloth,12,.071);
@@ -62,7 +77,9 @@ static Mesh LowPosture(Layer piece)
         m.Ellipsoid(hand,{.063,.052,.052},us?cap:Skin);
         m.Beam({-.515,.11*s,.294},{-.155,.152*s,.375},.032,.021,Webbing);
     }
-    if (tube)
+    if (glasses) FieldGlasses(m,{.103,0.,.397});
+    else if (piece==Layer::ProneScout) m.Append(Equipment(Ambush::Kit::MP40),{-.055,.076,.386},0.,.98);
+    else if (tube)
     {
         // A launcher cannot fire from prone. Rest it beside the forearm.
         m.Tube({-.779,.316,.178},{.782,.316,.178},.069,0x807b4d,14);
@@ -98,6 +115,7 @@ Mesh InfantryPart(Layer piece)
         return m;
     }
     const bool gunner=piece==Layer::Commander;
+    const bool glasses=piece==Layer::Binoculars, scout=piece==Layer::Scout;
     // Upper body around the hip joint, gunner on the left and loader on
     // the right. Both poses share the same animated leg mesh.
     m.Cast({{0.,.147,.2,-.087},{0.,.165,.2,.004},{.012,.117,.164,.177},
@@ -116,14 +134,26 @@ Mesh InfantryPart(Layer piece)
         m.Beam({.141,.108*s,.177},{.127,.139*s,.541},.039,.045,Webbing);
         m.Box({.132,.143*s,.19},{.083,.096,.119},Webbing);
         const Vec shoulder{.049,.21*s,.456};
-        const Vec elbow{.212,.263*s,.222};
-        const Vec hand{gunner ? (s>0. ? .375:.554) : .37,.117*s,gunner ? .449:.31};
+        const Vec elbow=glasses?Vec{.289,.267*s,.438}:Vec{.212,.263*s,scout?.317:.222};
+        const Vec hand=glasses?Vec{.268,.089*s,.696}:
+            scout?Vec{s>0.?.317:.462,s>0.?.116:.037,s>0.?.427:.456}:
+            Vec{gunner ? (s>0. ? .375:.554) : .37,.117*s,gunner ? .449:.31};
         m.Ellipsoid(shoulder,{.091,.082,.098},Wool,8,5);
         m.Beam(shoulder,elbow,.124,.135,Feldgrau);
         m.Beam(elbow,hand,.104,.114,Wool);
         m.Ellipsoid(hand,{.061,.058,.066},Skin,8,5);
     }
-    if (gunner)
+    if (glasses)
+    {
+        FieldGlasses(m,{.206,0.,.724});
+    }
+    else if (scout)
+    {
+        m.Append(Equipment(Ambush::Kit::MP40),{.054,.079,.562});
+        for (double side:{-1.,1.}) for (int i=0;i<3;++i)
+            m.Box({.168-.03*i,side*(.075+.043*i),.2},{.064,.041,.19},Pack);
+    }
+    else if (gunner)
     {
         const Vec p{-.647,.17,.541},q{.914,.17,.541};
         m.Tube(p,q,.069,0x807b4d,12);

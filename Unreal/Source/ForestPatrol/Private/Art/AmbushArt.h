@@ -21,4 +21,10 @@ Pose StationLook(int from,int to,double time);
 Mesh Clamber(int from,int to,double time);
 Mesh Waymarkers();
 Mesh BuriedMine();
+Mesh DiveBomber();
+Mesh Propeller();
+Mesh AirBomb();
+Mesh Rubble(const Crater& crater);
+struct AirPose { Pose plane, bomb; bool released; };
+AirPose Dive(const Ambush::AirSupport& raid,double seconds);
 }

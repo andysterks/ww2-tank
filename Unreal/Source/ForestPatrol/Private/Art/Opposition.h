@@ -5,7 +5,8 @@
 namespace Patrol::Art
 {
 enum class Layer { Hull, Turret, Barrel, Disc, Link, Commander, Loader, Leg, BurntHull, BurntTurret,
-    Tanker, Captain, Mechanic, ProneLauncher, ProneRifle, PronePistol, ProneThompson,
+    Scout, Binoculars, Tanker, Captain, Mechanic, ProneLauncher, ProneRifle, PronePistol, ProneThompson,
+    ProneScout, ProneBinoculars,
     CrawlLeg, KneelingFront, KneelingRear, Count };
 constexpr int EnemyParts=int(Layer::Count);
 using Formation=std::array<std::vector<Pose>,EnemyParts>;

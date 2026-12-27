@@ -111,7 +111,14 @@ struct Packet
         Float(h.pitch.value); Float(h.roll.value);
         h.ride.value=h.position.z;
         for (double& d : h.tracks) Float(d);
-        for (double& d : h.wheels) Float(d,.25);
+        // Tenths of a millimetre are ample for visible suspension travel.
+        // This pays for both spare belts even in a full damage snapshot.
+        for (double& d : h.wheels)
+        {
+            int travel=int(std::round(d*10000.));
+            Number(travel,-2500,2500);
+            if (reading) d=travel*.0001;
+        }
         Weapon& g=s.gun;
         Float(g.bearing); Float(g.elevation); Float(g.traverse);
         Float(g.reload,6.); Float(g.recoil,1.);
@@ -123,6 +130,15 @@ struct Packet
         b.mission=mission;
         Number(b.outcome,0,3); Number(b.count,1,MaxEnemies);
         Number(b.health,0,MaxHealth); Number(b.damage,0,7);
+        int exposed=int(std::round(b.exposedShock*255.));
+        Number(exposed);
+        if (reading) b.exposedShock=exposed/255.;
+        for (auto* gun:{&b.bow,&b.coax})
+        {
+            Number(gun->rounds,0,Browning::BeltSize);
+            Number(gun->spare,0,3);
+            if (!gun->rounds) Float(gun->loading,4.51);
+        }
         // The older co-op format reserves the open command for a living
         // commander. The hinge position still records a raised, empty hatch.
         bool lifting=b.hatchOpen && b.commanderAlive;
@@ -183,9 +199,9 @@ struct Packet
         }
         for (auto& f:s.feet)
         {
-            Number(f.stance,0,2); Number(f.kit,0,4); Number(f.task,0,7); Number(f.support,0,3);
+            Number(f.stance,0,2); Number(f.kit,0,6); Number(f.task,0,7); Number(f.support,0,3);
             Number(f.gun,-1,GunCount-1); Number(f.target,-1,GunCount-1);
-            Number(f.rockets,0,RocketCount); Number(f.rounds,0,30); Number(f.clips,0,3);
+            Number(f.rockets,0,RocketCount); Number(f.rounds,0,32); Number(f.clips,0,3);
             Flag(f.loaded); Flag(f.running);
             Float(f.remaining,TrackSeconds+.01); Float(f.delay,1.3); Float(f.ads,1.); Float(f.lean,.31);
             Float(f.breath,1.); Float(f.travel); Float(f.yaw,3.16); Float(f.pitch,1.32);
@@ -198,6 +214,18 @@ struct Packet
             Flag(mine.active);
             if (mine.active) { Point(mine.p); Float(mine.arming,2.); }
         }
+        for (int i=0;i<DefenderCount;++i)
+        {
+            auto& f=s.feet[i];
+            Number(f.specialty,0,2);
+            Float(f.radio,RadioSeconds+.01);
+        }
+        Number(s.launcher.rounds,0,RocketCount);
+        if (s.launcher.rounds) { Point(s.launcher.p); Flag(s.launcher.loaded); }
+        Number(s.spotted,-SpotTicks,RoundTicks);
+        if (s.Marked()) Point(s.spot);
+        Number(s.air.called,-1,RoundTicks);
+        if (s.air.Spent()) { Point(s.air.target); Float(s.air.bearing,3.16); }
         if (!ok || !s.Valid(slot)) { ok=false;return; }
         Vehicle(frame.scene,Mission::Ambush);
         auto& battle=frame.scene.battle;
@@ -235,6 +263,9 @@ std::vector<uint8_t> Ambush::Frame::Encode(int slot) const
     {
         copy.state.mines={};
         copy.state.used=0;
+        copy.state.launcher={};
+        copy.state.spotted=-SpotTicks;
+        for (auto& f:copy.state.feet) f.radio=0.;
         if (!state.active || state.ready)
         {
             for (int i=0;i<DefenderCount;++i) copy.state.feet[i]={};

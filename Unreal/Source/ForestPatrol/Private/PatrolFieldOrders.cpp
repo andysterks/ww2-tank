@@ -49,10 +49,25 @@ void FOverlay::AmbushGuide() const
         TEXT("HOLD RMB"),TEXT("LMB  /  R"),TEXT("RMB + SHIFT"),TEXT("HOLD LMB  /  MINE"),TEXT("F  /  NEAR PAK 38"),
         TEXT("N  /  TAB  /  M"),TEXT("SPACE")};
     const TCHAR* FootText[]={TEXT("Move   /   look and aim"),TEXT("Sprint   /   lean left or right"),
-        TEXT("Toggle crouch   /   toggle prone"),TEXT("Panzerschreck   /   rifle   /   shared mines"),
+        TEXT("Toggle crouch   /   toggle prone"),TEXT("Panzerschreck   /   rifle   /   mines"),
         TEXT("Aim down sights. Kneel or stand for rockets."),TEXT("Fire   /   reload"),
         TEXT("Steady your aim until you run out of breath"),TEXT("Crouch and keep still. Release to cancel."),
         TEXT("Man or leave the gun. Mouse aims and RMB zooms."),TEXT("Paper map   /   instruments   /   sound"),TEXT("Jump or pull up onto a slow Sherman")};
+    if (Sim.OnFoot() && Sim.Player().Defender() && !Sim.Raid.range)
+    {
+        const auto Job=Sim.Soldier().specialty;
+        const bool Scout=Job==Ambush::Specialty::Scout;
+        const bool Engineer=Job==Ambush::Specialty::Engineer;
+        FootKeys[3]=Scout?TEXT("2  /  B"):Engineer?TEXT("2  /  3"):TEXT("1  /  2");
+        FootText[3]=Scout?TEXT("MP 40   /   binoculars. Click to share a sighting"):
+            Engineer?TEXT("Rifle   /   three Tellermines"):TEXT("Panzerschreck   /   rifle. Three rockets total");
+        if (Scout || Engineer) FootText[4]=TEXT("Aim down sights");
+        FootKeys[6]=TEXT("X   /   1");
+        FootText[6]=TEXT("Recover a dropped launcher   /   equip it");
+        FootKeys[7]=Scout?TEXT("HOLD G  /  OPTICS"):Engineer?TEXT("HOLD LMB   /   X"):TEXT("RMB + SHIFT");
+        FootText[7]=Scout?TEXT("One Stuka dive. Release early to cancel."):
+            Engineer?TEXT("Plant while crouched   /   recover nearby mine"):TEXT("Steady your aim");
+    }
     if (Sim.OnFoot() && !Sim.Player().Defender())
     {
         FootKeys[3]=TEXT("2  /  3  /  4");
@@ -68,8 +83,8 @@ void FOverlay::AmbushGuide() const
         TEXT("LMB  /  B  /  G"),TEXT("O  /  RMB"),TEXT("F  /  X"),TEXT("E  /  HOLD LMB"),TEXT("J  /  MOUNTED"),
         TEXT("N  /  TAB  /  M"),TEXT("Y")};
     const TCHAR* TankText[]={TEXT("Driver   /   gunner   /   commander"),
-        TEXT("Drive   /   brake. Vision is fixed to the hull."),TEXT("Track out? Y to exit, T at the broken track"),
-        TEXT("Traverse and elevate   /   fine aim. RMB zooms."),TEXT("Fire   /   change shell   /   aim at crew mark"),
+        TEXT("Drive   /   brake. RMB fires the bow .30"),TEXT("Track out? Y to exit, T at the broken track"),
+        TEXT("Aim   /   fine. Z zooms. RMB fires coax .30"),TEXT("Fire   /   change shell   /   aim at crew mark"),
         TEXT("Open or close hatch   /   binoculars when exposed"),TEXT("Mark a position   /   clear the mark"),
         TEXT("Mount or leave the .50 cal   /   fire"),TEXT("Mark   /   hold Shift for fine .50 aim"),
         TEXT("Paper map   /   instruments   /   sound"),TEXT("Climb out when stopped or barely moving")};
@@ -81,7 +96,7 @@ void FOverlay::AmbushGuide() const
     Label(CrewAI?TEXT("F5   Retry      F6   New layout      Every survivor must reach the checkpoint."):
         Sim.Bots?TEXT("F5   Retry      F6   New layout      N   Squad positions      One life each"):
         Sim.Drill?TEXT("F5   Retry     F6   New layout     F7   Infantry / driver / commander"):
-        Sim.Player().Defender()?TEXT("Use cover. The three mines are shared by all defenders."):
+        Sim.Player().Defender()?TEXT("Use cover. Anyone can operate the two stationary guns."):
         TEXT("Every survivor must cross. Bail out before destruction to continue on foot."),X,Y+149,13,Pale,true);
     const TCHAR* Actions[]={TEXT("Resume"),Sim.Drill?TEXT("Retry"):Sim.Chart?TEXT("Close map"):TEXT("Field map"),
         Sim.Drill?TEXT("Main menu"):TEXT("Leave match")};
@@ -117,25 +132,33 @@ void FOverlay::AmbushChart() const
         const double U=X+464.;
         Rect(U,Y-312,301,624,Panel);
         Rect(U,Y-312,301,4,Gold);
-        Label(Crew?Station:Squad?TEXT("AMBUSH VS COMPUTER"):Defense?TEXT("GERMAN DEFENCE"):TEXT("US ARMOR"),U+23,Y-272,13,Gold,false,true);
+        const TCHAR* Names[]={TEXT("ANTI-TANK"),TEXT("ENGINEER"),TEXT("SCOUT")};
+        const auto Job=R.feet[Me.Man()].specialty;
+        const bool Scout=Job==Specialty::Scout;
+        const bool Engineer=Job==Specialty::Engineer;
+        Label(Defense?FString::Printf(TEXT("DEFENCE    /    %s"),Names[int(Job)]):FString(Crew?Station:TEXT("US ARMOR")),U+23,Y-272,13,Gold,false,true);
         Label(Brief?TEXT("Study the map"):TEXT("Stand by"),U+22,Y-226,26,Ivory);
         Label(FString::Printf(TEXT("0:%02d"),Left),U+21,Y-156,44,Gold,false,true);
         Rect(U+23,Y-103,255,4,Dark);
         Rect(U+23,Y-103,255.*(Brief?(R.ready-DeployTicks)/double(BriefTicks):R.ready/double(DeployTicks)),4,Gold);
         Label(Defense?TEXT("01    TAKE POSITION"):TEXT("01    ROUTE"),U+23,Y-60,12,Pale,false,true);
-        Label(Squad?TEXT("Otto covers the bend."):Defense?TEXT("Find cover near the road."):Crew && !Driver?
-            TEXT("Your driver follows the road."):TEXT("Follow the yellow signs."),U+23,Y-30,15,Ivory);
-        Label(Squad?TEXT("Emil takes the second gun."):Defense?TEXT("Move for 15 s before the race."):Crew?
+        Label(Squad?FString::Printf(TEXT("Otto    /    %s"),Names[int(R.feet[1].specialty)]):FString(Defense?TEXT("Find cover near the road."):Crew && !Driver?
+            TEXT("Your driver follows the road."):TEXT("Follow the yellow signs.")),U+23,Y-30,15,Ivory);
+        Label(Squad?FString::Printf(TEXT("Emil    /    %s"),Names[int(R.feet[2].specialty)]):FString(Defense?TEXT("Move for 15 s before the race."):Crew?
             (Driver?TEXT("Your crew covers you."):Gunner?TEXT("Watch for crew marks."):TEXT("Mark targets for your gunner.")):
-            TEXT("Slow for the timber barriers."),U+23,Y-4,14,Ivory);
+            TEXT("Slow for the timber barriers.")),U+23,Y-4,14,Ivory);
         Label(Defense?TEXT("02    HOLD FOR 3 MIN"):TEXT("02    CROSS IN 3 MIN"),U+23,Y+52,12,Pale,false,true);
         Label(Defense?TEXT("Stop the crew, even on foot."):TEXT("Every survivor must cross."),U+23,Y+82,15,Ivory);
         Label(Squad?TEXT("15 s to deploy. Stay hidden."):Defense?TEXT("The guns stay where they are."):TEXT("Ride together or go on foot."),U+23,Y+108,14,Ivory);
         Rect(U+23,Y+160,255,1,Lines);
         const TCHAR* Controls=Driver?TEXT("WASD  Drive     Space  Brake"):Gunner?
             TEXT("WASD  Aim    LMB  Fire    G  Align"):TEXT("F  Call shot     O  Hatch     E  .50");
-        Label(Crew?Controls:Squad?TEXT("F1  Cover where you aim"):Defense?TEXT("1  Launcher    2  Rifle    3  Mine"):TEXT("2  Driver     3  Gun     4  Spotter"),U+23,Y+199,13,Pale);
-        Label(Crew && !Driver?TEXT("F1  Stop or resume driving"):Squad?TEXT("F2  Fall back    F3  Resume plan"):Defense?TEXT("F  Man a Pak 38"):TEXT("Y  Leave the Sherman"),U+23,Y+225,13,Pale);
+        const TCHAR* KitOne=Scout?TEXT("B  Binoculars    LMB  Spot"):Engineer?TEXT("3  Mine    C  Crouch    X  Recover"):TEXT("1  Launcher     2  Rifle");
+        const TCHAR* KitTwo=Scout?TEXT("Hold G in optics for one Stuka"):Engineer?TEXT("Hold LMB to set a mine"):TEXT("RMB  Shoulder     R  Reload");
+        Label(Crew?Controls:Defense?KitOne:TEXT("2  Driver     3  Gun     4  Spotter"),U+23,Y+190,13,Pale);
+        Label(Defense?KitTwo:(Driver || Gunner)?TEXT("RMB  Fire .30 cal"):TEXT("Y  Leave the Sherman"),U+23,Y+215,13,Pale);
+        if (Squad || (Crew && !Driver)) Label(Squad?TEXT("F1  Cover   F2  Fall back   F3  Auto"):
+            TEXT("F1  Stop or resume driving"),U+23,Y+240,12,Pale);
         Label(Sim.Bots && Brief?(Crew?TEXT("ENTER   SKIP BRIEFING"):TEXT("ENTER   DEPLOY NOW")):
             TEXT("ONE LIFE     /     H   HELP"),U+23,Y+274,12,Gold,false,true);
     }
@@ -211,6 +234,21 @@ void FOverlay::AmbushChart() const
             const auto A=project(Item.p);
             Ring(A.X,A.Y,5.,RedInk,3.);
         }
+    }
+    if (!Orders)
+    {
+        const auto Icon=[&](Vec Place,const TCHAR* Text,Color InkColor) {
+            const auto A=project(Place);
+            if (std::abs(A.X-X)>420. || std::abs(A.Y-Y)>218.) return;
+            Ring(A.X,A.Y,9.,InkColor,3.);
+            Rect(A.X-42,A.Y-35,84.,21.,InkColor);
+            Label(Text,A.X,A.Y-25,10,Ivory,true,true);
+        };
+        if (Defense && R.launcher.rounds) Icon(R.launcher.p,TEXT("LAUNCHER"),BlueInk);
+        if (R.air.Spent() && (!R.air.Incoming(R.ticks) || Defense))
+            Icon(R.air.target,R.air.Incoming(R.ticks)?TEXT("STUKA"):TEXT("CRATER"),RedInk);
+        if (Defense && R.Marked() && (!R.air.Incoming(R.ticks) || (R.spot-R.air.target).FlatSq()>16.))
+            Icon(R.spot,TEXT("SIGHTING"),BlueInk);
     }
     // Only this team's actual spawns or current positions are annotated.
     for (int i=0;i<Capacity;++i)

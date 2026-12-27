@@ -40,7 +40,7 @@ def import_files():
                                save=False, replace_existing=True, replace_existing_settings=True).items():
             task.set_editor_property(key, value)
         tasks.append(task)
-    if len(tasks) != 29:
+    if len(tasks) != 31:
         raise RuntimeError(f"Run Tools/Prepare.py first, found {len(tasks)} assets at {source}")
     tools.import_asset_tasks(tasks)
     # Let the importer close its file handles before writing the final packages.
@@ -159,6 +159,63 @@ def material(name, texture=None, intensity=1., roughness=.82, cut=False, fx=Fals
     save(mat)
 
 
+def suppression():
+    # Keep the crosshair clear. A small radial sample kernel increases
+    # with distance from the centre of the view. Disabled in normal play.
+    name = "M_Suppression"
+    if editor.does_asset_exist(FOLDER + "/" + name):
+        mat = asset(name)
+        edit.delete_all_material_expressions(mat)
+    else:
+        mat = tools.create_asset(name, FOLDER, ue.Material, ue.MaterialFactoryNew())
+    mat.set_editor_property("material_domain", ue.MaterialDomain.MD_POST_PROCESS)
+
+    def node(cls, x, y, **props):
+        n = edit.create_material_expression(mat, cls, x, y)
+        for attr, value in props.items():
+            n.set_editor_property(attr, value)
+        return n
+
+    def link(a, b, pin="", out=""):
+        if not edit.connect_material_expressions(a, out, b, pin):
+            raise RuntimeError("Missing pin " + pin + " on " + b.get_name())
+
+    uv = node(ue.MaterialExpressionScreenPosition, -1990, 120)
+    delta = node(ue.MaterialExpressionSubtract, -1760, 270, const_b=.5)
+    link(uv, delta, "A")
+    force = node(ue.MaterialExpressionScalarParameter, -1880, 520, parameter_name="Pressure", default_value=0.)
+    width = node(ue.MaterialExpressionMultiply, -1460, 280)
+    link(delta, width, "A")
+    link(force, width, "B")
+    color = None
+    texture_id = next(getattr(ue.SceneTextureId, key) for key in dir(ue.SceneTextureId)
+                      if key.replace("_", "") == "PPIPOSTPROCESSINPUT0")
+    for i in range(9):
+        y = i * 270
+        tap = node(ue.MaterialExpressionSceneTexture, -650, y, scene_texture_id=texture_id, filtered=True)
+        if i != 4:
+            shift = node(ue.MaterialExpressionMultiply, -1150, y, const_b=(i-4)*.0039)
+            link(width, shift, "A")
+            pos = node(ue.MaterialExpressionAdd, -900, y)
+            link(uv, pos, "A")
+            link(shift, pos, "B")
+            link(pos, tap)
+        if color is None:
+            color = tap
+        else:
+            add = node(ue.MaterialExpressionAdd, -350+110*i, y)
+            link(color, add, "A")
+            link(tap, add, "B")
+            color = add
+    norm = node(ue.MaterialExpressionMultiply, 800, 980, const_b=1./9.)
+    link(color, norm, "A")
+    rgb = node(ue.MaterialExpressionComponentMask, 1030, 980, r=True, g=True, b=True, a=False)
+    link(norm, rgb)
+    if not edit.connect_material_property(rgb, "", mp.MP_EMISSIVE_COLOR):
+        raise RuntimeError("Unable to connect suppression blur")
+    save(mat)
+
+
 import_files()
 material("M_Paint", "Patina", 1.06, .68)
 material("M_Floor", "Earth", 1.55)
@@ -168,4 +225,5 @@ for leaf in ("Needles","Grass","Leaves"):
 material("M_Smoke","Smoke", .91, fx=True)
 material("M_Flash", "Smoke", intensity=6.5, glow=True, fx=True)
 material("M_Solid")
+suppression()
 ue.log("FOREST_PATROL_BAKE_OK")

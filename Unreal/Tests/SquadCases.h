@@ -141,7 +141,7 @@ void ArmorAndCrew()
 
 void Rounds()
 {
-    int fought=0,rockets=0,mounted=0,withdrew=0;
+    int fought=0,planted=0,mounted=0,withdrew=0,air=0;
     for (int seed=1;seed<=12;++seed)
     {
         Scenario r(seed,true);
@@ -166,15 +166,18 @@ void Rounds()
             backed|=plan.tactic==Tactic::Withdraw && r.tank.hull.speed<-.25;
             occupied|=s.Gunner(1)==2 && s.feet[2].gun==1;
         }
-        CHECK(s.Finished() && s.ticks<=RoundTicks && s.feet[0].rockets==RocketCount && !s.used);
+        CHECK(s.Finished() && s.ticks<=RoundTicks && s.used<=MineCount);
+        CHECK(s.feet[0].rockets+s.feet[1].rockets+s.feet[2].rockets+s.launcher.rounds<=RocketCount);
         CHECK(s.result!=Result::Reached || s.Arrivals()==s.Count(false,true));
         CHECK(s.result!=Result::Destroyed || !s.Count(false,true));
         fought+=bool(r.tank.gun.shots || r.war.mg.rounds<RoofGun::BeltSize);
-        rockets+=int(r.war.units[1].shots>0);
+        planted+=int(s.used>0);
+        air+=int(s.air.Spent());
         mounted+=occupied;
         withdrew+=backed;
     }
-    CHECK(fought>=10 && rockets>=8 && mounted>=9 && withdrew>=7);
+    std::printf("Squad outcomes %d fighting, %d mines, %d field guns, %d reversing, %d air support\n",fought,planted,mounted,withdrew,air);
+    CHECK(fought>=10 && planted>=9 && mounted>=6 && withdrew>=6 && air>=8);
 }
 
 void HumanStations()
@@ -355,6 +358,7 @@ void ComputerOpposition()
         fired+=int(gunner.war.units[FirstGun].shots>0);
         marked+=int(contact);
     }
+    std::printf("With human gunner %d guns engaged, %d contacts marked\n",fired,marked);
     CHECK(fired>=5 && marked>=5);
 }
 

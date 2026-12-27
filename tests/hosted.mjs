@@ -8,7 +8,7 @@ import { createServer } from 'node:net'
 import { setTimeout as delay } from 'node:timers/promises'
 import { WebSocket } from 'ws'
 
-const version = 5
+const version = 6
 const layout = 2307142139
 const hello = (code = '', protocol = version, forest = layout) => {
   const packet = Buffer.alloc(6)
@@ -25,11 +25,11 @@ function command(revision, action, x = 0) {
   data.writeFloatLE(x, 4)
   return data
 }
-function motion(revision, drive = 0, aim = 0, fire = false) {
+function motion(revision, drive = 0, aim = 0, fire = false, guns = 0) {
   const data = Buffer.alloc(28)
   data[0] = 3
   data.writeUInt16LE(revision, 1)
-  data[3] = fire ? 4 : 0
+  data[3] = (fire ? 4 : 0) | guns
   data.writeFloatLE(drive, 4)
   data.writeFloatLE(aim, 12)
   return data
@@ -39,7 +39,10 @@ function state(message) {
   assert.ok(n <= 1000 && n + 3 <= message.length)
   const b = message.subarray(3, 3 + n)
   assert.equal(b[0], version)
-  const war = 143 + 12 * b[142]
+  const war = 119 + 12 * b[118]
+  const bow = war + 5
+  const coax = bow + (b[bow] ? 2 : 6)
+  const commander = coax + (b[coax] ? 2 : 6)
   return {
     serial: b.readUInt32LE(2),
     slot: b[1],
@@ -52,17 +55,19 @@ function state(message) {
     underway: b[18],
     distance: b.readFloatLE(43),
     speed: b.readFloatLE(39),
-    bearing: b.readFloatLE(116),
-    shots: b.readUInt16LE(136),
-    hits: b.readUInt16LE(138),
-    loading: b.readFloatLE(128),
+    bearing: b.readFloatLE(92),
+    shots: b.readUInt16LE(112),
+    hits: b.readUInt16LE(114),
+    loading: b.readFloatLE(104),
     enemies: b[war + 1] + 1,
     hp: b[war + 2],
-    alive: b[war + 4],
-    hatch: b[war + 5],
-    hatchHeight: b.readFloatLE(war + 6),
-    mount: b[war + 10],
-    rounds: b[war + 12],
+    bow: b[bow],
+    coax: b[coax],
+    alive: b[commander],
+    hatch: b[commander + 1],
+    hatchHeight: b.readFloatLE(commander + 2),
+    mount: b[commander + 6],
+    rounds: b[commander + 8],
     broken: (message.length - n - 3) / 2,
   }
 }
@@ -205,17 +210,19 @@ test(
         a.send(command(traded.revision, 5))
         a.send(command(rev, 10))
         c.send(command(rev, 6))
-        c.send(motion(rev, 1, 1, true))
+        c.send(motion(rev, 1, 1, true, 24))
         await delay(220)
         const safe = await a.frame((s) => s.serial > battle.serial + 8)
         assert.equal(safe.shots + safe.hatch + safe.distance, 0)
+        assert.deepEqual([safe.bow, safe.coax], [150, 150])
         assert.ok(Math.abs(safe.bearing) < 0.15)
-        b.send(motion(rev, 1, 1))
-        a.send(motion(rev, 0, 0.62))
+        b.send(motion(rev, 1, 1, false, 8))
+        a.send(motion(rev, 0, 0.62, false, 16))
         a.send(command(rev, 6))
         await c.next((m) => m[0] === 7 && m[3] === 2)
         const moved = await c.frame((s) => s.distance > 0.037 && s.shots === 1 && s.bearing > 0.07)
         assert.ok(moved.loading > 0)
+        assert.ok(moved.bow < 150 && moved.coax < 150)
         assert.ok(moved.underway)
         const stopped = await b.frame((s) => s.distance > 0.08 && Math.abs(s.speed) < 0.0001)
         assert.ok(stopped.distance < 1)

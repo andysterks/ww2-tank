@@ -185,6 +185,8 @@ struct FPatrolRuntime
     Patrol::View::Soundscape Sound;
     EPatrolView Mode = EPatrolView::Overhead;
     FMinimalViewInfo Lens;
+    class UMaterialInstanceDynamic* StressLens=nullptr;
+    double Pressure=0., PreviousStress=0., Flinch=0.;
     Patrol::Vec Impact;
     Patrol::Vec AimPoint;
     FVector2D Pointer{.5,.31};

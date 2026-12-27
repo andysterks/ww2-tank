@@ -63,7 +63,7 @@ void Scene::Armor(DamageView& State,Unit Kind,const Wear& Hits,int Health,uint8 
 }
 
 void Scene::Opposition(const Field& Land, const Battle& War, const Sherman& Tank, bool ObserverView, double Dt,
-    int Operator,int Gun)
+    int Operator,int Gun,const Ambush::State* Raid)
 {
     const auto& H=Tank.hull;
     const FTransform Hull=Transform({H.position,H.yaw,H.pitch.value,H.roll.value});
@@ -201,11 +201,24 @@ void Scene::Opposition(const Field& Land, const Battle& War, const Sherman& Tank
             Puff(E.p+Direction(E.yaw)*(E.drive>0.?2.6:-2.6)+Vec{0,0,.32},
                  {0.,.16,.52},.821,.72,0x96785a);
         const Enemy& Last=D.Last;
+        const auto Held=Raid && Id<Ambush::DefenderCount && Raid->feet[Id].gun<0 ?
+            Raid->feet[Id].kit : Ambush::Kit::Rifle;
         const bool BaseChanged=!D.Visible || E.hp!=Last.hp || E.members!=Last.members || E.damage!=Last.damage || E.wear!=Last.wear || E.travelled!=Last.travelled ||
             (E.p-Last.p).Length()>.003 || Last.yaw!=E.yaw || E.intent!=Last.intent;
-        const bool Changed=BaseChanged || Last.aim!=E.aim || Last.elevation!=E.elevation || Last.recoil!=E.recoil ||
+        const bool Changed=BaseChanged || Held!=D.Held || Last.aim!=E.aim || Last.elevation!=E.elevation || Last.recoil!=E.recoil ||
             Last.rifle!=E.rifle || Last.prone!=E.prone || Last.lean!=E.lean || Last.working!=E.working;
-        if (Changed) Art::Assemble(E,D.Rig);
+        if (Changed)
+        {
+            Art::Assemble(E,D.Rig);
+            D.Held=Held;
+            const bool Glasses=Held==Ambush::Kit::Glasses;
+            if (Glasses || Held==Ambush::Kit::MP40)
+            {
+                using L=Art::Layer;
+                D.Rig[int(L::Loader)].swap(D.Rig[int(Glasses?L::Binoculars:L::Scout)]);
+                D.Rig[int(L::ProneRifle)].swap(D.Rig[int(Glasses?L::ProneBinoculars:L::ProneScout)]);
+            }
+        }
         if (E.kind!=Unit::Rocket)
         {
             const auto Base=Burning ? Art::Layer::BurntHull : Art::Layer::Hull;

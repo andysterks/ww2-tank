@@ -25,12 +25,13 @@ void FOverlay::Buttons() const
             Label(B.Detail,B.X+B.W-41,V,12,Highlight?Text:Yours?Ready:Ivory,true,true);
             if (Yours) Rect(B.X,B.Y,4,B.H,Ready);
         }
-        else if (Sim.Page==EPanel::AmbushRole && I<4)
+        else if (Sim.Page==EPanel::AmbushRole && I<6)
         {
+            constexpr int Number[]={1,5,6,2,3,4};
             Rect(U-5,V-15,28.,30.,Highlight?Dark:Ink);
-            Label(FString::FromInt(I+1),U+9,V,14,Gold,true,true);
-            Label(B.Label,U+38,V-11,18,Text);
-            Label(B.Detail,U+38,V+14,12,Sub);
+            Label(FString::FromInt(Number[I]),U+9,V,14,Gold,true,true);
+            Label(B.Label,U+38,V-10,16,Text);
+            Label(B.Detail,U+38,V+12,12,Sub);
         }
         else if (Lobby && (I==1||I==2))
         {
@@ -145,7 +146,7 @@ void FOverlay::Front() const
         Label(FString::Printf(TEXT("US   /   SHERMAN    %d/3"),Sim.Raid.Count(false)),U,Y-99,12,Gold,false,true);
         Label(FString::Printf(TEXT("DE   /   DEFENCE    %d/3"),Sim.Raid.Count(true)),U+261,Y-99,12,Gold,false,true);
         Label(!Sim.Raid.Ready()?TEXT("At least one player on each side is needed to start."):
-            Sim.Player().Defender()?TEXT("Launcher, rifle, three shared mines and two 50 mm Pak 38s."):
+            Sim.Player().Defender()?TEXT("One of each role. Any defender can man a Pak 38."):
             TEXT("Every survivor must cross, aboard the Sherman or on foot."),U,Y+196,13,Sim.Raid.Ready()?Ivory:Gold);
     }
     else if (Lobby)
@@ -169,7 +170,7 @@ void FOverlay::Front() const
     else if (Raid)
         Label(TEXT("1-6   POSITION      C   COPY CODE      ESC   LEAVE"),U,Footer,11,Pale,false,true);
     else if (Sim.Page==EPanel::AmbushRole)
-        Label(TEXT("1-4   PICK ROLE      ENTER   CONFIRM      ESC   BACK"),U,Footer,10,Pale,false,true);
+        Label(TEXT("1-6   PICK ROLE      ENTER   CONFIRM      ESC   BACK"),U,Footer,10,Pale,false,true);
     else if (Lobby)
         Label(Sim.Host ? (Sim.Invites.Num()>1 ? TEXT("1-3  SEAT    V  VIEW    A  ADDRESS    C  COPY") :
             TEXT("1-3  SEAT    V  VIEW    C  INVITE    N  DECLINE")) :
@@ -220,14 +221,14 @@ void FOverlay::Briefing() const
     Label(Sim.Online?TEXT("The battle continues while this menu is open."):TEXT("Use AP for armor. HE reaches infantry behind soft cover."),
         X,Y-218,13,Gold,true);
     const TCHAR* Keys[]={TEXT("WASD   /   SPACE"),TEXT("SHIFT   /   C"),TEXT("1   2   3   4"),TEXT("WASD   /   ARROWS"),
-        TEXT("RMB   /   WHEEL"),TEXT("LMB   /   F"),TEXT("B   /   G"),TEXT("J   /   X"),TEXT("O   /   RMB"),TEXT("HOLD  T"),TEXT("N   /   TAB   /   M"),TEXT("ESC")};
+        TEXT("RMB   /   Z"),TEXT("LMB   /   F"),TEXT("B   /   G"),TEXT("J   /   X"),TEXT("O   /   RMB"),TEXT("HOLD  T"),TEXT("N   /   TAB   /   M"),TEXT("CTRL  /  MIDDLE")};
     const TCHAR* Lines[]={TEXT("Drive and steer   /   brake"),TEXT("Slow or fine control   /   centre"),
         Sim.Online && Sim.Team.Count()>1 ? TEXT("V cycles your available stations in station view") : TEXT("Overhead   /   driver   /   gunner   /   commander"),
-        TEXT("Aim in gunner view   /   aim overhead"),TEXT("Orbit in overhead   /   adjust zoom"),TEXT("Fire, or mark through binoculars"),
+        TEXT("Aim in gunner view   /   aim overhead"),TEXT("Driver or gunner .30   /   gunner zoom"),TEXT("Fire, or mark through binoculars"),
         TEXT("Switch AP and HE   /   aim at mark"),TEXT("Mark the sighted point   /   clear mark"),
         TEXT("Hatch   /   binoculars      E   Mount or leave .50"),
         TEXT("Track out? Y to exit, T to refit, 2 to return"),TEXT("Field map   /   instruments   /   sound"),
-        TEXT("Resume")};
+        TEXT("Overhead   /   bow .30 and coaxial .30")};
     for (int I=0;I<UE_ARRAY_COUNT(Keys);++I)
     {
         Label(Keys[I],X-320,Y-172+I*28.,12,Gold,false,true);

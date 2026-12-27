@@ -10,6 +10,7 @@
 #include "IPAddress.h"
 #include "SocketSubsystem.h"
 #include "Engine/NetDriver.h"
+#include "Materials/MaterialInstanceDynamic.h"
 
 using namespace Patrol;
 
@@ -19,6 +20,11 @@ void FPatrolRuntime::Start()
     Ambush::AddBarricades(Land);
     Tank.Place();
     Scenery.Start(Land,Tank);
+    if (auto* Material=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/Patrol/M_Suppression.M_Suppression")))
+    {
+        StressLens=UMaterialInstanceDynamic::Create(Material,&Owner);
+        Owner.Resources.Add(StressLens);
+    }
     Sound.Start(Owner);
     auto* GI=Owner.GetGameInstance<UPatrolInstance>();
     Muted=GI->Silent;
@@ -85,6 +91,7 @@ void FPatrolRuntime::Start()
 void FPatrolRuntime::Reset()
 {
     Roam={};
+    Pressure=PreviousStress=Flinch=0.;
     FollowMan=-1;
     FastForward=false;
     War.Start(Land,Tank,Mission);
@@ -144,7 +151,7 @@ void FPatrolRuntime::View(EPatrolView NewMode)
     ShiftLeft=0.;
     TraverseKeys=ElevationKeys={};
     MountYaw=MountPitch={};
-    Order.spotter.fire=false;
+    Order.spotter.fire=Order.bow=Order.coax=false;
     Glance = GlanceUp = 0.;
     Zoom = 1.;
     Pointing = false;
@@ -165,7 +172,7 @@ void FPatrolRuntime::Input(APlayerController& PC,double Dt)
     const auto Tap = [&](FKey Key) { return PC.WasInputKeyJustPressed(Key); };
     const auto Held = [&](FKey Key) { return PC.IsInputKeyDown(Key); };
     const auto Axis = [&](FKey Positive,FKey Negative) { return double(Held(Positive))-double(Held(Negative)); };
-    Order.spotter.fire=false;
+    Order.spotter.fire=Order.bow=Order.coax=false;
     if (Tap(EKeys::M))
     {
         Muted = !Muted;
@@ -293,7 +300,7 @@ void FPatrolRuntime::Input(APlayerController& PC,double Dt)
         ShiftLeft=Ambush::ChangeSeconds;
         Exerted=Chart=false;
         Order.driver={0.,0.,true};
-        Order.repair=Order.gunner.fire=Order.spotter.fire=false;
+        Order.repair=Order.gunner.fire=Order.spotter.fire=Order.bow=Order.coax=false;
         return;
     }
     if (AtRoof() && Tap(EKeys::O)) Submit(Action::Hatch);
@@ -349,6 +356,8 @@ void FPatrolRuntime::Input(APlayerController& PC,double Dt)
     const bool Letters=AtSight || (!Drive && KeyAim);
     const auto Pressed=[&](FKey K) { return double(Held(K) || Tap(K)); };
     const bool Over=Mode==EPatrolView::Overhead;
+    Order.bow=Drive && ((Mode==EPatrolView::Driver && RightClick) || (Over && Held(EKeys::LeftControl)));
+    Order.coax=Aim && ((AtSight && RightClick) || (Over && Held(EKeys::MiddleMouseButton)));
     const bool LayMG=Roof && (!Over || !RightClick);
     const double MX=MountYaw.Move(DX,LayMG ? Pressed(EKeys::Right)-Pressed(EKeys::Left) : 0.,Dt,Fine,false,Over);
     const double MY=MountPitch.Move(DY,LayMG ? Pressed(EKeys::Up)-Pressed(EKeys::Down) : 0.,Dt,Fine,true,Over);
@@ -455,7 +464,7 @@ void FPatrolRuntime::Input(APlayerController& PC,double Dt)
     else
     {
         if (Wheel) Zoom = Clamp(Zoom*(Wheel>0?2.:.5),1.,4.);
-        if (Tap(EKeys::RightMouseButton)||Tap(EKeys::Z)) Zoom = Zoom>=4. ? 1. : Zoom*2.;
+        if (Tap(EKeys::Z)) Zoom = Zoom>=4. ? 1. : Zoom*2.;
     }
 
     if (Linger>0. && War.mark.time>0. && Aim && !Roof)
@@ -509,8 +518,10 @@ void FPatrolRuntime::ProcessEvent(const Event& Event)
         const int Weapon=ViewingFoot()?(EyeBody().gun>=0 ? Ambush::FirstGun+EyeBody().gun : EyeMan()):-1;
         const bool Own=ViewingFoot() && Fired && Event.index==Weapon;
         const Vec Source=Fired && Event.index>=0 && Event.index<War.count ? War.units[Event.index].Breech() :
-            Event.type==EventType::MachineGun ? War.mg.Muzzle(Tank) : Event.point;
-        Sound.OnFootEvent(Tank,Event,Patrol::View::Metres(Lens.Location),Source,Own);
+            Event.type==EventType::MachineGun ? War.GunMuzzle(Tank,FiredFrom(Event.amount)) : Event.point;
+        const bool SMG=Ambushing && Event.index>=0 && Event.index<Ambush::DefenderCount &&
+            Raid.feet[Event.index].kit==Ambush::Kit::MP40;
+        Sound.OnFootEvent(Tank,Event,Patrol::View::Metres(Lens.Location),Source,Own,SMG);
         if (Event.type==EventType::Repaired) Notice(TEXT("Track fitted. The Sherman can move again."),2.4f);
         if (Servicing() && Event.type==EventType::Wounded && !Event.amount) Notice(TEXT("Under fire   /   taking cover"),2.4f);
         if (Own)
@@ -544,8 +555,8 @@ void FPatrolRuntime::ProcessEvent(const Event& Event)
                 Notice(Event.amount ? TEXT("Opening hatch") : TEXT("Closing hatch"),.57f);
             break;
         case EventType::MachineGun:
-            if (AtRoof()) Shake=std::max(.17,Shake);
-            if (Event.amount==3 && !Ambushing) Notice(TEXT("Infantry hit"),.95f);
+            if (AtRoof() && FiredFrom(Event.amount)==Mount::Roof) Shake=std::max(.17,Shake);
+            if ((Event.amount&3)==3 && !Ambushing) Notice(TEXT("Infantry hit"),.95f);
             break;
         case EventType::SmallArms:
             if (Mode==EPatrolView::Commander)
@@ -594,6 +605,13 @@ void FPatrolRuntime::Advance(double Seconds)
         if (!War.Finished())
         {
             Tank.Tick(Land,Cmd,War.Active()?&War:nullptr);
+            // Keep the range's inert targets and main-gun scoring independent
+            // of the combat simulation. Both secondary guns still work here.
+            if (!War.Active())
+            {
+                War.OperateSecondary(Land,Tank,Mount::Bow,Cmd.bow);
+                War.OperateSecondary(Land,Tank,Mount::Coax,Cmd.coax);
+            }
             for (const Event& What : Tank.events) { ProcessEvent(What); ShareEvent(What); }
         }
         Order.gunner.fire = false;
@@ -609,6 +627,23 @@ void FPatrolRuntime::Camera(double Dt)
     Boom += (BoomDemand-Boom)*K;
     const double Rattle = .006*Clamp((H.rpm-500.)/1300.)*std::sin(Clock*65.);
     const double Kick = Shake*std::sin(Clock*76.);
+    double Stress=0.;
+    if (Page==EPanel::Game && !Out() && !Roam.Active && (!Ambushing || !Raid.Finished()))
+    {
+        if (ViewingFoot()) Stress=EyeBody().shock;
+        else if ((Mode==EPatrolView::Commander && War.Exposed()) || Servicing()) Stress=War.exposedShock;
+    }
+    // React to the arrival of a round, then let the player regain control
+    // independently of the slower recovery of peripheral vision.
+    if (Stress>PreviousStress+.105)
+    {
+        Flinch=std::min(1.,Flinch+1.52*(Stress-PreviousStress));
+        Sound.NearMiss(Stress);
+    }
+    PreviousStress=Stress;
+    Pressure+=(Stress-Pressure)*(1.-std::exp(-Dt*(Stress>Pressure?27.:13.)));
+    Flinch*=std::exp(-Dt*10.);
+    if (Page!=EPanel::Game || Roam.Active || Out()) Pressure=Flinch=0.;
     Vec Eye, Facing;
     double FovY = 45., Tilt = 0.;
     if (Page!=EPanel::Game)
@@ -675,6 +710,7 @@ void FPatrolRuntime::Camera(double Dt)
         Tilt = -std::asin(Clamp(Side.z,-1.,1.))/Deg;
         FovY = 2.*std::atan(std::tan(18.*Deg)/Zoom)/Deg;
     }
+    Tilt+=Flinch*1.54*std::sin(Clock*35.);
     Lens.Location = Patrol::View::Cm(Eye);
     Lens.Rotation = Patrol::View::Axis(Facing).Rotation();
     Lens.Rotation.Roll = Tilt;
@@ -690,11 +726,17 @@ void FPatrolRuntime::Camera(double Dt)
     PP.bOverride_AutoExposureBias = true;
     PP.AutoExposureBias = -.22f;
     PP.bOverride_VignetteIntensity = true;
-    PP.VignetteIntensity = Mode==EPatrolView::Overhead?.34f:.53f;
+    PP.VignetteIntensity = Mode==EPatrolView::Overhead?.34f:.53f+.43f*float(Pressure);
     PP.bOverride_BloomIntensity = true;
     PP.BloomIntensity = .24f;
     PP.bOverride_ColorSaturation = true;
-    PP.ColorSaturation = FVector4(1.,1.,.99,1.09);
+    PP.ColorSaturation = FVector4(1.,1.,.99,1.09-.78*Pressure);
+    PP.WeightedBlendables.Array.Reset();
+    if (StressLens && Pressure>.012)
+    {
+        StressLens->SetScalarParameterValue(TEXT("Pressure"),float(Pressure));
+        PP.WeightedBlendables.Array.Emplace(1.f,StressLens);
+    }
 }
 
 void FPatrolRuntime::TraceSight()
@@ -741,7 +783,7 @@ void FPatrolRuntime::Frame(APlayerController& PC, float Seconds)
     PC.GetViewportSize(W,H);
     if (W>0 && H>0) { Width=W; Height=H; }
     double Dt = Clamp(Seconds,0.,.1);
-    if (AmbushChecking && (Studying() || TestRole==TEXT("Practice") || TestRole==TEXT("Squad"))) Dt=1./60.;
+    if (AmbushChecking && (Studying() || TestRole==TEXT("Practice") || TestRole==TEXT("Squad") || TestRole==TEXT("Roles"))) Dt=1./60.;
     if (Checking)
     {
         if (!CheckDrive(PC)) return;
@@ -821,7 +863,8 @@ void FPatrolRuntime::Frame(APlayerController& PC, float Seconds)
     if (Page==EPanel::Game && !Roam.Active && !OnFoot() && !Servicing() && !MovingSeat() && !Shifting() && !Out()) TraceSight();
     const bool Infantry=ViewingFoot() && Page==EPanel::Game;
     Scenery.Opposition(Land,War,Tank,Mode==EPatrolView::Commander && !Servicing(),Dt,Infantry?EyeMan():Servicing()?-2:-1,
-        Infantry && !Roam.Active && EyeBody().gun>=0 && AimBlend>.18 ? Ambush::FirstGun+EyeBody().gun : -1);
+        Infantry && !Roam.Active && EyeBody().gun>=0 && AimBlend>.18 ? Ambush::FirstGun+EyeBody().gun : -1,
+        Ambushing?&Raid:nullptr);
     Scenery.Update(Land,Tank,Patrol::View::Metres(Lens.Location),Mode==EPatrolView::Overhead && !Servicing(),Dt);
     AmbushVisuals(Dt);
     Sound.Listen(Roam.Active || Infantry || Servicing(),Patrol::View::Metres(Lens.Location));

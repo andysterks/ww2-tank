@@ -79,7 +79,7 @@ public:
     void Reset(const Field& Land);
     void Update(const Field& Land, const Sherman& Tank, Vec Camera, bool Overhead, double Delta);
     void Opposition(const Field& Land, const Battle& War, const Sherman& Tank, bool ObserverView, double Dt,
-        int Operator=-1,int Gun=-1);
+        int Operator=-1,int Gun=-1,const Ambush::State* Raid=nullptr);
     void Roadblock(const Ambush::State* State);
     void Hands(const Ambush::Foot* Body,const FTransform& Camera,const Art::Handling& Motion);
     void EnterSeat(const Sherman& Tank,int From,int To,bool Blocked,double Progress);
@@ -101,11 +101,19 @@ private:
     UProceduralMeshComponent* Flashes = nullptr;
     UProceduralMeshComponent* FallenMesh = nullptr;
     UProceduralMeshComponent* Shards = nullptr;
-    UProceduralMeshComponent* Equipment[5]{};
+    UProceduralMeshComponent* Equipment[int(Ambush::Kit::Glasses)]{};
     UProceduralMeshComponent* Sleeves=nullptr;
     UProceduralMeshComponent* Bulkhead=nullptr;
     UProceduralMeshComponent* Crewman=nullptr;
     UProceduralMeshComponent* Roadside=nullptr;
+    UProceduralMeshComponent *Stuka=nullptr, *Rotor=nullptr, *Bomb=nullptr, *Debris=nullptr, *DroppedTube=nullptr;
+    UProceduralMeshComponent* Terrain[Art::TileRows][Art::TileCols]{};
+    UInstancedStaticMeshComponent* Cover[12]{};
+    struct Displaced { UInstancedStaticMeshComponent* Mesh; int32 Index; FTransform Pose; };
+    TArray<Displaced> Buried;
+    Crater Pit;
+    void Excavate(const Crater& Basin);
+    void AirRaid(const Ambush::State* State);
     UProceduralMeshComponent* Explosives[Ambush::MineCount]{};
     UPointLightComponent* Lamp=nullptr;
     int SeatShown=-1, ItemShown=-1;
@@ -142,6 +150,7 @@ private:
         UInstancedStaticMeshComponent* Pieces[Art::EnemyParts]{};
         Art::Formation Rig;
         Enemy Last;
+        Ambush::Kit Held=Ambush::Kit::Rifle;
         double Embers=0.;
         bool Built=false, Visible=false;
     };

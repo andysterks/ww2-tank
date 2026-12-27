@@ -153,6 +153,7 @@ int Battle::Closest(Vec p) const
 
 void Battle::Start(Field& world, Sherman& tank, Mission choice)
 {
+    world.crater={};
     *this = Battle{};
     mission = choice;
     for (Prop& prop : world.objects)
@@ -340,7 +341,7 @@ void Battle::Prepare(Sherman& tank, Orders& input)
 {
     if (Finished()) { input={}; input.driver.brake=true; input.gunner={tank.gun.bearing,tank.gun.elevation}; return; }
     hatch=Approach(hatch,hatchOpen ? 1. : 0.,Step/HatchSeconds);
-    if (outcome==Outcome::Waiting && (input.gunner.fire || input.driver.throttle || input.driver.steer))
+    if (outcome==Outcome::Waiting && (input.gunner.fire || input.driver.throttle || input.driver.steer || input.bow || input.coax))
         outcome=Outcome::Fighting;
     if (input.shell!=tank.gun.round)
     {
@@ -353,6 +354,7 @@ void Battle::Prepare(Sherman& tank, Orders& input)
     if (mechanic)
     {
         input.driver={0.,0.,true};
+        input.bow=false;
         if (door<0.)
         {
             door=Approach(door,0.,Step);
@@ -363,7 +365,7 @@ void Battle::Prepare(Sherman& tank, Orders& input)
         else repair=0.;
     }
     else if (input.repair && damage && !(damage&TrackFault) && sinceHit>5. && std::abs(tank.hull.speed)<.12 &&
-        !input.driver.throttle && !input.driver.steer && !input.gunner.fire)
+        !input.driver.throttle && !input.driver.steer && !input.gunner.fire && !input.bow && !input.coax)
     {
         repair+=Step;
         input.driver.brake=true;
@@ -394,6 +396,66 @@ static bool Shielded(const Field& world, Vec burst, Vec target)
         skip[n]=hit.index;
     }
     return true;
+}
+
+void Battle::PassingFire(const Field& world,const Sherman& tank,Vec start,Vec end,bool fromSherman,
+                         double intensity,double radius,bool sustained)
+{
+    const Vec v=end-start;
+    const double length2=v.Dot(v);
+    const auto& h=tank.hull;
+    const auto expose=[&](Vec ear,double& stress) {
+        const double u=length2>.0001?Clamp((ear-start).Dot(v)/length2):0.;
+        const Vec point=start+v*u;
+        const double distance=(ear-point).Length();
+        if (distance>=radius) return;
+        // Test from just before the impact, so the far face of a log,
+        // gun shield or hull really protects someone behind it.
+        const Vec probe=point-v*std::min(u,.081/std::max(.001,std::sqrt(length2)));
+        double gain=1.-Smooth(.28,radius,distance);
+        if (Shielded(world,probe,ear)) return;
+        const Vec local=h.Inverse(probe-h.position), ray=h.Inverse(ear-probe);
+        double t=1.;
+        if (CutBox(local,ray,{},0.,2.91,1.43,.13,1.77,t) ||
+            CutBox(local,ray,{RingX,0.,0.},tank.gun.bearing,1.27,1.10,1.77,2.78,t)) gain*=.08;
+        if (mission==Mission::Ambush) for (int i=6;i<count;++i)
+        {
+            const auto& gun=units[i];
+            if (gun.Up() && gun.kind==Unit::Pak38 &&
+                CutBox(probe,ear-probe,gun.p+Direction(gun.aim)*.28,gun.aim,.14,.92,.47,1.38,t)) gain*=.22;
+        }
+        // One shell sampled over multiple ticks must not count as a burst.
+        const double push=gain*intensity;
+        stress=sustained?std::max(stress,push):Clamp(stress+push*(1.-.26*stress));
+    };
+    if (!fromSherman)
+    {
+        if (Exposed()) expose(CommanderEye(tank),exposedShock);
+        else if (WorkingOutside()) expose(servicePoint+Vec{0,0,1.05},exposedShock);
+    }
+    for (int i=0;i<count;++i)
+    {
+        const auto& man=units[i];
+        if (!man.Up() || man.tanker==fromSherman) continue;
+        if (man.kind==Unit::Gun88)
+        {
+            // Either surviving loader can be pinned, but one passing
+            // round should only add pressure to the gun crew once.
+            double level=pressure[i];
+            for (int j=0;j<2;++j) if (man.members&(1<<j))
+            {
+                double member=pressure[i];
+                expose(man.Soldier(j)+Vec{0,0,1.06},member);
+                level=std::max(level,member);
+            }
+            pressure[i]=level;
+            continue;
+        }
+        if (man.kind!=Unit::Rocket) continue;
+        const Vec head=man.p+Direction(man.aim).Right()*man.lean+
+            Vec{0,0,man.prone?.34:man.Low()?.92:1.43};
+        expose(head,pressure[i]);
+    }
 }
 
 Burst Battle::Impact(const Field& world, Sherman& tank, const Contact& hit)
@@ -510,10 +572,17 @@ Burst Battle::Incoming(Sherman& tank, const Enemy& source, Vec hit, Vec velocity
     if (source.kind!=Unit::Pak38 && Exposed() && turret && (hit-CommanderEye(tank)).Length()<(plate.through ? 1.88 : .94))
         LoseCommander(tank,hit);
     const double yaw=std::atan2(-velocity.y,-velocity.x);
-    if (low) { damage|=TrackFault; repair=sinceHit=0.; }
+    // The track guard and upper edge can catch a grazing rocket. Break
+    // the links only on a square, penetrating strike into the running gear.
+    const Vec approach=h.Inverse(velocity)*(1./std::max(.01,velocity.Length()));
+    const bool direct=plate.through && local.z>=.14 && local.z<=.815 &&
+        (std::abs(local.x)>2.88 ? std::abs(approach.x)>.69 && std::abs(std::abs(local.y)-TrackHalf)<.192 :
+        std::abs(approach.y)>.67);
+    const bool broken=low && (mission!=Mission::Ambush || direct);
+    if (broken) { damage|=TrackFault; repair=sinceHit=0.; }
     if (!plate.through)
     {
-        tank.events.push_back({EventType::Deflect,hit,-1,yaw,low?TrackFault:0});
+        tank.events.push_back({EventType::Deflect,hit,-1,yaw,broken?TrackFault:0});
         return Burst::Ricochet;
     }
     if (turret) damage|=TraverseFault;
@@ -592,6 +661,7 @@ void Battle::Fly(Field& world, Sherman& tank, Enemy& bot)
         if (CutBox(start,v,center,man.aim,man.prone?.91:.24,.24,0.,man.prone?.49:man.Low()?1.13:1.77,nearest))
             walker=&man;
     }
+    PassingFire(world,tank,start,start+v*nearest,false,.62,4.7,true);
     if (hit || blocked || person || walker)
     {
         bot.inFlight=false;
@@ -640,6 +710,7 @@ void Battle::RifleShot(const Field& world,Sherman& tank,int index,Vec from,Vec a
     const bool hit=!crew && Exposed() && CutBox(p,v,eye,tank.gun.bearing,.194,.224,
         std::max(-.42,CupolaHeight+.13-eye.z),.14,t);
     const Vec end=from+ray*t;
+    PassingFire(world,tank,from,end,crew,.35,3.15);
     int wound=0;
     if (!hit && cover.actor>=0 && (end-cover.point).Length()<.001)
     {
@@ -705,6 +776,7 @@ void Battle::Suppress(const Field& world, Sherman& tank, int index)
     const bool hit=CutBox(start,ray,at,tank.gun.bearing,.17,.203,
         exposedDriver?-.72:std::max(-.39,CupolaHeight+.13-at.z),.149,limit);
     const Vec end=muzzle+(target-muzzle)*limit;
+    PassingFire(world,tank,muzzle,end,false,rifle?.35:.42,rifle?3.15:3.8);
     tank.events.push_back({EventType::SmallArms,end,index,bot.aim});
     if (hit && exposedDriver)
     {

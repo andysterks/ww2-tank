@@ -9,6 +9,13 @@ void Squad::Start(uint32_t seed,int station)
     auto& s=match.state;
     match.Command(s.host,s.revision,Action::Start);
     human=s.AtRole(station>=0 && station<3?station:3);
+    // Preserve pawn identities, radio orders and planning positions when
+    // choosing a different specialist. Otto takes the launcher if needed.
+    const auto duty=TankSide() || station==-2?Specialty::Engineer:
+        station==-3?Specialty::Scout:Specialty::AntiTank;
+    match.Assign(0,duty);
+    match.Assign(1,duty==Specialty::AntiTank?Specialty::Engineer:Specialty::AntiTank);
+    match.Assign(2,duty==Specialty::Scout?Specialty::Engineer:Specialty::Scout);
     dice.seed=s.seed^0x6d467441u;
     // The first defender starts by the near gun. The other two are
     // a short run from the trail.
@@ -29,6 +36,19 @@ void Squad::Start(uint32_t seed,int station)
     Plan(1,std::max(first+27.,dice.Range(116.,135.)));
     Plan(2,match.war.units[FirstGun+1].road,true);
     if (TankSide()) Plan(0,first,true);
+    for (int id=TankSide()?0:1;id<DefenderCount;++id)
+    {
+        auto& mate=defenders[id];
+        if (s.feet[id].specialty==Specialty::Engineer)
+        {
+            const double road=first+(id==0?-6.:id==1?16.:19.);
+            mate.trap=Route(road,(id==1?-1.:1.)*TrackHalf);
+            mate.plantUntil=215;
+        }
+        // A scout needs a line of sight long before the far gun. Watch
+        // the approach from cover, then retire to that emplacement.
+        if (s.feet[id].specialty==Specialty::Scout) Plan(id,first-17.);
+    }
 }
 
 void Squad::SkipBriefing()

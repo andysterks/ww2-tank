@@ -10,21 +10,29 @@ Choose a station from the role menu. The road map hides the defending infantry, 
 
 | Role | Your controls | Your teammates |
 | --- | --- | --- |
-| Driver (2) | Drive with **WASD**, brake with **Space** and hold **Shift** to creep. | The commander scans, marks threats and uses the .50. The gunner fires the cannon. |
-| Gunner (3) | Aim with **WASD**, hold **Shift** to fine tune, press **G** to align with a mark and fire with **LMB**. | The driver follows the road and responds to attacks. The commander watches for threats and helps cover you. |
+| Driver (2) | Drive with **WASD**, brake with **Space** and hold **Shift** to creep. Hold **right click** for the forward .30. | The commander scans, marks threats and uses the .50. The gunner fires the cannon. |
+| Gunner (3) | Aim with **WASD**, hold **Shift** for fine aim and press **G** to align with a mark. Left click fires the cannon. Hold **right click** for the coaxial .30. Zoom with **Z** or the wheel. | The driver follows the road and responds to attacks. The commander watches for threats and helps cover you. |
 | Commander (4) | Use **F** to request a single round at a fixed position or **X** to clear it. **O** opens the hatch. **E** mounts the .50. Use **J** to mark while mounted. | The driver follows the road. The gunner engages visible threats and prioritizes your mark when the gun has a clear shot. |
 
 **F1** orders a computer driver to stop. Press it again to continue. Press **Y** to leave a stationary Sherman and **2**, **3** or **4** to board a vacant station. The crew waits while you are outside.
 
-If a track breaks, the computer driver climbs out to repair it. Cover him until he boards. If you take the wheel during the repair, hold still so he can climb into a vacant station. If you leave him behind, he heads for the flags on foot. When you start as driver, you can climb out and hold **T** beside the damaged track to fix it yourself.
+If a track breaks, cover the crew member who goes out to fix it. The computer crew listens for nearby movement and waits after losing a repairer. If only one computer crew member remains in an immobilized Sherman, he heads for the flags on foot. If you take the wheel during a repair, hold still so the mechanic can climb back in. To fix the track yourself, climb out and hold **T** beside the damaged track.
 
 **F5** retries the same layout and **F6** gives you a new one. Both keep your original role. If you die, press **V** to follow another survivor and **Space** to switch between normal and 4× playback.
 
 ## Defend with a computer squad
 
-Choose **Infantry (1)** to defend on foot with Otto and Emil against a computer-controlled Sherman.
+Pick a specialist to defend on foot against the Sherman. Otto and Emil take the other two roles. In an online lobby, each role is available to one player.
 
-Otto covers the bend. Emil takes the forest route to the second Pak 38. You can take the first gun or move up with your squad. Press **N** to check their positions and planned destinations. **Enter** skips the briefing and preserves the 15-second deployment and full three-minute race.
+| Role | Solo key | Lobby key | Equipment |
+| --- | --- | --- | --- |
+| Anti-tank | 1 | 4 | Rifle and a Panzerschreck with three rockets. A teammate can recover a dropped launcher with **X**. |
+| Engineer | 5 | 5 | Rifle and three mines. Select a mine with **3**, crouch and hold left click to plant it. |
+| Scout | 6 | 6 | MP 40, binoculars and one Stuka strike per round. |
+
+As scout, press **B** to raise your binoculars. Left click to share a sighting for six seconds. Once the race begins, aim at a spot at least 11 metres away and hold **G** for **1.15 seconds**. Release early to cancel. The bomb hits **5.5 seconds after confirmation**, about **6.65 seconds from the initial keypress**. The pilot targets the spot you aimed at when you started the call. Aim ahead of a moving tank. The crater slows the Sherman for the rest of the round. Press **B** to return to your MP 40.
+
+Any defender can man a Pak 38. Press **N** to check your teammates' positions and planned destinations. **Enter** skips the briefing and preserves the 15-second deployment and full three-minute race.
 
 | Key | Squad order |
 | --- | --- |
@@ -76,13 +84,17 @@ Leaving the room costs your life. Dead players wait for the result without a spe
 | Shift, Q / E | Shift stands you up from a crouch and sprints forward. Use Q and E to lean. |
 | C, Z | Toggle crouch or prone. |
 | Space | Jump. Face a stopped or crawling tank at close range to pull yourself onto it. Face the turret and press again to climb higher. Use Z to crawl. |
-| 1 | Panzerschreck. Three rockets. Stand or kneel, shoulder the launcher and fire. |
-| 2 | Bolt-action rifle. Use the iron sights to aim at an exposed commander. |
-| 3 | Mine. The team shares three. Crouch, stop and hold left click for 2.65 seconds. Release or move to cancel. |
+| 1 | Select the Panzerschreck if you carry it. Stand or kneel, shoulder the launcher and fire. |
+| 2 | Select your personal weapon. |
+| 3 | Engineer mine. Crouch, stop and hold left click for 2.65 seconds. Release or move to cancel. |
+| X | Recover a dropped launcher with its remaining ammunition or retrieve a mine as engineer. |
+| B, G | Scout binoculars and radio call. Hold G while looking through the binoculars to request the strike. |
 | Hold right click | Aim down sights. Add Shift to steady the weapon until you need to breathe. |
 | Left click, R | Fire, reload. Switching weapons takes time. |
 | F | Man or leave an available Pak 38 as a defender. Hold right click to use the scope. |
 | H / Esc, Tab, M | Controls, toggle instruments, toggle sound. Online matches keep running. |
+
+Incoming fire can blur your peripheral vision and shake your aim even when it misses. Get behind solid cover and let your aim settle.
 
 Mines arm in two seconds. Stay clear of the start and checkpoint, and leave at least 4.5 metres between mines. A mine must go under a track. A nearby HE blast or a direct AP hit can set it off first.
 

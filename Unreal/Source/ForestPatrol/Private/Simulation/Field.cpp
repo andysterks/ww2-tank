@@ -81,6 +81,7 @@ int Field::Add(Kind kind, double x, double y, double yaw, double scale)
 
 void Field::Generate()
 {
+    crater={};
     objects.clear();
     targets.clear();
     for (auto& cell : cells) cell.clear();
@@ -187,13 +188,13 @@ Contact Field::Trace(Vec from, Vec to, std::span<const int> ignored) const
     {
         double hi = static_cast<double>(n) / count;
         const Vec p = from + ray * hi;
-        if (p.z > Height(p.x, p.y)) continue;
+        if (p.z > Elevation(p)) continue;
         double lo = static_cast<double>(n - 1) / count;
         for (int it = 0; it < 8; ++it)
         {
             const double t = .5 * (lo + hi);
             const Vec mid = from + ray * t;
-            if (mid.z > Height(mid.x, mid.y)) lo = t;
+            if (mid.z > Elevation(mid)) lo = t;
             else hi = t;
         }
         nearest = hi;

@@ -84,6 +84,25 @@ struct Contact
     int part = 0;
 };
 
+// The bomb changes the local height field, including collision and the
+// suspension samples. Keep it per arena, so another room is unaffected.
+struct Crater
+{
+    static constexpr double Radius=5.8;
+    Vec center{};
+    bool active=false;
+    double Offset(Vec p) const
+    {
+        if (!active || (p-center).FlatSq()>=Square(Radius)) return 0.;
+        const double r=std::sqrt((p-center).FlatSq());
+        return -1.52*(1.-Smooth(.28,4.38,r))+.32*Smooth(3.35,4.44,r)*(1.-Smooth(4.44,Radius,r));
+    }
+    double Drag(Vec p) const
+    {
+        return active ? 1.-Smooth(1.42,5.17,std::sqrt((p-center).FlatSq())) : 0.;
+    }
+};
+
 class Field
 {
     // Each object is indexed once, at its base. Include its maximum overhang
@@ -95,6 +114,9 @@ class Field
 public:
     std::vector<Prop> objects;
     std::vector<int> targets;
+    Crater crater;
+    double Elevation(Vec p) const { return Height(p.x,p.y)+crater.Offset(p); }
+    Vec Ground(Vec p) const { return {p.x,p.y,Elevation(p)}; }
 
     template<class F> void Nearby(Vec p, double range, F visit) const
     {

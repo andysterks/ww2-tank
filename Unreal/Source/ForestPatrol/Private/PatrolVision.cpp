@@ -93,8 +93,9 @@ void FOverlay::Station() const
             X+350.,B-12,15,Marking,true,true);
         Label(FString::Printf(TEXT("HULL   %03d / %03d"),War.health,MaxHealth),
             X+350.,B+17,11,War.health>65?Brass:Warn,true,true);
-        Label(Sim.Watching()?TEXT("Commander lost   /   V  Change spectator view"):
-            TEXT("WASD  Drive     Space  Brake     H  Controls"),X,B+29.,11,Marking,true,true);
+        Label(Sim.Watching()?FString(TEXT("Commander lost   /   V  Change spectator view")):
+            War.bow.loading>0.?FString::Printf(TEXT("BOW .30    /    NEW BELT   %.1f s"),War.bow.loading):
+            FString::Printf(TEXT("WASD  DRIVE    SPACE  BRAKE    RMB  BOW .30   %03d"),War.bow.rounds),X,B+29.,11,Marking,true,true);
         if (War.damage)
         {
             const TCHAR* Part=(War.damage&TrackFault)?TEXT("Track"):(War.damage&EngineFault)?TEXT("Engine"):TEXT("Turret");

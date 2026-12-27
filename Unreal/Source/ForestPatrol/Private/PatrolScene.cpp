@@ -78,7 +78,10 @@ void Scene::Populate(const Field& Land)
 {
     for (int Row=0; Row<Art::TileRows; ++Row)
         for (int Col=0; Col<Art::TileCols; ++Col)
-            DrawMesh(Procedural(SurfaceType::Floor),Art::Terrain(Col,Row));
+        {
+            Terrain[Row][Col]=Procedural(SurfaceType::Floor);
+            DrawMesh(Terrain[Row][Col],Art::Terrain(Col,Row));
+        }
 
     Objects.SetNum(int32(Land.objects.size()));
     // Preserve the simulation's stable obstacle IDs even when one tree has
@@ -116,6 +119,7 @@ void Scene::Populate(const Field& Land)
         {
             const auto Model = Group == 0 ? Art::GrassTuft(Variant) : Group == 1 ? Art::FlowerPatch(Variant) : Art::Pebbles(Variant);
             auto* Component = Batch(Model,Group==0 ? SurfaceType::Grass : SurfaceType::Solid,false,Group==0 ? 61. : 43.);
+            Cover[Group*4+Variant]=Component;
             Component->SetCastShadow(false);
             TArray<FTransform> Poses;
             for (size_t I=Variant; I<Groups[Group].size(); I+=4)
@@ -267,6 +271,8 @@ void Scene::Uncover(const Field& Land, Vec Position, Vec Camera, bool Overhead, 
 
 void Scene::Update(const Field& Land, const Sherman& Tank, Vec Camera, bool Overhead, double Delta)
 {
+    if (Pit.active!=Land.crater.active || (Land.crater.active && (Land.crater.center-Pit.center).FlatSq()>.00001))
+        Excavate(Land.crater);
     Interior=!Overhead;
     const Chassis& H = Tank.hull;
     Owner.SetActorLocationAndRotation(Cm(H.position),FRotator(H.pitch.value/Deg,H.yaw/Deg,H.roll.value/Deg),false,nullptr,ETeleportType::TeleportPhysics);

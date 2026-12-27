@@ -31,6 +31,7 @@ void Practice::Start(uint32_t layout,int role)
     match.Join();
     match.Command(Observer,s.revision,Action::Choose,{2.});
     match.Command(0,s.revision,Action::Start);
+    s.range=true;
     auto& war=match.war;
     auto& tank=match.tank;
     auto& man=war.units[0];

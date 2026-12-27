@@ -8,7 +8,7 @@ Use Alt + Enter to toggle fullscreen. You do not need Unreal Editor.
 Share https://tanks.sterkowitz.com/download with friends.
 
 AMBUSH WITH A COMPUTER SQUAD
-Choose Solo mission, then Ambush vs computer. Pick Infantry or a Sherman
+Choose Solo mission, then Ambush vs computer. Pick a defender or a Sherman
 station. Two computer teammates fill the other positions on your side.
 Press Enter to skip the map briefing. The defenders get 15 seconds to
 deploy, then the Sherman has three minutes to reach the checkpoint.
@@ -16,9 +16,10 @@ N shows the field map. H or Esc pauses the match and shows controls.
 F5 retries the same layout. F6 picks another. Both keep your chosen role.
 
 SHERMAN
-2   Driver      WASD drives. Space brakes. Your crew handles both guns.
+2   Driver      WASD drives. Space brakes. RMB fires the forward .30.
 3   Gunner      WASD aims the cannon. Hold Shift for fine aim. G aligns
                 with a crew mark. LMB fires. B switches HE and AP.
+                Hold RMB to fire the coaxial .30. Z or wheel zooms.
 4   Commander   Look with the mouse. F requests one round at a mark.
                 X cancels. O opens the hatch. E mounts the .50 cal.
                 Hold LMB to fire bursts. J marks while on the gun.
@@ -27,9 +28,17 @@ If you climb out, they wait for you. Surviving crew must all finish.
 If you take the wheel while the driver fixes a track, wait until the
 boarding countdown ends. He'll climb into a free seat.
 
-INFANTRY
-1   Defend on foot with Otto and Emil against a Sherman that fires back.
-Otto covers the bend. Emil takes the trail to the second Pak 38.
+DEFEND WITH OTTO AND EMIL
+1   Anti-tank   Rifle and one Panzerschreck with three rockets.
+5   Engineer    Rifle and three mines. Press 3, crouch and hold LMB.
+6   Scout       MP 40, binoculars and one Stuka strike per round.
+The other two soldiers take the remaining jobs. Press X near a fallen
+launcher to pick it up with its remaining rockets. Anyone can man a Pak.
+As scout, press B to raise binoculars. Click to mark a sighting for six
+seconds. Once the race starts, look at ground or a target at least 11 m
+away. Hold G for 1.15 seconds to commit a strike. Release early to cancel.
+The siren gives 5.5 seconds of warning. The bomb hits the original spot.
+Its crater slows tracks for the rest of the round. B returns to the MP 40.
 N shows your location and your squad's destinations on the field map.
 F1 sends a teammate to cover the area you aim at. F2 orders a fallback.
 F3 restores the squad's plan. Each soldier has one life.
@@ -48,7 +57,8 @@ H or Esc pauses practice. Press Enter to retry after a casualty.
 AMBUSH FOR TWO TO SIX
 Select Create Ambush. Press C to copy the code. Friends choose Join crew,
 paste with Ctrl + V and press Enter. In the lobby choose 1-3 for the
-Sherman or 4-6 for infantry. You need one player on each side. The host
+Sherman, 4 for anti-tank, 5 for engineer or 6 for scout.
+You need one player on each side. The host
 selects Start Ambush. This mode uses first person only.
 
 Both teams get 30 seconds with their own map. Defenders can see their
@@ -76,13 +86,18 @@ Shift          Sprint                Q / E        Lean left or right
                Shift stands you up from a crouch unless aiming or busy.
 C / Z          Crouch / prone        N            Field map
 Space          Jump or pull yourself onto a stopped or crawling Sherman
-1 / 2 / 3      Defender launcher / rifle / mine
+1 / 2 / 3      Launcher if carried / personal weapon / engineer mine
+X              Recover launcher or pick up a mine as engineer
+B / G          Scout binoculars / hold to radio a strike
 Hold RMB       Aim down sights       RMB + Shift  Steady your aim
 Left click     Fire                  R            Reload
 F              Man or leave a nearby Pak 38. Hold RMB for the sight.
 Shoulder the launcher while standing or kneeling before firing. Use the
 rifle against a commander above the hatch. For a mine, crouch, stay still
-and hold left click for 2.65 seconds. Three mines are shared by the team.
+and hold left click for 2.65 seconds. Practice lets you try both the
+launcher and mines. In a match, each defender has one specialty.
+Near misses cause a flinch. Repeated fire blurs peripheral vision and
+shakes your aim. Duck behind solid cover and wait for your sight to clear.
 
 ONLINE CO-OP FOR TWO OR THREE
 Use the same Windows release. Select Create online crew. Press C to copy
@@ -148,7 +163,8 @@ WASD           Drive or aim in sight  Arrow keys   Aim overhead
 Space          Brake                  Shift        Slow drive or fine aim
 Mouse          Look or aim roof gun  Left click   Fire, or mark in optics
 Right drag     Orbit overhead         Wheel        Zoom
-Right click    Zoom in optics         F            Fire or mark
+Hold RMB       Bow or coaxial .30     Z            Gunner zoom
+Ctrl / middle  Bow / coax overhead   F            Fire or mark
 O              Commander hatch        RMB or Z     Binoculars outside
 E              Mount / dismount roof gun
 1  2  3  4     Overhead, driver, gunner and commander in solo combat

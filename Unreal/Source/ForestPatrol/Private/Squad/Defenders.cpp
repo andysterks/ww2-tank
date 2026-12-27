@@ -48,6 +48,34 @@ Vec ApproachGun(const Match& m,int emplacement)
     }
     return gun.p-Direction(gun.aim)*2.45;
 }
+
+// A long view over the approach gives the radio operator time to send a
+// report and pull back. Seek a clear kneeling sight line and low concealment.
+Vec Lookout(const Match& m,double road,Vec fallback)
+{
+    Vec best=fallback;
+    double lowest=1.e5;
+    for (int n=0;n<136;++n)
+    {
+        const Vec p=Route(road-7.+(n%17),((n/17)%2 ? -1.:1.)*(3.38+.97*(n/34)));
+        if (!ClearGround(m.land,p,.53)) continue;
+        double cost=std::abs(n%17-7)*.12;
+        bool inside=false;
+        m.land.Nearby(p,4.,[&](int,const Prop& prop) {
+            if ((p-prop.base).FlatSq()<Square(prop.radius+.85)) inside=true;
+        });
+        if (inside) continue;
+        for (double dist:{22.,38.,56.,69.})
+        {
+            const Vec watch=Lane(road-dist)+Vec{0,0,1.45};
+            for (double u:{-.7,0.,.7})
+                if (m.land.Trace(p+Vec{0,u,EyeCrouch},watch).hit) cost+=7.;
+            if (!m.land.Trace(p+Vec{0,0,.36},watch).hit) cost+=.46;
+        }
+        if (cost<lowest) { best=p; lowest=cost; }
+    }
+    return best;
+}
 }
 
 void Squad::Plan(int id,double sector,bool useGun)
@@ -60,6 +88,8 @@ void Squad::Plan(int id,double sector,bool useGun)
     const Vec origin=mate.ordered?mate.order:Route(mate.sector,side*dice.Range(5.,8.1));
     mate.position=useGun?ApproachGun(match,id==0?0:1):
         Nest(match,origin,mate.watch,mate.ordered?3.8:8.,defenders[id==1?2:1].position);
+    if (!mate.ordered && !useGun && !match.state.air.Spent() &&
+        match.state.feet[id].specialty==Specialty::Scout) mate.position=Lookout(match,mate.sector,mate.position);
     mate.march.Reset();
     mate.shotsAtPost=0;
     mate.duty=Duty::Moving;
@@ -84,6 +114,7 @@ int Squad::Order(Directive directive,Vec point)
         mate.ordered=directive==Directive::Cover;
         if (mate.ordered)
         {
+            mate.plantUntil=mate.radioUntil=-1;
             mate.order=point;
             Plan(id,RoadAt(point));
             return id;
@@ -127,6 +158,7 @@ void Squad::Defend(int id)
     const bool atPost=(mate.position-man.p).FlatSq()<Square(mate.gun?.55:1.16);
     if (now%10==id)
     {
+        if (!mate.seen && !mate.ordered && s.Marked()) mate.watch=s.spot+Vec{0,0,1.2};
         // An engine can draw attention up close, but only a clear line
         // from the soldier's own eyes can supply a firing solution.
         const bool aware=range<37. || std::abs(Wrap(Heading(center-eye)-f.yaw))<1.28;
@@ -159,7 +191,7 @@ void Squad::Defend(int id)
         match.Move(slot,s.revision,input);
         return;
     }
-    if (mate.gun && !mounted && !f.Busy() && s.NearGun(match.war,id)==emplacement)
+    if (mate.gun && !mounted && !f.Busy() && mate.plantUntil==-1 && s.NearGun(match.war,id)==emplacement)
     {
         command(Action::UseGun);
         if (f.task==Task::Mount) mate.duty=Duty::Gun;
@@ -169,16 +201,25 @@ void Squad::Defend(int id)
         match.Move(slot,s.revision,input);
         return;
     }
+    if (f.shock>.54 && !mounted && !f.Busy() && !f.radio)
+    {
+        // Drop behind cover, keep the last sighting, wait for a gap.
+        posture(Stance::Prone);
+        mate.duty=Duty::Covering;
+        mate.shelter=now+85;
+        match.Move(slot,s.revision,input);
+        return;
+    }
     // Switch to a rifle for dismounted crew and exposed repairmen. A
     // mechanic is only a target if actually visible beyond the hull.
     Vec infantry{};
     bool rifle=false;
-    if (!mounted && s.Fighting() && (now%10==id || f.kit==Kit::Rifle))
+    if (!mounted && s.Fighting() && (now%10==id || Firearm(f.kit)))
     {
         for (int j=DefenderCount;j<Capacity;++j)
         {
             const Enemy& crew=match.war.units[j];
-            if (!crew.Up() || (crew.p-eye).FlatSq()>Square(54.)) continue;
+            if (!crew.Up() || (crew.p-eye).FlatSq()>Square(f.specialty==Specialty::Scout?33.:54.)) continue;
             const Vec p=crew.p+Vec{0,0,crew.Low()?.78:1.13};
             const Vec v=p-eye;
             const double t=Clamp((hull.position-eye).Dot(v)/std::max(1.,v.Dot(v)));
@@ -188,22 +229,28 @@ void Squad::Defend(int id)
             rifle=true;
             break;
         }
-        if (!rifle && !f.rockets && match.war.Exposed() && visible)
+        if (!rifle && !f.rockets && match.war.Exposed() && visible &&
+            range<(f.specialty==Specialty::Scout?24.:49.))
         {
             infantry=match.war.CommanderEye(match.tank);
             rifle=!match.land.Trace(eye,infantry).hit;
         }
     }
+    if (!mounted && Specialist(id,input,visible,rifle))
+    {
+        match.Move(slot,s.revision,input);
+        return;
+    }
     if (!mounted && !f.Busy() && (rifle || visible))
     {
-        const Kit want=rifle||!f.rockets?Kit::Rifle:Kit::Launcher;
+        const Kit want=rifle||!f.rockets?f.Personal():Kit::Launcher;
         if (f.kit!=want) command(Action::Equip,int(want));
         if (f.kit==Kit::Launcher ? !f.loaded : !f.rounds) command(Action::Reload);
     }
 
     const bool inArc=!mounted || std::abs(Wrap(Heading(center-eye)-pak.yaw))<.887;
     const bool rocket=!mounted && !rifle && f.kit==Kit::Launcher && f.rockets;
-    const bool shot=rifle || (visible && inArc && range>5.3 && (mounted ? range<77. : rocket && range<36.));
+    const bool shot=(rifle && Firearm(f.kit)) || (visible && inArc && range>5.3 && (mounted ? range<77. : rocket && range<36.));
     const bool duck=!mounted && mate.shelter>0 && now<mate.shelter && !rifle;
     if (shot && !duck && (mounted || !mate.gun || range<19.))
     {
@@ -221,7 +268,8 @@ void Squad::Defend(int id)
         const bool lined=std::abs(Wrap(Heading(v)-f.yaw))<(rifle?.008:.018) &&
                          std::abs(pitch-f.pitch)<(rifle?.007:.012);
         if (lined && !f.Busy() && f.ads>.95 && !f.running && !source.inFlight && source.reload<=0. &&
-            !f.delay && now-mate.contact>(mounted?143:104) && f.shock<.49 && !match.land.Trace(eye,aim).hit)
+            !f.delay && now-mate.contact>(mounted?143:104) && f.shock<.49 && !match.land.Trace(eye,aim).hit &&
+            (mounted || f.kit!=Kit::MP40 || (now-mate.contact-104)%129<53))
         {
             match.Move(slot,s.revision,input);
             const int before=source.shots;

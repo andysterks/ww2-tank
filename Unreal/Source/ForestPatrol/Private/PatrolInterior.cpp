@@ -15,6 +15,18 @@ void Scene::Roadblock(const Ambush::State* State)
         DrawMesh(Roadside,Art::Waymarkers());
     }
     Roadside->SetVisibility(State!=nullptr);
+    AirRaid(State);
+    if (State && State->launcher.rounds)
+    {
+        if (!DroppedTube)
+        {
+            DroppedTube=Procedural(Art::SurfaceType::Paint);
+            DrawMesh(DroppedTube,Art::Equipment(Ambush::Kit::Launcher));
+        }
+        DroppedTube->SetVisibility(true);
+        DroppedTube->SetWorldTransform(Transform({State->launcher.p+Vec{0,0,.195},.71,.022,-1.37}));
+    }
+    else if (DroppedTube) DroppedTube->SetVisibility(false);
     for (int I=0;I<Ambush::MineCount;++I)
     {
         auto*& Device=Explosives[I];
@@ -38,7 +50,7 @@ void Scene::Roadblock(const Ambush::State* State)
 
 void Scene::Hands(const Ambush::Foot* Body,const FTransform& Camera,const Art::Handling& Motion)
 {
-    const int Item=Body && Body->gun<0 ? int(Body->kit) : -1;
+    const int Item=Body && Body->gun<0 && Body->kit!=Ambush::Kit::Glasses ? int(Body->kit) : -1;
     if (ItemShown>=0 && ItemShown!=Item)
     {
         Equipment[ItemShown]->SetVisibility(false);
@@ -128,6 +140,8 @@ void FPatrolRuntime::AmbushVisuals(double Dt)
 {
     using namespace Patrol;
     const bool Active=Ambushing && Page==EPanel::Game;
+    Sound.Dive(Active && Raid.air.Spent() && !Raid.Finished()?(Raid.ticks-Raid.air.called)*Step:-1.,
+        !ViewingFoot() && !AtRoof());
     Scenery.Roadblock(Active?&Raid:nullptr);
     const bool Held=Active && ViewingFoot() && (!Out() || SpectatingSquad()) &&
         !Raid.Finished() && !MovingSeat() && !Raid.Briefing();

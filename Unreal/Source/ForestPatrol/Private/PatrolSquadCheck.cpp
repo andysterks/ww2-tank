@@ -18,6 +18,117 @@ bool FPatrolRuntime::SquadCheck(APlayerController& PC)
     auto press=[&](int tick,FKey key,int duration=1) {
         if (T==tick || T==tick+duration) TestKey(PC,key,T==tick);
     };
+    if (TestRole==TEXT("Roles"))
+    {
+        if (T==15 || T==910)
+        {
+            if (T>15) GoHome(PC);
+            Activate(PC,0);
+            Activate(PC,3);
+        }
+        if (T==21) Capture(TEXT("Roles-Menu.png"));
+        press(25,EKeys::Six);
+        press(915,EKeys::Five);
+        if (T==30 || T==921)
+        {
+            if (!Bots || !Drill || !OnFoot())
+            {
+                TestReport(false,TEXT("failed to join specialist"));
+                return false;
+            }
+            Drill->seed=2;
+            StartPractice(true);
+            Expect(Raid.Briefing() && Soldier().specialty==(T==30?Specialty::Scout:Specialty::Engineer) &&
+                Raid.feet[1].specialty==Specialty::AntiTank,TEXT("selected specialty persists on matching layout"));
+        }
+        if (T==37) Capture(TEXT("Roles-Brief.png"));
+        if (T==45 || T==930)
+        {
+            // Keep this input and optics check independent of approach speed.
+            auto& Match=Drill->match;
+            Tank.Place(Route(320.),RouteHeading(320.));
+            War.outcome=Outcome::Fighting;
+            Bots->hold=true;
+            Match.state.ready=0;
+            War.units[0].p=Route(36.);
+            FootInput.yaw=RouteHeading(36.);
+            FootInput.pitch=-.097;
+            PracticeEvents();
+        }
+        if (T==64) Capture(TEXT("Roles-MP40.png"));
+        press(70,EKeys::RightMouseButton,54);
+        if (T==98) Capture(TEXT("Roles-Sight.png"));
+        press(102,EKeys::LeftMouseButton,19);
+        if (T==128) Expect(Soldier().kit==Kit::MP40 && Soldier().rounds<=30 && Soldier().rounds>=28,
+            TEXT("MP 40 fires a measured automatic burst"));
+        if (T==128) War.pressure[0]=1.;
+        if (T==135)
+        {
+            Expect(StressLens && Pressure>.76,TEXT("near fire narrows peripheral vision"));
+            Capture(TEXT("Roles-Suppressed.png"));
+        }
+        if (T==137) War.pressure[0]=Drill->match.state.feet[0].shock=0.;
+        press(138,EKeys::B);
+        press(212,EKeys::LeftMouseButton);
+        if (T==225)
+        {
+            Expect(Raid.Marked() && Soldier().Optics() && !Raid.air.Spent(),TEXT("binoculars share a sighting without calling a strike"));
+            Capture(TEXT("Roles-Optics.png"));
+        }
+        press(232,EKeys::G,21);
+        if (T==259) Expect(!Raid.air.Spent() && !Soldier().radio,TEXT("abort transmission by releasing G"));
+        press(268,EKeys::G,85);
+        if (T==320) Capture(TEXT("Roles-Radio.png"));
+        if (T==359)
+        {
+            Expect(Raid.air.Incoming(Raid.ticks),TEXT("scout commits the only dive"));
+            Capture(TEXT("Roles-Warning.png"));
+        }
+        press(361,EKeys::B);
+        press(371,EKeys::N);
+        if (T==378) Capture(TEXT("Roles-Map.png"));
+        press(385,EKeys::N);
+        if (T>=409 && T<=628)
+        {
+            const auto Flight=Art::Dive(Raid.air,-Raid.air.Until(Raid.ticks)*Step);
+            const Vec D=Flight.plane.p-FootEye(War.units[0],Soldier());
+            FootInput.yaw=std::atan2(D.y,D.x);
+            FootInput.pitch=std::atan2(D.z,std::sqrt(D.FlatSq()));
+        }
+        if (T==616) Capture(TEXT("Roles-Dive.png"));
+        if (T==629) { FootInput.yaw=RouteHeading(36.); FootInput.pitch=-.068; }
+        if (T==679) Capture(TEXT("Roles-Blast.png"));
+        if (T==699)
+        {
+            Expect(Land.crater.active && Raid.air.Spent() && !Raid.air.Incoming(Raid.ticks),TEXT("strike deforms the road"));
+            FootInput.pitch=-.231;
+        }
+        if (T==710)
+        {
+            War.units[0].p=Land.Ground(Raid.air.target-Direction(FootInput.yaw)*8.);
+            for (int I=0;I<450;++I) Bots->Advance(FootInput);
+            PracticeEvents();
+        }
+        if (T==862) Capture(TEXT("Roles-Crater.png"));
+        press(886,EKeys::F5);
+        if (T==900)
+            Expect(Raid.Briefing() && !Land.crater.active && !Raid.air.Spent() && Soldier().specialty==Specialty::Scout,
+                TEXT("retry restores fresh terrain, scout and air support"));
+        press(935,EKeys::Three);
+        press(985,EKeys::C);
+        press(993,EKeys::LeftMouseButton,179);
+        if (T==1116) Capture(TEXT("Roles-Mine.png"));
+        if (T==1180) Expect(Raid.used==1 && Soldier().kit==Kit::Mine,TEXT("engineer plants by holding LMB"));
+        press(1185,EKeys::X);
+        if (T==1200)
+        {
+            Expect(!Raid.used,TEXT("engineer recovers unspent mine"));
+            GoHome(PC);
+            TestReport(true,TEXT("specialties, scout radio, MP 40, bomb, crater, retry and mines"));
+            return false;
+        }
+        return true;
+    }
     if (T==14) Capture(TEXT("Squad-Home.png"));
     press(18,EKeys::Enter);
     press(25,EKeys::Down);
@@ -27,7 +138,7 @@ bool FPatrolRuntime::SquadCheck(APlayerController& PC)
     press(43,EKeys::Enter);
     if (T==46)
     {
-        Expect(Page==EPanel::AmbushRole && Buttons().Num()==5,TEXT("computer match offers infantry or a Sherman station"));
+        Expect(Page==EPanel::AmbushRole && Buttons().Num()==7,TEXT("three defender specialties and three Sherman stations"));
         Capture(TEXT("Squad-Roles.png"));
     }
     press(47,EKeys::Enter);
@@ -92,7 +203,10 @@ bool FPatrolRuntime::SquadCheck(APlayerController& PC)
     if (T==395)
     {
         Expect(Tank.gun.shots>0 || War.mg.rounds<RoofGun::BeltSize,TEXT("enemy crew engages an exposed defender"));
-        Expect(Soldier().rockets==RocketCount,TEXT("teammates never spend the player's ammunition"));
+        // A dead player's remaining rockets move to a recoverable world item.
+        const int Rounds=Raid.launcher.rounds+Raid.feet[0].rockets+Raid.feet[1].rockets+Raid.feet[2].rockets;
+        Expect((Player().dead?!Soldier().rockets:Soldier().rockets==RocketCount) && Rounds==RocketCount,
+            TEXT("the launcher retains its ammunition on a casualty"));
         StartPractice();
         Raid.result=Ambush::Result::Destroyed;
         War.outcome=Outcome::Lost;
@@ -112,7 +226,7 @@ bool FPatrolRuntime::SquadCheck(APlayerController& PC)
     }
     press(454,EKeys::M);
     if (T==459) Expect(!WatchingFinish() && Raid.Finished(),TEXT("M skips the aftermath"));
-    if (T==461) { GoHome(PC); StartPractice(); Submit(Action::UseGun); }
+    if (T==461) { GoHome(PC); StartPractice(); Drill->seed=2; StartPractice(true); Submit(Action::UseGun); }
     if (T==555)
     {
         Expect(Soldier().gun==0,TEXT("mounted for end-of-round check"));
@@ -168,6 +282,7 @@ bool FPatrolRuntime::SquadCheck(APlayerController& PC)
         while (Drill->match.state.ready>0) Bots->Advance({});
         Drill->match.Kill(Slot);
         PracticeEvents();
+        Expect(!Soldier().rockets && Raid.launcher.rounds==RocketCount,TEXT("eliminated anti-tank soldier drops the launcher"));
     }
     if (T==1318)
     {
@@ -181,7 +296,8 @@ bool FPatrolRuntime::SquadCheck(APlayerController& PC)
     if (T==1344)
     {
         Expect(FollowMan==2 && FastForward && SilentCasualty() && Player().dead && Raid.ticks>165 &&
-            Soldier().rockets==RocketCount,TEXT("spectator changes view and pace without firing"));
+            !Soldier().rockets && !War.units[0].shots && !War.units[0].inFlight,
+            TEXT("spectator changes view and pace without firing"));
         Drill->match.Kill(5);
         PracticeEvents();
         Expect(FollowMan==1,TEXT("follow surviving teammate after a casualty"));
@@ -264,6 +380,7 @@ bool FPatrolRuntime::SquadCheck(APlayerController& PC)
         Expect(Raid.Fighting() && Raid.Seconds()==180,TEXT("crew gets the full three minutes"));
     }
     press(1530,EKeys::W,127);
+    press(1540,EKeys::RightMouseButton,33);
     press(1536,EKeys::V);
     press(1658,EKeys::SpaceBar,31);
     if (T==1653)
@@ -271,17 +388,20 @@ bool FPatrolRuntime::SquadCheck(APlayerController& PC)
         Expect(Mode==EPatrolView::Driver && Tank.hull.distance>1.5 && War.Outside(),
             TEXT("human drives with a computer commander watching the road"));
         Capture(TEXT("Squad-Driver.png"));
+        Expect(War.bow.rounds<Browning::BeltSize && Tank.gun.shots==0,TEXT("driver fires bow gun on RMB"));
     }
     press(1695,EKeys::F5);
     if (T==1704) Expect(Raid.Briefing() && Raid.Can(Slot,0),TEXT("retry retains driver"));
     press(1736,EKeys::D,75);
     press(1800,EKeys::F1);
     press(1825,EKeys::LeftMouseButton);
+    press(1830,EKeys::RightMouseButton,24);
     if (T==1860)
     {
         Expect(Bots->hold && Raid.Can(Slot,1) && Tank.hull.distance>.36 && std::abs(Tank.hull.speed)<.1 &&
             Tank.gun.bearing>.05 && Tank.gun.shots==1,TEXT("human lays and fires while AI driver stops on order"));
         Capture(TEXT("Squad-Gunner.png"));
+        Expect(War.coax.rounds<Browning::BeltSize && Zoom==1. && Tank.gun.reload>0.,TEXT("coax fires during reload without zooming"));
     }
     press(1865,EKeys::F1);
     if (T==1895) Expect(!Bots->hold && Tank.hull.speed>.02,TEXT("second F1 releases the brake"));

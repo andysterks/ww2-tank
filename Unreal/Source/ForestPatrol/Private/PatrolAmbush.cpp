@@ -38,6 +38,7 @@ bool FPatrolRuntime::ReceiveAmbush(const TArray<uint8>& Packet,const TArray<uint
         Reset();
         if (!Raid.active) Menu=Host?0:P.role+1;
     }
+    Land.crater=Raid.air.Basin(Raid.ticks);
     if (Broken)
     {
         bool Changed=false;
@@ -189,10 +190,10 @@ bool FPatrolRuntime::AmbushInput(APlayerController& PC,double Dt)
     Cmd.steady=Shift && Cmd.aiming;
     Cmd.sprint=Shift && !Cmd.aiming;
     Cmd.use=Held(EKeys::LeftMouseButton);
-    Cmd.tool=Crew && Held(EKeys::T);
+    Cmd.tool=Crew ? Held(EKeys::T) : Body.kit==Kit::Glasses && Held(EKeys::G);
     double DX=0.,DY=0.;
     PC.GetInputMouseDelta(DX,DY);
-    const double Speed=(Gun?.00168:.00218)*(1.-(Gun?.71:.46)*AimBlend)*(Cmd.steady?.61:1.);
+    const double Speed=(Gun?.00168:.00218)*(1.-(Gun?.71:Body.kit==Kit::Glasses?.79:.46)*AimBlend)*(Cmd.steady?.61:1.);
     const double Yaw=DX*Speed+Axis(EKeys::Right,EKeys::Left)*Dt*(Shift?.19:1.36);
     const double Pitch=DY*Speed+Axis(EKeys::Up,EKeys::Down)*Dt*(Shift?.12:.78);
     Cmd.yaw=Wrap(Cmd.yaw+Yaw);
@@ -244,9 +245,15 @@ bool FPatrolRuntime::AmbushInput(APlayerController& PC,double Dt)
     {
         if (Tap(EKeys::C)) Submit(Action::Posture,{Body.stance==Stance::Crouch?0.:1.});
         if (Tap(EKeys::Z)) Submit(Action::Posture,{Body.stance==Stance::Prone?0.:2.});
-        if (!Crew && Tap(EKeys::One)) Submit(Action::Equip,{0.});
-        if (!Crew && Tap(EKeys::Two)) Submit(Action::Equip,{1.});
-        if (!Crew && Tap(EKeys::Three)) Submit(Action::Equip,{2.});
+        if (!Crew)
+        {
+            if (Tap(EKeys::One)) Submit(Action::Equip,{double(Body.Allows(Kit::Launcher)?Kit::Launcher:Body.Personal())});
+            if (Tap(EKeys::Two)) Submit(Action::Equip,{double(Body.Personal())});
+            if (Tap(EKeys::Three) && Body.Allows(Kit::Mine,Raid.range)) Submit(Action::Equip,{double(Kit::Mine)});
+            if (Tap(EKeys::B) && Body.specialty==Specialty::Scout)
+                Submit(Action::Equip,{double(Body.kit==Kit::Glasses?Body.Personal():Kit::Glasses)});
+            if (Tap(EKeys::X)) Submit(Action::Salvage);
+        }
         if (Tap(EKeys::R)) Submit(Action::Reload);
     }
     if (Tap(EKeys::LeftMouseButton) && !Body.Busy() && (Gun || Body.kit!=Kit::Mine))
@@ -312,7 +319,7 @@ void FPatrolRuntime::AmbushCamera(Vec& Eye,Vec& Facing,double& Field,double& Rol
     const double Sway=1.-.94*AimBlend;
     const double StepMotion=Stride*(Body.running?3.55:4.83);
     const double Kick=KickTime>0.?std::exp(-KickTime*10.)*std::sin(KickTime*32.):0.;
-    const double Jolt=Raid.Finished()?0.:.029*Body.shock*std::sin(Clock*48.);
+    const double Jolt=Raid.Finished()?0.:.017*Flinch*std::sin(Clock*38.);
     if (Body.gun>=0)
     {
         const Enemy& Gun=War.units[FirstGun+Body.gun];
@@ -322,7 +329,7 @@ void FPatrolRuntime::AmbushCamera(Vec& Eye,Vec& Facing,double& Field,double& Rol
         Roll=Kick*1.1;
         return;
     }
-    const double Steady=FootInput.steady && !Body.winded && Body.ads>.95?.32:1.;
+    const double Steady=Body.kit==Kit::Glasses?0.:FootInput.steady && !Body.winded && Body.ads>.95?.32+.68*Body.shock:1.;
     const double Yaw=SpectatingSquad()?Body.yaw:FootInput.yaw;
     const double Pitch=SpectatingSquad()?Body.pitch:FootInput.pitch;
     const Vec Side=Direction(Yaw).Right();
@@ -330,8 +337,8 @@ void FPatrolRuntime::AmbushCamera(Vec& Eye,Vec& Facing,double& Field,double& Rol
         Vec{0,0,StanceEye-.14*std::abs(Body.lean)+Speed*Sway*.024*std::sin(2.*StepMotion)};
     const double Pull=Body.task==Task::Climb ? std::sin(Pi*Clamp(1.-Body.remaining/ClimbSeconds)) : 0.;
     const double Vertical=Pitch+WeaponSway(Body,War.elapsed,false)*AimBlend*Steady+
-        (Body.kit==Kit::Thompson?.022:.048)*Kick+Jolt-.19*Pull;
+        (Automatic(Body.kit)?.022:.048)*Kick+Jolt-.19*Pull;
     Facing=Direction(Yaw+WeaponSway(Body,War.elapsed,true)*AimBlend*Steady,Vertical);
     Roll=Body.lean*24.+Speed*Sway*.63*std::sin(StepMotion)+Jolt*57.+Kick+Pull*3.9;
-    Field=62.-AimBlend*(Body.kit==Kit::Rifle?26.:Body.kit==Kit::Pistol?13.:20.)+4.*Speed*Sway;
+    Field=62.-AimBlend*(Body.kit==Kit::Glasses?50.:Body.kit==Kit::Rifle?26.:Body.kit==Kit::Pistol?13.:20.)+4.*Speed*Sway;
 }

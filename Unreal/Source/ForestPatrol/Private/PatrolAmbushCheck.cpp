@@ -196,7 +196,7 @@ bool FPatrolRuntime::AmbushCheck(APlayerController& PC)
 {
     if (Studying()) return AmbushStudy();
     if (TestRole==TEXT("Practice")) return PracticeCheck(PC);
-    if (TestRole==TEXT("Squad")) return SquadCheck(PC);
+    if (TestRole==TEXT("Squad") || TestRole==TEXT("Roles")) return SquadCheck(PC);
     // The test only drives normal clients. It has no server-side commands,
     // coordinate overrides or privileged API, even on the loopback server.
     const double Now=FPlatformTime::Seconds();
@@ -358,8 +358,8 @@ bool FPatrolRuntime::AmbushCheck(APlayerController& PC)
         if (T<3.4) Tap(EKeys::F,1,T>.24);
         const auto& B=Soldier();
         if (B.gun>=0) TestFlags|=2;
-        Key(EKeys::RightMouseButton,T>1.65 && T<3.25);
-        Key(EKeys::Up,T>1.7 && T<2.39);
+        Key(EKeys::RightMouseButton,(T>1.65 && T<3.25) || (T>7.6 && T<9.65));
+        Key(EKeys::Up,(T>1.7 && T<2.39) || (T>7.6 && T<8.6));
         Image(4,B.gun>=0 && AimBlend>.89,TEXT("Ambush-FieldGun.png"));
         if (T<6.) Tap(EKeys::LeftMouseButton,8,T>2.6 && B.gun>=0);
         if (War.units[FirstGun].reload>0.) TestFlags|=16;
@@ -368,15 +368,21 @@ bool FPatrolRuntime::AmbushCheck(APlayerController& PC)
         Image(128,T>5.75 && B.kit==Kit::Rifle,TEXT("Ambush-Rifle.png"));
         if (T>=6. && T<7.32) Tap(EKeys::LeftMouseButton,256,true);
         if (B.rounds<Magazine) TestFlags|=512;
-        Tap(EKeys::Three,1024,T>7.37);
-        if (T>7.32) Key(EKeys::LeftMouseButton,T>8.36 && T<11.89 && !Raid.used);
-        Image(2048,B.task==Task::Plant,TEXT("Ambush-Mine.png"));
-        if (Raid.used && Raid.mines[0].active) TestFlags|=4096;
+        Tap(EKeys::One,1024,T>7.37);
+        if (T>7.32)
+        {
+            Image(2048,B.kit==Kit::Launcher && AimBlend>.94,TEXT("Ambush-Rocket.png"));
+            Tap(EKeys::LeftMouseButton,4096,T>8.78 && B.kit==Kit::Launcher && B.ads>.93);
+            Tap(EKeys::R,65536,B.rockets==2 && T>9.57);
+            Image(131072,B.task==Task::Reload && T>10.4,TEXT("Ambush-Reload.png"));
+        }
         Tap(EKeys::N,8192,T>12.5);
         Image(16384,Chart && T>12.75,TEXT("Ambush-Chart.png"));
         if (T>13.9 && !(TestFlags&32768))
         {
-            Expect((TestFlags&8191)==8191,TEXT("man Pak 38, aim, fire, leave, fire rifle and plant mine"));
+            Expect((TestFlags&8191)==8191 && (TestFlags&196608)==196608 && B.rockets==2,
+                TEXT("man Pak 38, fire, leave, fire rifle and reload the only launcher"));
+            Expect(Duo || (Raid.used && Raid.mines[0].active),TEXT("see engineer mine on defender chart"));
             Expect(Tank.hull.distance>2. && Tank.gun.shots>0,TEXT("shared Sherman movement and main gun"));
             TestFlags|=32768;
         }
@@ -394,22 +400,23 @@ bool FPatrolRuntime::AmbushCheck(APlayerController& PC)
     }
     else if (Index==3)
     {
-        Key(EKeys::RightMouseButton,T>.26 && T<1.8);
-        Key(EKeys::Up,T>.34 && T<.96);
         const auto& B=Soldier();
-        Image(1,AimBlend>.95,TEXT("Ambush-Rocket.png"));
-        Tap(EKeys::LeftMouseButton,2,T>1.33);
-        Tap(EKeys::R,4,T>2.2);
-        Image(8,B.task==Task::Reload && T>3.6,TEXT("Ambush-Reload.png"));
         // The battery can be on either shoulder. Strafe into the lane,
         // away from the solid gun shield alongside the starting position.
         const Vec Away=War.units[Player().Man()].p-War.units[FirstGun+1].p;
         const bool Right=Away.Dot(Direction(B.yaw).Right())>0.;
-        Key(EKeys::D,Right && T>7.71 && T<8.75);
-        Key(EKeys::A,!Right && T>7.71 && T<8.75);
+        Key(EKeys::D,Right && T>.32 && T<1.49);
+        Key(EKeys::A,!Right && T>.32 && T<1.49);
+        Tap(EKeys::Three,1,T>1.85);
+        if (B.stance==Stance::Stand) Tap(EKeys::C,2,T>3.03);
+        else Key(EKeys::C,false);
+        Key(EKeys::LeftMouseButton,T>3.55 && T<8.28 && !Raid.used);
+        Image(4,B.task==Task::Plant,TEXT("Ambush-Mine.png"));
+        if (Raid.used && Raid.mines[0].active) TestFlags|=8;
         if (T>9.2 && !(TestFlags&16))
         {
-            Expect(B.rockets==2 && B.loaded && (TestFlags&15)==15,TEXT("shouldered rocket shot and reload"));
+            Expect(!B.rockets && B.specialty==Specialty::Engineer && (TestFlags&15)==15,
+                TEXT("engineer kneels away from the carriage and plants a mine"));
             Expect(B.travel>.14,TEXT("walking on foot"));
             TestFlags|=16;
         }
@@ -440,8 +447,16 @@ bool FPatrolRuntime::AmbushCheck(APlayerController& PC)
         Tap(EKeys::C,16,T>6.2);
         if (T>7.5 && !(TestFlags&32))
         {
-            Expect((TestFlags&31)==31 && Soldier().stance==Stance::Crouch,TEXT("lean, prone, sights and kneeling"));
+            Expect((TestFlags&31)==31 && Soldier().stance==Stance::Crouch && Soldier().kit==Kit::MP40,
+                TEXT("scout MP 40, lean, prone, sights and kneeling"));
             TestFlags|=32;
+        }
+        Tap(EKeys::B,64,T>8.);
+        Image(128,AimBlend>.95 && Soldier().Optics(),TEXT("Ambush-Scout.png"));
+        if (T>10. && !(TestFlags&256))
+        {
+            Expect((TestFlags&192)==192 && Soldier().Optics(),TEXT("shared scout binoculars"));
+            TestFlags|=256;
         }
     }
     return true;

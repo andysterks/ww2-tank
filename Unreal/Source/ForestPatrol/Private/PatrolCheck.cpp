@@ -73,8 +73,8 @@ bool FPatrolRuntime::CheckDrive(APlayerController& PC)
             Capture(TEXT("02-Driver.png")); break;
         case 60: Key(EKeys::Three,true); break;
         case 61: Key(EKeys::Three,false); break;
-        case 65: Key(EKeys::RightMouseButton,true); break;
-        case 66: Key(EKeys::RightMouseButton,false); break;
+        case 65: Key(EKeys::Z,true); break;
+        case 66: Key(EKeys::Z,false); break;
         case 78:
             Verify(Mode==EPatrolView::Gunner && Zoom==2. && IsHit,TEXT("gun sight and zoom"));
             Capture(TEXT("03-Gunner.png")); break;

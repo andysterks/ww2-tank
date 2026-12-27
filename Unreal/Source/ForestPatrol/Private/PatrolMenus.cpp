@@ -47,10 +47,12 @@ TArray<FPatrolButton> FPatrolRuntime::Buttons() const
     }
     else if (Page==EPanel::AmbushRole)
     {
-        Add(80,-103,468,78,TEXT("Infantry"),TEXT("Defend the road with Otto and Emil"));
-        Add(80,-15,468,78,TEXT("Sherman  /  Driver"),TEXT("Drive to the flags under covering fire"));
-        Add(80,73,468,78,TEXT("Sherman  /  Gunner"),TEXT("Aim the 75 mm at the commander's marks"));
-        Add(80,161,468,78,TEXT("Sherman  /  Commander"),TEXT("Call shots and man the roof gun"));
+        Add(80,-124,468,55,TEXT("Anti-tank"),TEXT("Panzerschreck   /   3 rockets and a rifle"));
+        Add(80,-63,468,55,TEXT("Engineer"),TEXT("3 Tellermines   /   Rifle and mine recovery"));
+        Add(80,-2,468,55,TEXT("Scout"),TEXT("MP 40   /   Binoculars and one Stuka strike"));
+        Add(80,66,468,55,TEXT("Sherman  /  Driver"),TEXT("Drive to the flags   /   Bow .30"));
+        Add(80,127,468,55,TEXT("Sherman  /  Gunner"),TEXT("75 mm cannon   /   Coaxial .30"));
+        Add(80,188,468,55,TEXT("Sherman  /  Commander"),TEXT("Spot and call shots   /   Roof .50"));
         Add(80,249,468,54,TEXT("Back"));
     }
     else if (Page==EPanel::Join)
@@ -63,7 +65,7 @@ TArray<FPatrolButton> FPatrolRuntime::Buttons() const
     else if (Page==EPanel::Lobby && Ambushing)
     {
         Add(80,234,344,55,Host ? TEXT("Start Ambush") : TEXT("Waiting for host"),{},Host && Raid.Ready());
-        const TCHAR* Titles[]={TEXT("Driver"),TEXT("Gunner"),TEXT("Commander"),TEXT("Infantry I"),TEXT("Infantry II"),TEXT("Infantry III")};
+        const TCHAR* Titles[]={TEXT("Driver"),TEXT("Gunner"),TEXT("Commander"),TEXT("Anti-tank"),TEXT("Engineer"),TEXT("Scout")};
         for (int I=0;I<Ambush::Capacity;++I)
         {
             const int Who=Raid.AtRole(I);
@@ -115,7 +117,7 @@ void FPatrolRuntime::Activate(APlayerController& PC, int32 Which)
             if (Which==4) Open(EPanel::Home);
             break;
         case EPanel::AmbushRole:
-            if (Which>=0 && Which<4) StartPractice(false,false,true,Which-1);
+            if (Which>=0 && Which<6) StartPractice(false,false,true,Which<3?-1-Which:Which-3);
             else { Open(EPanel::Solo); Menu=3; }
             break;
         case EPanel::Join:
@@ -240,8 +242,8 @@ void FPatrolRuntime::FrontInput(APlayerController& PC)
         }
         if (Page==EPanel::AmbushRole)
         {
-            const FKey Roles[]={EKeys::One,EKeys::Two,EKeys::Three,EKeys::Four};
-            for (int I=0;I<4;++I) if (Tap(Roles[I])) { Activate(PC,I); return; }
+            const FKey Roles[]={EKeys::One,EKeys::Five,EKeys::Six,EKeys::Two,EKeys::Three,EKeys::Four};
+            for (int I=0;I<6;++I) if (Tap(Roles[I])) { Activate(PC,I); return; }
         }
         else if (Page==EPanel::Lobby && Ambushing)
         {

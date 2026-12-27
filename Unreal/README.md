@@ -14,7 +14,17 @@ The default window is 1600 × 900. **Alt + Enter** switches fullscreen. The rend
 
 ## Ambush
 
-**Solo mission → Ambush vs computer** puts you in a 3 vs 3 offline match. Pick **Infantry**, **Driver**, **Gunner** or **Commander**. Two computer teammates fill the other jobs. Press **Enter** to skip the briefing. Defenders still have 15 seconds to deploy before the three-minute race. **F5** and **F6** keep your starting role when you retry or get a fresh layout.
+**Solo mission → Ambush vs computer** puts you in a 3 vs 3 offline match. Choose a defender or a Sherman station. Two computer teammates fill the other jobs. Press **Enter** to skip the briefing. Defenders still have 15 seconds to deploy before the three-minute race. **F5** and **F6** keep your starting role when you retry or get a fresh layout.
+
+| Defender | Equipment and controls |
+| --- | --- |
+| **1** Anti-tank | One launcher and three rockets. Anyone on your team can recover it with **X**. The remaining ammunition stays with it. |
+| **5** Engineer | Three mines. Equip with **3**, crouch and hold left click. Recover a nearby mine with **X**. |
+| **6** Scout | MP 40 and binoculars. Press **B** to use the binoculars and click to share a sighting for six seconds. During the race hold **G** for 1.15 seconds to call the squad's single Stuka strike at the original target. Release early to cancel. |
+
+A siren warns both teams for 5.5 seconds. The bomb leaves a crater that slows the Sherman. A direct hit cannot destroy a fresh tank. A disabled computer crew listens for footsteps, looks for threats and holds back after a repair casualty. The last survivor of a disabled tank tries to finish on foot.
+
+Passing bullets and shells can suppress exposed crew and infantry. Repeated fire blurs peripheral vision and increases aim sway. Solid cover shields you. Computer soldiers also react to near misses.
 
 **Ride in the Sherman.** Drive with **WASD** and brake with **Space**. As gunner, aim with **WASD**, hold **Shift** for precision, use **G** to align with a crew mark and click to fire. As commander, **F** requests a shot at your mark. Use **O** to open the hatch and **E** for the roof gun. Both gunner and commander can press **F1** to stop the computer driver and press it again to move.
 
@@ -22,7 +32,7 @@ The default window is 1600 × 900. **Alt + Enter** switches fullscreen. The rend
 
 **Play on your own** by choosing **Solo mission → Ambush practice**. Try the launcher, rifle, mines and nearby 50 mm Pak 38 against a moving Sherman. Press **V** to park or release it, **F5** to retry the same encounter and **F6** for a fresh layout. The tank opens its hatch and can run you over. It does not shoot back in practice. Press **F7** to switch to a driver or commander recovery drill. Try repairing a broken track or finishing on foot.
 
-**Play with friends** by choosing **Create Ambush**. Press **C** to copy the code. Everyone else chooses **Join crew** and pastes it with **Ctrl + V**. Pick a lobby position from 1–3 for the Sherman or 4–6 for infantry, with at least one player per side. Select **Start Ambush**. Both sides get 30 seconds to study their own map. Defenders see their spawn points and two randomly placed, fixed Pak 38s. The crew sees the route, with the opposing positions hidden. Defenders then have 15 seconds to take cover, set mines or man a gun. Only then does the three-minute race begin. Press **N** to see the route and your current position.
+**Play with friends** by choosing **Create Ambush**. Press **C** to copy the code. Everyone else chooses **Join crew** and pastes it with **Ctrl + V**. In the online lobby choose **1–3** for the Sherman, **4** for anti-tank, **5** for engineer or **6** for scout. With at least one player per side, select **Start Ambush**. Both sides get 30 seconds to study their own map. Defenders see their spawn points and two randomly placed, fixed Pak 38s. The crew sees the route, with the opposing positions hidden. Defenders then have 15 seconds to take cover, set mines or man a gun. Only then does the three-minute race begin. Press **N** to see the route and your current position.
 
 Both sides play in first person with one life each. Every surviving crew member must reach the checkpoint, riding or on foot. Press **Y** to get out when the tank is stopped or barely moving. The driver and gunner carry pistols and the commander carries a Thompson. If the Sherman blows up, crew still aboard die. Survivors outside can keep going. Use **2**, **3** and **4** to board from beside the tank or change stations. Clearing a fallen crew member takes 5.4 seconds, including the change. Climbing into a vacant seat takes 1.8 seconds. Survivors have 30 seconds to walk around with **WASD** or press **M** for results. This last walk is local and the score stays locked. [Read the full infantry controls and match rules](Design/Ambush.md).
 
@@ -53,7 +63,8 @@ For a **LAN** session, use **Host LAN game** and **Copy invite**. **A** cycles l
 | E with hatch fully open | Mount or dismount the roof gun. Hold left click or F for a burst. |
 | Hold right mouse overhead | Orbit and tilt the camera |
 | Wheel | Adjust overhead distance or magnification |
-| Right click | Cycle gun sights or toggle binoculars when outside |
+| Right mouse | Hold to fire the driver's forward .30 or the gunner's coaxial .30. As commander, toggle binoculars above the hatch. |
+| Left Ctrl / middle mouse overhead | Bow / coaxial .30 |
 | O | Open or shut the commander's hatch from the commander's station |
 | Z | Toggle binoculars above the hatch or cycle the gunner's magnification |
 | Left click or F | Fire from overhead or the gunner's seat. Mark from the commander's optics. |
@@ -110,6 +121,7 @@ python -m pip install -r Tools/requirements.txt
 .\Build.ps1 CrewCheck
 .\Build.ps1 HostedCheck
 .\Build.ps1 AmbushCheck
+.\Build.ps1 RoleCheck
 .\Build.ps1 AmbushPreview
 .\Build.ps1 SquadCheck
 .\Build.ps1 StationPreview
@@ -124,6 +136,7 @@ python -m pip install -r Tools/requirements.txt
 * **CrewCheck** runs separate packaged game processes on the same PC using loopback only. It checks a declined code, two-person overhead play, three independent stations, shared tank and infantry damage, hatch state, mission outcomes, reset and disconnect recovery. It does not validate a particular router or internet connection. Reports and screenshots are under `Saved\CrewCheck`. Run `.\Tests\Crew.ps1 -Archive .\Builds\Phase4 -Group Trio` to check that group alone.
 * **HostedCheck** starts the standalone server and three packaged game processes. From the repository root run **npm ci**, **npm run build** and **npm run test:hosted** before this check. The build verifies and caches wasi-sdk 35 for x64 Linux or Windows. Set WASI_SDK_PATH for a local SDK. The public smoke test uses the real service and a fresh private code via **.\Tests\Hosted.ps1 -Archive .\Builds\Phase4 -Live**.
 * **AmbushCheck** tests the offline menu and practice controls, then opens private two- and six-client Ambush matches against the standalone server. It checks infantry controls, ordnance, seat changes, shared damage, host migration and lobby recovery. To run a private online check use `./Tests/Hosted.ps1 -Archive ./Builds/Phase4 -Live -AmbushPlayers 2` or replace `2` with `6`.
+* **RoleCheck** tests the offline scout and engineer using real inputs, including the MP 40, suppression, spotting, calling off a transmission, the strike, the crater and mine recovery.
 * **AmbushPreview** records a 20-second editor demonstration of the infantry controls, seat transition and .50 tracers with game audio. This optional step needs the Python packages listed above.
 * **SquadCheck** runs the packaged offline game on both sides. It checks the briefing, infantry orders, AI fire, post-round movement, all three playable Sherman stations, driver commands, marked shots, spectator views and climbing between stations.
 * **StationPreview** captures an 11-second video of a driver climbing to the gunner's seat, moving to the commander's station and leaving the Sherman. It uses the same Python packages as **AmbushPreview**.

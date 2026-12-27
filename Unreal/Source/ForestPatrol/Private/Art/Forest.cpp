@@ -35,7 +35,7 @@ static Color Soil(double x, double y)
     return Tint(Mix(road,wild,grass),1.+.33*grit+.21*clods+.15*region);
 }
 
-Mesh Terrain(int col, int row)
+Mesh Terrain(int col, int row,const Crater& crater)
 {
     // Include a one-vertex apron when sampling normals, so neighbouring
     // blocks agree exactly at the edges even on banked corners.
@@ -46,7 +46,7 @@ Mesh Terrain(int col, int row)
     std::array<double,S*S> heights;
     for (int j=-1; j<=N+1; ++j)
         for (int i=-1; i<=N+1; ++i)
-            heights[(j+1)*S+i+1] = Height(x0+i/3.,y0+j/3.);
+            heights[(j+1)*S+i+1] = Height(x0+i/3.,y0+j/3.)+crater.Offset({x0+i/3.,y0+j/3.});
     Mesh mesh;
     mesh.vertices.reserve((N+1)*(N+1));
     mesh.indices.reserve(N*N*6);
@@ -57,7 +57,16 @@ Mesh Terrain(int col, int row)
             const int k = (j+1)*S+i+1;
             const Vec n = Unit({heights[k-1]-heights[k+1],heights[k-S]-heights[k+S],2./3.});
             const double x = x0+i/3., y = y0+j/3.;
-            const int id = mesh.Add({x,y,heights[k]},n,Soil(x,y),x*.27+y*.045,y*.27-x*.045);
+            Color soil=Soil(x,y);
+            if (crater.active)
+            {
+                const double d=std::sqrt((Vec{x,y}-crater.center).FlatSq());
+                const double flecks=Noise(x,y,.51)+Noise(y,x,1.29)*.33;
+                const double r=d+.44*flecks;
+                const Color debris=Mix(0x31211b,0x80543c,Smooth(.7,4.48,r));
+                soil=Mix(soil,Tint(debris,1.+.68*flecks),1.-Smooth(4.65,6.68,r));
+            }
+            const int id = mesh.Add({x,y,heights[k]},n,soil,x*.27+y*.045,y*.27-x*.045);
             if (i && j)
             {
                 mesh.Face(id-N-2,id-N-1,id);

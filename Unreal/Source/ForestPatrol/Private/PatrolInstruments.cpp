@@ -300,7 +300,7 @@ void FOverlay::MissionHUD() const
             TEXT("Exposed until clear of the gun    O  Take cover")) :
         Scout ? TEXT("E  Mount .50   O  Close   RMB  Binoculars   F  Mark") :
         Driver ? TEXT("WASD  Drive   Space  Brake   T  Repair   N  Map   H  Help") :
-        !Over ? TEXT("WASD  Aim   Shift  Fine   LMB  Fire   RMB  Zoom   B  Shell") :
+        !Over ? TEXT("WASD  Aim   LMB  Fire   RMB  .30   Z  Zoom   B  Shell") :
         Sim.AtRoof() && War.Outside() ? TEXT("E  Mount .50   O  Close   J  Mark   RMB  Orbit") :
         Sim.Can(Seat::Driver) && Sim.Can(Seat::Gunner) ? TEXT("WASD  Drive   Arrows  Aim   LMB  Fire   B  Shell   3  Sight") :
         Sim.Can(Seat::Driver) ? TEXT("WASD  Drive   Space  Brake   RMB  Orbit   N  Map   H  Help") :

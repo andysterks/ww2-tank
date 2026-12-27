@@ -15,6 +15,17 @@ constexpr double MountSeconds = 2.4, DismountSeconds = 1.65, BeltSeconds = 5.25;
 constexpr double MGDepression = -12.*Deg, MGElevation = 39.*Deg;
 enum class MountState : uint8_t { Free, Mounting, Manned, Dismounting };
 
+struct Browning
+{
+    static constexpr int BeltSize=150;
+    int rounds=BeltSize, spare=3;
+    double loading=0., interval=0., spread=0.;
+};
+// MachineGun events encode the mount in the high bits and the point of
+// impact in the low two. The original roof gun occupies mount zero.
+enum class Mount : uint8_t { Roof, Bow, Coax };
+constexpr Mount FiredFrom(int amount) { return Mount((amount>>2)&3); }
+
 struct RoofGun
 {
     static constexpr int BeltSize=100;
@@ -154,6 +165,15 @@ public:
     bool commanderAlive = true, hatchOpen = false;
     int struckSeats=0;
     RoofGun mg;
+    Browning bow, coax;
+    // Per-listener suppression. Only the outside crew member and foot
+    // soldiers can be pinned by small arms. Protected seats are insulated.
+    std::array<double,MaxEnemies> pressure{};
+    double exposedShock=0.;
+    void PassingFire(const Field& world,const Sherman& tank,Vec start,Vec end,bool fromSherman,
+        double intensity,double radius,bool sustained=false);
+    Vec GunMuzzle(const Sherman& tank,Mount source) const;
+    void OperateSecondary(const Field& world,Sherman& tank,Mount source,bool trigger);
     double hatch = 0.;
     bool Exposed() const { return commanderAlive && hatch>.57; }
     bool Outside() const { return commanderAlive && hatchOpen && hatch>=.999; }
@@ -185,6 +205,7 @@ private:
     Random random{0x123cc986};
     Random burstRandom{0x87a21ceb};
     Random tracerRandom{0x5a3d29b0};
+    void Bullet(const Field& world,Sherman& tank,Contact hit,Mount source,double bearing);
     void Suppress(const Field& world, Sherman& tank, int index);
     void LoseCommander(Sherman& tank, Vec point,bool rocket=false);
     void MoveEnemy(Field& world, Sherman& tank, Enemy& bot);

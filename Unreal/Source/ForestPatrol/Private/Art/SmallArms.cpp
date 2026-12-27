@@ -210,6 +210,55 @@ void USWeapon(Mesh& m,bool automatic)
         m.Box({.487,-.022,-.054},{.059,.009,.008},Bolt);
     }
 }
+void MP40(Mesh& m)
+{
+    // A blued tubular receiver, folding wire stock and long, straight
+    // magazine keep the silhouette distinct from the wooden Thompson.
+    constexpr Color steel=0x343d39, worn=0x68736b, bakelite=0x4d3727;
+    const auto barrel=[&](double a,double b,double r,Color c) {
+        m.Tube({a,0.,-.054},{b,0.,-.054},r,c,18);
+    };
+    barrel(.168,.508,.028,steel);
+    barrel(.146,.177,.031,Black);
+    barrel(.185,.193,.029,worn);
+    barrel(.482,.552,.024,Black);
+    barrel(.545,.743,.014,steel);
+    barrel(.731,.751,.0175,Black);
+    barrel(.752,.768,.014,worn);
+    barrel(.768,.769,.009,Black);
+    m.Box({.639,0.,-.072},{.181,.011,.012},Bolt);
+    m.Box({.328,0.,-.09},{.246,.049,.034},bakelite);
+    m.Box({.427,0.,-.102},{.057,.045,.101},steel);
+    m.Beam({.429,0.,-.141},{.418,0.,-.334},.036,.043,Black);
+    m.Box({.418,0.,-.334},{.049,.039,.01},steel);
+    m.Box({.307,0.,-.127},{.078,.013,.007},Black);
+    m.Beam({.343,0.,-.127},{.347,0.,-.09},.008,.008,Black);
+    m.Tube({.308,0.,-.09},{.298,0.,-.119},.004,worn,7);
+    m.Beam({.274,0.,-.079},{.244,0.,-.187},.041,.052,bakelite);
+    m.Tube({.222,-.034,-.084},{.222,.034,-.084},.027,Black,16);
+    m.Tube({.364,-.024,-.059},{.364,-.064,-.055},.009,Black,12);
+    m.Box({.362,-.027,-.052},{.119,.005,.008},Black);
+    for (double side:{-1.,1.})
+    {
+        m.Tube({.222,side*.029,-.089},{-.073,side*.022,-.127},.008,steel);
+        m.Beam({-.073,side*.022,-.127},{-.089,side*.022,-.204},.01,.012,steel);
+        m.Box({.238,side*.012,-.012},{.014,.014,.029},Black);
+        m.Box({.241,side*.012,.002},{.014,.014,.002},worn);
+        m.Box({.294,side*.024,-.036},{.14,.006,.012},steel);
+        for (int i=0;i<7;++i) m.Box({.497+i*.005,.022*side,-.055},{.002,.003,.017},worn);
+        for (int i=0;i<8;++i) m.Box({.422,side*.0185,-.184-.016*i},{.004,.001,.008},steel);
+    }
+    m.Box({.238,0.,-.022},{.018,.035,.026},steel);
+    m.Box({.708,0.,-.032},{.042,.026,.024},Black);
+    SightPost(m,{.708,0.,0.},.034,.0034);
+    m.Tube({.702,0.,-.002},{.715,0.,-.002},.021,Black,24,.021,false);
+    for (int i=0;i<24;++i)
+    {
+        const double a=i*Pi/12.,b=(i+1)*Pi/12.;
+        m.Tube({.702,.021*std::sin(a),-.002+.021*std::cos(a)},
+               {.702,.021*std::sin(b),-.002+.021*std::cos(b)},.0018,steel,6);
+    }
+}
 Vec Rotate(Vec p,const Pose& pose)
 {
     const Vec f=Direction(pose.yaw,pose.pitch), r=Direction(pose.yaw).Right(), u=Cross(f,r);
@@ -223,6 +272,7 @@ Mesh Equipment(Ambush::Kit item)
     Mesh m;
     if (item==Ambush::Kit::Launcher) Arms::Launcher(m);
     else if (item==Ambush::Kit::Rifle) Arms::Rifle(m);
+    else if (item==Ambush::Kit::MP40) Arms::MP40(m);
     else if (Ambush::Firearm(item)) Arms::USWeapon(m,item==Ambush::Kit::Thompson);
     else Arms::Mine(m,false);
     return m;
@@ -290,14 +340,14 @@ Pose Carry(const Ambush::Foot& b,const Handling& h)
     const double plant=b.task==Task::Plant ? Smooth(.05,.91,t) : 0.;
     const double reset=mine?Smooth(0.,.57,b.delay):0.;
     const double kick=h.kick<=0.?0.:std::exp(-h.kick*7.1)*std::sin(std::min(Pi,h.kick*20.));
-    const double x=(mine?.409:.021)-.041*lower-(b.kit==Kit::Thompson?.044:.093)*kick-.063*reload+plant*.16;
+    const double x=(mine?.409:.021)-.041*lower-(Automatic(b.kit)?.044:.093)*kick-.063*reload+plant*.16;
     const double y=(mine?.012:tube?.184:.167)+.016*motion*std::sin(phase)-.059*lower-h.yaw*.24;
     const double z=(mine?-.161:tube?-.151:-.139)+.013*motion*std::sin(phase*2.)+.004*std::sin(h.time*3.)-
         .027*lower-.099*reload-(.315*lowering+plant*.26+reset*.25)-h.pitch*.139;
     const double pitch=(mine?-.29:tube?-.085:.018)-lower*.42-.54*lowering-h.pitch*.56+reload*(tube?.12:.38);
     const double yaw=(mine?0.:-.165)+lower*(tube?-.36:-.68)+reload*(tube?-.64:.125)-h.yaw*.58;
     const double roll=(mine?.06:.084)+lower*.32-.089*b.lean+motion*.022*std::cos(phase)+reload*(tube?-.58:.67);
-    return {{x,y*blend,z*blend},yaw*blend,pitch*blend+(b.kit==Kit::Thompson?.041:.088)*kick,roll*blend};
+    return {{x,y*blend,z*blend},yaw*blend,pitch*blend+(Automatic(b.kit)?.041:.088)*kick,roll*blend};
 }
 
 Mesh Operate(const Ambush::Foot& b,const Handling& h,const Pose& gear)
@@ -372,11 +422,12 @@ Mesh Operate(const Ambush::Foot& b,const Handling& h,const Pose& gear)
         Vec local=mine ? Vec{-.048,s*.154,-.012} : tube ? (right?Vec{.164,.143,-.184}:Vec{.472,.07,-.192}) :
             (right?Vec{.197,.034,-.108}:Vec{.539,-.031,-.082});
         if (!right && tube) local=local+(Vec{.37,-.279,-.107}-local)*reach;
-        if (b.kit==Kit::Pistol || b.kit==Kit::Thompson)
+        if (b.kit==Kit::Pistol || Automatic(b.kit))
         {
             const bool pistol=b.kit==Kit::Pistol;
             local=pistol?Vec{right?.436:.454,right?.025:-.041,right?-.115:-.139}:
                 (right?Vec{.248,.027,-.124}:Vec{.59,-.033,-.11});
+            if (b.kit==Kit::MP40 && !right) local={.428,-.03,-.13};
             if (!right)
             {
                 const Vec charger{pistol?.455:.42,-.036,(pistol?-.157:-.239)-.169*std::sin(Pi*reach)};
@@ -392,7 +443,7 @@ Mesh Operate(const Ambush::Foot& b,const Handling& h,const Pose& gear)
         }
         const Vec hand=point(local);
         const Vec elbow{.036,s*.266+(mine?0.:.051),-.323};
-        Glove(m,elbow,hand,s,true,b.kit>=Kit::Pistol?0x726843:0x586051);
+        Glove(m,elbow,hand,s,true,b.kit==Kit::Pistol || b.kit==Kit::Thompson?0x726843:0x586051);
     }
     return m;
 }

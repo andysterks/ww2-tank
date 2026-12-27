@@ -129,7 +129,8 @@ void APatrolController::ServerReady_Implementation()
 }
 
 void APatrolController::ServerMotion_Implementation(uint16 Revision, float Throttle, float Steer, bool Brake,
-                                                   bool Repair, float Aim, float Elevation, float RoofYaw, float RoofPitch, bool MGFire)
+                                                   bool Repair, float Aim, float Elevation, float RoofYaw, float RoofPitch, bool MGFire,
+                                                   bool BowFire, bool CoaxFire)
 {
     auto* Game=AuthorityState();
     if (!Game || !Receiving || Game->NetTime-LastMotion<.004) return;
@@ -139,6 +140,8 @@ void APatrolController::ServerMotion_Implementation(uint16 Revision, float Throt
     Input.repair=Repair;
     Input.gunner={Aim,Elevation};
     Input.spotter={RoofYaw,RoofPitch,MGFire};
+    Input.bow=BowFire;
+    Input.coax=CoaxFire;
     Game->Inputs.Sample(Game->Team,CrewSlot,Revision,Input,Game->NetTime);
 }
 

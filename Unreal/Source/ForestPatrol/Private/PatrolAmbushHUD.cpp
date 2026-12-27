@@ -20,7 +20,8 @@ const TCHAR* CrewStatus(const FPatrolRuntime& Game,int Station)
         if (Crew.hold || Game.OnFoot()) return TEXT("HOLDING");
         if (Crew.tactic==Tactic::Withdraw) return TEXT("REVERSING");
         if (Crew.tactic==Tactic::Face) return TEXT("FACING");
-        if (Crew.tactic==Tactic::Recover) return TEXT("REPAIR");
+        if (Crew.escaping) return TEXT("BAIL OUT");
+        if (Crew.tactic==Tactic::Recover) return Game.Raid.ticks<Crew.safeAfter?TEXT("IN COVER"):TEXT("REPAIR");
         return TEXT("DRIVING");
     }
     if (Station==1)
@@ -91,12 +92,13 @@ void Rifleman(const FOverlay& UI)
     const bool Crew=!Game.Player().Defender();
     const bool Near=AtHull(Game.Tank,Actor.p);
     const bool Mine=Man.kit==Kit::Mine;
+    const bool Optics=!Gun && Man.kit==Kit::Glasses;
     const bool Aim=Game.AimBlend>.89;
     const bool Close=R.NearGun(Game.War,Game.Player().Man())>=0;
     const double X=UI.W*.5,B=UI.H-60.,U=UI.W-295.;
     const int Rounds=Gun?0:Mine?MineCount-R.used:Rifle?Man.rounds:Man.rockets;
     const double Loading=Gun?Game.War.units[FirstGun+Man.gun].reload:Man.delay;
-    const bool Empty=!Gun && (!Rounds || (!Mine && !Rifle && !Man.loaded));
+    const bool Empty=!Gun && !Optics && (!Rounds || (!Mine && !Rifle && !Man.loaded));
     const bool Available=Rifle?Man.clips>0:Man.rockets>0;
     const bool Wait=Man.Busy() || Loading>.01;
     FString Prompt;
@@ -106,6 +108,24 @@ void Rifleman(const FOverlay& UI)
         if (Loading>0.) Timed(UI,TEXT("LOADING AP"),1.-Loading/Stats(Unit::Pak38).loading,Loading);
         if (!Aim && !Wait) Prompt=TEXT("RMB   Sight     LMB   Fire      F   Leave gun");
     }
+    else if (Optics)
+    {
+        const auto Look=ScoutSight(Game.Land,Game.Tank,Actor,Man);
+        const double Distance=std::sqrt((Look.point-Actor.p).FlatSq());
+        Prompt=!R.Fighting()?TEXT("Radio opens when the race starts     B   MP 40"):
+            R.air.Spent()?TEXT("LMB   Share sighting     B   MP 40"):
+            !Look.hit?TEXT("Aim at the road or the Sherman     B   MP 40"):
+            Distance<11.?TEXT("Target too close   /   Minimum 11 m"):
+            Man.support!=Support::Ground?TEXT("Return to the ground to call the Stuka"):
+            TEXT("LMB   Spot      Hold G   Call Stuka      B   MP 40");
+        if (Look.hit && Aim)
+            UI.Label(FString::Printf(TEXT("6x    /    %.0f m"),Distance),X,UI.H*.73,13,Gold,true,true);
+        if (Man.radio>0.) Timed(UI,TEXT("RADIO   /   STUKA"),Man.radio/RadioSeconds,RadioSeconds-Man.radio);
+    }
+    else if (!Crew && !Aim && R.Pickup(Game.War,Game.Player().Man()))
+        Prompt=FString::Printf(TEXT("X   Recover Panzerschreck   /   %d left"),R.launcher.rounds);
+    else if (!Crew && !Aim && R.RecoverableMine(Game.War,Game.Player().Man())>=0)
+        Prompt=TEXT("X   Recover laid mine");
     else if (Crew && Game.War.health && (Game.War.damage&TrackFault) && !Aim)
     {
         if (Man.Riding())
@@ -124,12 +144,12 @@ void Rifleman(const FOverlay& UI)
     else if (Mine)
     {
         if (Man.support!=Support::Ground) Prompt=TEXT("Return to the ground to set a mine");
-        else if (!Rounds) Prompt=TEXT("No mines left   /   1   Launcher     2   Rifle");
+        else if (!Rounds) Prompt=TEXT("No mines left   /   2   Rifle");
         else if (Man.stance==Stance::Stand) Prompt=TEXT("C   Crouch to set a mine");
         else if (!CanPlant(Game.Land,R,MinePoint(Actor))) Prompt=TEXT("Find clear ground away from the start, finish and other mines");
         else Prompt=TEXT("Stand still and hold LMB to set a mine");
     }
-    else if (Empty) Prompt=Available?TEXT("R   Reload"):Crew?TEXT("Out of ammunition"):TEXT("Out of ammunition   /   1-3   Switch equipment");
+    else if (Empty) Prompt=Available?TEXT("R   Reload"):TEXT("Out of ammunition");
     else if (Crew && !Aim && Near && Game.War.health) Prompt=TEXT("2  Driver     3  Gunner     4  Commander");
     else if (!Aim && Close) Prompt=TEXT("F   Man the 50 mm Pak 38");
     else if (!Rifle && Man.stance==Stance::Prone) Prompt=TEXT("C   Kneel to shoulder the launcher");
@@ -140,20 +160,23 @@ void Rifleman(const FOverlay& UI)
         UI.Rect(X-250,B-21,500,42,Ink);
         UI.Label(Prompt,X,B,14,Ivory,true);
     }
-    if (!Aim || Empty || Wait)
+    if (!Optics && (!Aim || Empty || Wait))
     {
         UI.Rect(U,B-37,264,74,Ink);
         UI.Rect(U,B-37,3,74,Empty?Red:Gold);
         UI.Label(Gun?TEXT("PAK 38    /    50 MM"):Mine?TEXT("TELLERMINE"):Man.kit==Kit::Pistol?TEXT("M1911A1"):
-            Man.kit==Kit::Thompson?TEXT("THOMPSON"):Rifle?TEXT("KARABINER 98K"):
+            Man.kit==Kit::Thompson?TEXT("THOMPSON"):Man.kit==Kit::MP40?TEXT("MP 40"):Rifle?TEXT("KARABINER 98K"):
             TEXT("PANZERSCHRECK"),U+19,B-14,16,Ivory);
         UI.Label(Gun?TEXT("AP"):FString::Printf(TEXT("%02d"),Rounds),U+218,B-11,18,Empty?Red:Gold,true,true);
-        const FString Detail=Gun?(Wait?TEXT("BREECH OPEN"):TEXT("ROUND READY")):Mine?TEXT("SHARED   /   HOLD LMB"):
+        const FString Detail=Gun?(Wait?TEXT("BREECH OPEN"):TEXT("ROUND READY")):Mine?TEXT("CROUCH   /   HOLD LMB"):
+            Man.kit==Kit::MP40?FString::Printf(TEXT("9 MM   /   %d MAGS"),Man.clips):
             Crew?FString::Printf(TEXT(".45 ACP   /   %d MAGS"),Man.clips):
             Rifle?FString::Printf(TEXT("7.92 MM   /   %d CLIPS"),Man.clips):Man.loaded?TEXT("ROCKET   /   LOADED"):TEXT("ROCKET   /   EMPTY");
         UI.Label(Detail,U+19,B+14,11,Wait?Gold:Pale,false,true);
         UI.Label(Gun?TEXT("ON GUN"):Man.running?TEXT("SPRINT"):Postures[int(Man.stance)],43,B-16,12,Ivory,false,true);
-        UI.Label(Gun?TEXT("F   DISMOUNT"):Crew?TEXT("US CREW  /  ON FOOT"):TEXT("1    2    3     /     KIT"),43,B+12,11,Pale,false,true);
+        UI.Label(Gun?TEXT("F   DISMOUNT"):Crew?TEXT("US CREW  /  ON FOOT"):R.range?TEXT("1    2    3     /     KIT"):
+            Man.specialty==Specialty::Scout?TEXT("SCOUT     B   BINOCULARS"):
+            Man.specialty==Specialty::Engineer?TEXT("ENGINEER     3   MINES"):TEXT("AT    1   ROCKET    2   RIFLE"),43,B+12,11,Pale,false,true);
     }
     if (Man.breath<.995 || Game.FootInput.steady)
     {
@@ -178,6 +201,7 @@ void FOverlay::AmbushHUD() const
     const bool Glass=Sim.Mode==EPatrolView::Driver || Sim.BehindGlass();
     const bool Gunner=Sim.Mode==EPatrolView::Gunner;
     const bool FieldScope=FootView && !Sim.Roam.Active && Sim.EyeBody().gun>=0 && Sim.AimBlend>.75;
+    const bool ScoutScope=FootView && !Sim.Roam.Active && Sim.EyeBody().Optics() && Sim.AimBlend>.55;
     if ((S.Briefing() || (S.Deploying() && !Defender)) && !Dead)
     {
         AmbushChart();
@@ -188,6 +212,7 @@ void FOverlay::AmbushHUD() const
     if (Sim.SpectatingSquad())
     {
         if (Glass) Vision();
+        else if (ScoutScope) Binoculars();
         else if (FieldScope || Gunner || Sim.Mode==EPatrolView::Commander) Scope();
         const int Who=Sim.FollowMan;
         const TCHAR* Name=Who==1?TEXT("OTTO"):Who==2?TEXT("EMIL"):Who<0?
@@ -232,7 +257,8 @@ void FOverlay::AmbushHUD() const
     {
         if (Glass) Vision();
         // Physical optics remain in place with instruments hidden.
-        if (FieldScope || Gunner || (Sim.Mode==EPatrolView::Commander && !Glass)) Scope();
+        if (ScoutScope) Binoculars();
+        else if (FieldScope || Gunner || (Sim.Mode==EPatrolView::Commander && !Glass)) Scope();
         if (!Sim.HideUI && !S.Finished())
         {
             if (Glass) Station();
@@ -249,6 +275,8 @@ void FOverlay::AmbushHUD() const
                     Label(G.round==Shell::HE?TEXT("75 MM    /    HE"):TEXT("75 MM    /    AP"),W-295,H-88,15,Ivory);
                     Label(G.reload>0.?FString::Printf(TEXT("LOADING   %.1f s"),G.reload):TEXT("READY"),W-295,H-57,13,G.reload>0.?Gold:Ready,false,true);
                     Label(FString::Printf(TEXT("%.0fx"),Sim.Zoom),W-77,H-88,13,Gold,true,true);
+                    Label(War.coax.loading>0.?FString::Printf(TEXT("%.1f s"),War.coax.loading):
+                        FString::Printf(TEXT(".30  %03d"),War.coax.rounds),W-79,H-57,11,Gold,true,true);
                 }
                 else
                 {
@@ -258,7 +286,7 @@ void FOverlay::AmbushHUD() const
                     Rect(W-302,H-86,272,53,Ink);
                     Label(Text,W-166,H-60,13,Gold,true,true);
                 }
-                const TCHAR* Help=Gunner?TEXT("WASD   Aim     Shift   Fine     B   Shell     RMB   Zoom"):
+                const TCHAR* Help=Gunner?TEXT("WASD   Aim    RMB   .30    B   Shell    Z   Zoom"):
                     MG.Manned()?TEXT("Mouse   Aim    Shift   Fine    LMB   Fire    E   Leave"):
                     Sim.Bots?TEXT("RMB   Binoculars     F   Call shot     E   Mount .50     O   Cover"):
                     TEXT("RMB   Binoculars     F   Mark     E   Mount .50     O   Cover");
@@ -299,6 +327,33 @@ void FOverlay::AmbushHUD() const
         Rect(U,24,3,59,Seconds<=30?Red:Gold);
         Label(FString::Printf(TEXT("%d:%02d"),Seconds/60,Seconds%60),U+19,53,22,Seconds<=30?Red:Ivory,false,true);
         Label(Defender?TEXT("HOLD"):TEXT("PUSH"),U+133,54,12,Gold,true,true);
+        if (S.air.Incoming(S.ticks))
+        {
+            Rect(X-156,93,312,33,Ink);
+            const double Delay=S.air.Until(S.ticks)*Step;
+            Label(FString::Printf(TEXT("STUKA    /    IMPACT IN %.1f s"),Delay),X,109,13,
+                Defender?Gold:Red,true,true);
+            Rect(X-156,124,312*Delay/(DiveTicks*Step),2,Defender?Gold:Red);
+        }
+        if (Defender && !Dead && !Moving)
+        {
+            const bool Radio=S.feet[P.Man()].specialty==Specialty::Scout;
+            if (Radio)
+            {
+                Rect(U,85,177,31,Ink);
+                Label(S.air.Spent()?TEXT("STUKA   /   USED"):TEXT("STUKA   /   1 READY"),U+89,101,11,
+                    S.air.Spent()?Pale:Gold,true,true);
+            }
+            if (S.Marked())
+            {
+                const Vec Delta=S.spot-War.units[P.Man()].p;
+                const int Angle=(FMath::RoundToInt(std::atan2(Delta.y,Delta.x)/Deg)+360)%360;
+                const double Top=Radio?118.:85.;
+                Rect(U,Top,177,31,Ink);
+                Label(FString::Printf(TEXT("SPOT %03d    %03d M"),Angle,FMath::RoundToInt32(Delta.Length())),
+                    U+89,Top+16.,11,Cyan,true,true);
+            }
+        }
         if (!Defender && !Dead)
         {
             Rect(U,85,177,32,Ink);
@@ -336,7 +391,11 @@ void FOverlay::AmbushHUD() const
                     const auto Task=Ally.Up()?Sim.Bots->defenders[I+1].duty:Duty::Down;
                     const double YPos=107.+I*26.;
                     Label(I?TEXT("EMIL"):TEXT("OTTO"),47,YPos,11,Ally.Up()?Ivory:Red,false,true);
-                    Label(Tasks[int(Task)],103,YPos,11,Ally.Up()?Pale:Red,false,true);
+                    const auto& Friend=S.feet[I+1];
+                    const TCHAR* Jobs[]={TEXT("AT"),TEXT("ENG"),TEXT("SCT")};
+                    Label(Jobs[int(Friend.specialty)],98,YPos,10,Gold,false,true);
+                    Label(Ally.Up() && Friend.radio>0.?TEXT("RADIO"):Ally.Up() && Friend.task==Task::Plant?
+                        TEXT("MINING"):Tasks[int(Task)],136,YPos,10,Ally.Up()?Pale:Red,false,true);
                     if (Ally.Up()) Label(FString::Printf(TEXT("%dm"),FMath::RoundToInt32((Ally.p-War.units[0].p).Length())),
                         243,YPos,11,Ivory,true,true);
                 }

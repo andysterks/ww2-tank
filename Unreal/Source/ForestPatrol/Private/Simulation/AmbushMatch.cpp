@@ -60,7 +60,9 @@ bool State::Valid(int slot) const
 {
     if (host<0 || host>=Capacity || !people[host].Present() || slot<0 || slot>=Capacity ||
         !people[slot].Present() || ticks<0 || ticks>RoundTicks || ready<0 || ready>ReadyTicks ||
-        used<0 || used>MineCount || bodies<0 || bodies>7 || result>Result::Time) return false;
+        used<0 || used>MineCount || bodies<0 || bodies>7 || result>Result::Time ||
+        spotted>ticks || air.called>ticks || (air.Spent() && (ready || air.target.x<MinX || air.target.x>MaxX ||
+        air.target.y<MinY || air.target.y>MaxY))) return false;
     int claims=0;
     for (int i=0;i<Capacity;++i)
     {
@@ -80,8 +82,8 @@ bool State::Valid(int slot) const
     {
         const auto& f=feet[i];
         if (i>=DefenderCount && (f.gun>=0 || f.target>=0 || f.kit!=(i==5?Kit::Thompson:Kit::Pistol))) return false;
-        if (i<DefenderCount && (f.kit>Kit::Mine || f.task==Task::Repair)) return false;
-        if (f.rounds>FullMag(f.kit) || (f.task==Task::Mount)!=(f.target>=0) ||
+        if (i<DefenderCount && (!f.Allows(f.kit,range) || f.task==Task::Repair || f.radio<0.)) return false;
+        if (f.rounds>FullMag(i<DefenderCount?f.Personal():f.kit) || (f.task==Task::Mount)!=(f.target>=0) ||
             (f.task==Task::Leave && f.gun<0) || f.remaining<0. || f.remaining>f.Duration()+.001) return false;
         if (f.gun<-1 || f.gun>=GunCount || f.target<-1 || f.target>=GunCount ||
             (f.gun>=0 && Gunner(f.gun)!=i) || (f.target>=0 && Gunner(f.target)!=i)) return false;
@@ -137,6 +139,19 @@ void Match::ClearControls(int slot)
         c.foot.yaw=state.feet[p.Man()].yaw;
         c.foot.pitch=state.feet[p.Man()].pitch;
     }
+}
+
+void Match::Assign(int id,Specialty role)
+{
+    if (id<0 || id>=DefenderCount) return;
+    auto& f=state.feet[id];
+    f.specialty=role;
+    f.loaded=role==Specialty::AntiTank;
+    f.rockets=f.loaded?RocketCount:0;
+    f.kit=f.loaded?Kit::Launcher:f.Personal();
+    f.rounds=FullMag(f.Personal());
+    f.clips=role==Specialty::Scout?3:2;
+    war.units[id].rifle=!f.loaded;
 }
 
 void Match::Arrange()
@@ -216,6 +231,7 @@ void Match::Arrange()
         Enemy& e=war.units[i];
         e.kind=Unit::Rocket;
         e.player=true;
+        Assign(i,Specialty(i));
         e.hp=state.AtRole(i+3)<0 ? 0 : 13;
         e.members=e.Up() ? 1 : 0;
         const auto& gun=war.units[FirstGun+i%2];
@@ -299,7 +315,18 @@ void Match::Kill(int slot)
         man.hp=man.members=0;
         man.drive=0.;
         auto& body=state.feet[p.Man()];
+        if (p.Defender() && body.rockets>0)
+        {
+            state.launcher={land.Ground(man.p),body.rockets,body.loaded};
+            // The loose weapon follows the pickup, including after a
+            // teammate recovers it. Leave the rifle with the casualty.
+            man.fallen[0].tube=false;
+            body.loaded=false;
+            body.rockets=0;
+            if (body.kit==Kit::Launcher) body.kit=body.Personal();
+        }
         body.gun=body.target=-1;
+        body.radio=0.;
         body.task=Task::None;
         body.remaining=0.;
         body.running=false;
@@ -375,10 +402,11 @@ void Match::Sample(int slot,uint16_t revision,const Orders& orders)
     if (!p.Alive() || p.OnFoot() || p.next>=0) return;
     auto& c=controls[slot];
     c.received=state.ticks;
-    if (p.station==0) { c.tank.driver=orders.driver; c.tank.repair=orders.repair; }
+    if (p.station==0) { c.tank.driver=orders.driver; c.tank.repair=orders.repair; c.tank.bow=orders.bow; }
     if (p.station==1)
     {
         c.tank.gunner.bearing=Wrap(orders.gunner.bearing);
+        c.tank.coax=orders.coax;
         c.tank.gunner.elevation=Clamp(orders.gunner.elevation,-10.*Deg,25.*Deg);
     }
     if (p.station==2) c.tank.spotter=orders.spotter;
