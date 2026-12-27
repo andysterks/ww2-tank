@@ -457,6 +457,13 @@ void Emplacements()
         CHECK(clear && ClearGround(r.world,r.war.units[2].p,.233));
         auto& walker=r.s.feet[1];
         auto& person=r.war.units[1];
+        // Match the real room's deployment probe across random carriage angles.
+        auto backing=walker;
+        auto retreat=person;
+        const Input stepBack{-1.,0.,walker.yaw};
+        for (int t=0;t<44;++t)
+            Walk(r.world,r.war,r.tank,retreat,backing,stepBack,Step);
+        CHECK(backing.travel>.15);
         const Vec away=person.p-r.war.units[FirstGun+1].p;
         const double side=away.Dot(Direction(walker.yaw).Right())>0. ? 1. : -1.;
         const Input stepAside{0.,side,walker.yaw,walker.pitch};

@@ -29,11 +29,12 @@ function command(rev, action, n = 0) {
   msg.writeFloatLE(n, 4)
   return msg
 }
-function motion(rev, type, forward = 0) {
+function motion(rev, type, forward = 0, yaw = 0) {
   const m = Buffer.alloc(28)
   m[0] = type
   m.writeUInt16LE(rev, 1)
   m.writeFloatLE(forward, 4)
+  if (type === 9) m.writeFloatLE(yaw, 12)
   return m
 }
 function read(packet) {
@@ -61,6 +62,7 @@ function read(packet) {
       gun: b[offset + 4] - 1,
       rounds: b[offset + 7],
       travel: b.readFloatLE(offset + 31),
+      yaw: b.readFloatLE(offset + 35),
     }
     offset += 63 + (f.task === 3 ? 12 : 0)
     return f
@@ -192,9 +194,13 @@ test('one life Ambush over real private rooms', { timeout: 94000 }, async (t) =>
   await b.wait((s) => s.ready > 0 && s.ready <= 1500, 33500)
   a.socket.send(motion(a.latest.rev, 3, 1))
   a.act('dismount')
-  d.socket.send(motion(d.latest.rev, 9, 1))
+  // The second defender starts beside a randomly oriented Pak. Back away
+  // along their actual facing so the carriage cannot block the test step.
+  const deployed = await d.wait((s) => s.ready > 0 && s.ready <= 1500)
+  d.socket.send(motion(deployed.rev, 9, -1, deployed.feet[1].yaw))
   b.act('use')
   await b.wait((s) => s.feet[0].gun === 0)
+  await b.wait((s) => s.feet[1].travel > 0.15 && s.ready > 0)
   b.act('fire')
   await delay(200)
   assert.equal(a.latest.tick, 0)
