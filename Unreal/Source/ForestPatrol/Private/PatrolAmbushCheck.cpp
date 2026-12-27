@@ -544,7 +544,8 @@ bool FPatrolRuntime::PracticeCheck(APlayerController& PC)
         Capture(TEXT("Practice-Pistol.png"));
     }
     Press(875,EKeys::LeftMouseButton);
-    Press(879,EKeys::A,39);
+    // Keep walking through the reload, which slows the last step off the deck.
+    Press(879,EKeys::A,64);
     Press(899,EKeys::R);
     if (T==918) Expect(Soldier().task==Task::Reload && Soldier().rounds==6,TEXT("R reloads pistol without restart"));
     if (T==1026) Expect(Soldier().support==Support::Ground && War.BesideTrack(Tank,War.units[Player().Man()].p),

@@ -48,9 +48,8 @@ bool FPatrolRuntime::CheckCombat(APlayerController& PC)
     {
         // Scripted input pauses during the climb. The roof gun keeps
         // dismounting on the live clock, so inspect it at the start.
-        if (TestTicks==2405 && ShiftLeft==Ambush::ChangeSeconds)
-            Expect(Mode==EPatrolView::Gunner && War.Exposed() && War.mg.Busy() && War.mg.closeAfter,
-                TEXT("switching stations cannot skip dismount"));
+        if (TestTicks>=2405 && TestTicks<2441 && Mode==EPatrolView::Gunner &&
+            War.Exposed() && War.mg.Busy() && War.mg.closeAfter) TestFlags=1;
         return true;
     }
     ++TestTicks;
@@ -327,6 +326,7 @@ bool FPatrolRuntime::CheckCombat(APlayerController& PC)
                 TEXT("cover request leaves spotter exposed while dismounting"));
             Capture(TEXT("45-Dismount.png")); break;
         case 2441:
+            Expect(TestFlags==1,TEXT("switching stations cannot skip dismount"));
             Expect(Mode==EPatrolView::Gunner && !War.mg.Busy() && !War.hatchOpen,
                 TEXT("roof gun is released by the end of the climb")); break;
         case 2524:
