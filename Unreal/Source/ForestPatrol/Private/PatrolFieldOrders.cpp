@@ -65,7 +65,7 @@ void FOverlay::AmbushGuide() const
         FootKeys[6]=TEXT("X   /   1");
         FootText[6]=TEXT("Recover a dropped launcher   /   equip it");
         FootKeys[7]=Scout?TEXT("HOLD G  /  OPTICS"):Engineer?TEXT("HOLD LMB   /   X"):TEXT("RMB + SHIFT");
-        FootText[7]=Scout?TEXT("One Stuka dive. Release early to cancel."):
+        FootText[7]=Scout?TEXT("Impact in 15 s. Release early to cancel."):
             Engineer?TEXT("Plant while crouched   /   recover nearby mine"):TEXT("Steady your aim");
     }
     if (Sim.OnFoot() && !Sim.Player().Defender())

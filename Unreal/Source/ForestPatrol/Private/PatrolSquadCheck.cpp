@@ -14,7 +14,20 @@ bool FPatrolRuntime::SquadCheck(APlayerController& PC)
 #if WITH_EDITOR
     if (!TestTicks && GShaderCompilingManager && GShaderCompilingManager->IsCompiling()) return true;
 #endif
-    const int T=++TestTicks;
+    int T=++TestTicks;
+    if (TestRole==TEXT("Roles") && T>400)
+    {
+        // Let the approach run in real simulation time at 60 fps before
+        // resuming the camera and input script for the final dive.
+        constexpr int ApproachFrames=(DiveTicks-SirenTicks)*60/100;
+        if (T<=400+ApproachFrames)
+        {
+            if (T==668) Expect(Raid.air.Incoming(Raid.ticks) && !Land.crater.active &&
+                Raid.air.SirenAge(Raid.ticks)<0.,TEXT("strike still approaching after the old impact time"));
+            return true;
+        }
+        T-=ApproachFrames;
+    }
     auto press=[&](int tick,FKey key,int duration=1) {
         if (T==tick || T==tick+duration) TestKey(PC,key,T==tick);
     };

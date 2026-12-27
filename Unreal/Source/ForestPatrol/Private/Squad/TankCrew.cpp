@@ -156,7 +156,8 @@ Driver Squad::Steer()
     const bool damaged=now-attack<235;
     // The siren cues a rush out of the impact area. The pilot cannot
     // follow a moving tank once the coordinates have been sent.
-    const bool warned=state.air.Incoming(now) && (state.air.target-h.position).FlatSq()<Square(23.);
+    const bool warned=state.air.Incoming(now) && state.air.SirenAge(now)>=0. &&
+        (state.air.target-h.position).FlatSq()<Square(23.);
     const Sighting* contact=target<0?nullptr:&contacts[target];
     const bool nearby=contact && (contact->point-h.position).FlatSq()<Square(42.);
     const bool dangerSeen=contact && (nearby || contact->emplacement || now-contact->fired<190);

@@ -37,9 +37,13 @@ launcher to pick it up with its remaining rockets. Anyone can man a Pak.
 As scout, press B to raise binoculars. Click to mark a sighting for six
 seconds. Once the race starts, look at ground or a target at least 11 m
 away. Hold G for 1.15 seconds to commit a strike. Release early to cancel.
-The siren gives 5.5 seconds of warning. The bomb hits the original spot.
+The bomb hits the original spot 15 seconds after you start holding G.
+Aim ahead of a moving tank. The siren sounds for the last 5.5 seconds.
 Its crater slows tracks for the rest of the round. B returns to the MP 40.
-N shows your location and your squad's destinations on the field map.
+N shows squad destinations and marks planted mines with small red rings.
+The computer engineer tries to plant one mine during setup. Look for
+ENG and MINING beside Emil if you chose scout, or Otto if you chose AT.
+Choose engineer yourself to place all three mines.
 F1 sends a teammate to cover the area you aim at. F2 orders a fallback.
 F3 restores the squad's plan. Each soldier has one life.
 If you fall, follow your surviving teammates. V switches between them.

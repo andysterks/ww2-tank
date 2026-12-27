@@ -16,8 +16,11 @@ constexpr double ChangeSeconds=1.8, ClearSeconds=5.4, PlantSeconds=2.65;
 constexpr double BailSeconds=DoorSeconds, ClimbSeconds=1.18, GrabSpeed=1.2;
 constexpr double MountFieldGun=1.3, LeaveFieldGun=.95, RocketLoad=4.8, RifleLoad=3.15;
 constexpr int RocketCount=3, Magazine=5;
-constexpr int DiveTicks=550, SpotTicks=600;
-constexpr double RadioSeconds=1.15;
+// Fifteen seconds from starting a valid transmission to impact. The
+// aircraft's dive and its siren occupy only the final part of the approach.
+constexpr int StrikeTicks=1500, RadioTicks=115, SirenTicks=550, SpotTicks=600;
+constexpr int DiveTicks=StrikeTicks-RadioTicks;
+constexpr double RadioSeconds=RadioTicks*Step;
 constexpr double EyeStand=1.595, EyeCrouch=1.014, EyeProne=.405;
 constexpr double DeckHeight=1.773, RoofHeight=2.66;
 // Hatch centres and landing points are in hull space. Only the two
@@ -97,6 +100,7 @@ struct AirSupport
     bool Spent() const { return called>=0; }
     int Until(int ticks) const { return called+DiveTicks-ticks; }
     bool Incoming(int ticks) const { return Spent() && Until(ticks)>0; }
+    double SirenAge(int ticks) const { return Spent()?(SirenTicks-Until(ticks))*Step:-1.; }
     Crater Basin(int ticks) const { return {target,Spent() && Until(ticks)<=0}; }
 };
 struct Player

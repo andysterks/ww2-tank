@@ -30,7 +30,9 @@ Pick a specialist to defend on foot against the Sherman. Otto and Emil take the 
 | Engineer | 5 | 5 | Rifle and three mines. Select a mine with **3**, crouch and hold left click to plant it. |
 | Scout | 6 | 6 | MP 40, binoculars and one Stuka strike per round. |
 
-As scout, press **B** to raise your binoculars. Left click to share a sighting for six seconds. Once the race begins, aim at a spot at least 11 metres away and hold **G** for **1.15 seconds**. Release early to cancel. The bomb hits **5.5 seconds after confirmation**, about **6.65 seconds from the initial keypress**. The pilot targets the spot you aimed at when you started the call. Aim ahead of a moving tank. The crater slows the Sherman for the rest of the round. Press **B** to return to your MP 40.
+As scout, press **B** to raise your binoculars. Left click to share a sighting for six seconds. Once the race begins, aim at a spot at least 11 metres away and hold **G** for **1.15 seconds**. Release early to cancel. The bomb hits **15 seconds from the initial keypress**, or 13.85 seconds after confirmation. The siren sounds for the last 5.5 seconds. The pilot targets the spot you aimed at when you started the call. Aim ahead of a moving tank. The crater slows the Sherman for the rest of the round. Press **B** to return to your MP 40.
+
+If you play scout, Emil is the engineer. If you play anti-tank, Otto is the engineer. During deployment, the computer engineer tries to plant one mine near the first gun before moving on. Look for **ENG · MINING** on the squad panel and a small red ring on the **N** map. An early cover order can interrupt that plan. Choose engineer yourself to decide where all three mines go.
 
 Any defender can man a Pak 38. Press **N** to check your teammates' positions and planned destinations. **Enter** skips the briefing and preserves the 15-second deployment and full three-minute race.
 

@@ -22,7 +22,7 @@ The default window is 1600 × 900. **Alt + Enter** switches fullscreen. The rend
 | **5** Engineer | Three mines. Equip with **3**, crouch and hold left click. Recover a nearby mine with **X**. |
 | **6** Scout | MP 40 and binoculars. Press **B** to use the binoculars and click to share a sighting for six seconds. During the race hold **G** for 1.15 seconds to call the squad's single Stuka strike at the original target. Release early to cancel. |
 
-A siren warns both teams for 5.5 seconds. The bomb leaves a crater that slows the Sherman. A direct hit cannot destroy a fresh tank. A disabled computer crew listens for footsteps, looks for threats and holds back after a repair casualty. The last survivor of a disabled tank tries to finish on foot.
+The bomb hits 15 seconds after you start holding **G**. Both teams see the countdown once you confirm. The siren sounds for the last 5.5 seconds. The bomb leaves a crater that slows the Sherman. A direct hit cannot destroy a fresh tank. A disabled computer crew listens for footsteps, looks for threats and holds back after a repair casualty. The last survivor of a disabled tank tries to finish on foot.
 
 Passing bullets and shells can suppress exposed crew and infantry. Repeated fire blurs peripheral vision and increases aim sway. Solid cover shields you. Computer soldiers also react to near misses.
 

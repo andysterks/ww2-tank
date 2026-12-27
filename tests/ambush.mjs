@@ -135,15 +135,23 @@ test('one life Ambush over real private rooms', { timeout: 94000 }, async (t) =>
       headers: { 'X-Forest-Patrol': 'windows' },
     })
     sockets.add(socket)
-    const user = { socket, code: '', error: 0, events: [], latest: null }
+    const user = { socket, code: '', error: 0, events: [], airBursts: [], latest: null }
     socket.on('message', (b) => {
       if (b[0] === 8) user.error = b[1]
       if (b[0] === 1) {
         assert.equal(b[10], 37)
         user.code = b.subarray(2, 10).toString()
       }
-      if (b[0] === 7) user.events.push(b[3])
-      if (b[0] === 5 || b[0] === 6) user.latest = read(b)
+      if (b[0] === 7) {
+        user.events.push(b[3])
+        // A bomb is a Blast from MaxEnemies, distinct from a gun or rocket.
+        if (b[3] === 3 && b.readInt32LE(4) === 8) user.airBursts.push({ before: user.latest.tick })
+      }
+      if (b[0] === 5 || b[0] === 6) {
+        user.latest = read(b)
+        const burst = user.airBursts.at(-1)
+        if (burst && burst.after === undefined) burst.after = user.latest.tick
+      }
     })
     socket.on('close', () => sockets.delete(socket))
     await once(socket, 'open')
@@ -235,8 +243,9 @@ test('one life Ambush over real private rooms', { timeout: 94000 }, async (t) =>
   await e.wait((s) => s.feet[2].kit === 6 && !s.feet[2].task)
   assert.equal(d.latest.feet[1].kit, 1)
   assert.equal(d.latest.feet[1].rockets, 0)
+  let scoutYaw = deployed.feet[2].yaw
   const call = () => {
-    const look = motion(e.latest.rev, 9, 0, deployed.feet[2].yaw)
+    const look = motion(e.latest.rev, 9, 0, scoutYaw)
     look[3] = 16
     look.writeFloatLE(-0.065, 16)
     e.socket.send(look)
@@ -273,8 +282,18 @@ test('one life Ambush over real private rooms', { timeout: 94000 }, async (t) =>
   assert.ok(clearing.people[0].transfer > 5)
   // The crew only receives the warning after a completed call. The scout's
   // spotting pin and partial radio progress belong to the defenders.
-  call()
-  await e.wait((s) => s.feet[2].radio > 0)
+  // The randomized scout spawn can face a tree inside the 11 m minimum.
+  // Sweep across the road until the server accepts a sight line, then
+  // keep that bearing for the rest of the transmission.
+  for (const offset of [0, -0.25, 0.25, -0.5, 0.5, -0.85, 0.85, -1.2, 1.2]) {
+    const angle = deployed.feet[2].yaw + offset
+    scoutYaw = Math.atan2(Math.sin(angle), Math.cos(angle))
+    const sent = e.latest.tick
+    call()
+    const sample = await e.wait((s) => s.feet[2].radio > 0 || s.tick >= sent + 9)
+    if (sample.feet[2].radio > 0) break
+  }
+  assert.ok(e.latest.feet[2].radio > 0, 'scout found ground beyond the minimum call distance')
   e.act('fire')
   const spotted = await d.wait((s) => s.markedAt >= 0 && s.feet[2].radio > 0)
   const privateView = await a.wait((s) => s.tick >= spotted.tick)
@@ -286,7 +305,10 @@ test('one life Ambush over real private rooms', { timeout: 94000 }, async (t) =>
     await delay(105)
   }
   const warning = await a.wait((s) => s.called >= 0)
-  assert.ok(warning.called > spotted.tick && warning.tick < warning.called + 550)
+  // The call commits after a 115-tick hold. The full delay from key down
+  // to impact is 1,500 ticks, including the radio transmission.
+  const impactTick = warning.called + 1385
+  assert.ok(warning.called > spotted.tick && warning.tick < impactTick)
   c.act('transfer', 1)
   await delay(230)
   assert.equal(c.latest.people[4].next, -1)
@@ -319,7 +341,14 @@ test('one life Ambush over real private rooms', { timeout: 94000 }, async (t) =>
   a.act('transfer', 0)
   await a.wait((s) => s.people[0].seat === 0)
   assert.equal(a.latest.feet[3].rounds, 6)
-  assert.ok(a.latest.tick >= warning.called + 550)
+  // The server sends effects between snapshots. Verify that the first
+  // snapshot after the explosion brackets the same impact on both teams.
+  for (const client of [a, e]) {
+    await client.wait((s) => s.tick >= impactTick, 16000)
+    assert.equal(client.airBursts.length, 1)
+    const [burst] = client.airBursts
+    assert.ok(burst.before < impactTick && burst.after >= impactTick)
+  }
   assert.equal(b.latest.called, warning.called)
   a.act('lobby')
   await delay(155)

@@ -91,10 +91,20 @@ bool Squad::Specialist(int id,Input& input,bool visible,bool infantry)
         const auto& h=match.tank.hull;
         // Estimate where a moving tank will be. Never see it through a
         // bush, update a committed strike, or call directly onto a friend.
-        const Vec point=Lane(RoadAt(h.position)+Clamp(h.speed*5.2,0.,24.));
         const Vec eye=FootEye(man,f);
-        const Vec here=match.land.Trace(eye,point+Vec{0,0,.27}).hit ||
-            (point-man.p).FlatSq()<Square(17.) ? h.Point({0.,0.,1.25}) : point;
+        const double road=RoadAt(h.position);
+        // Lead a moving Sherman for the full call. If the bend hides
+        // the predicted location, choose a visible stretch in between.
+        const double lead=Clamp(h.speed,0.,4.5)*StrikeTicks*Step;
+        Vec here=h.Point({0.,0.,1.25});
+        for (double fraction:{1.,.75,.5,.25})
+        {
+            const Vec point=Lane(std::min(road+lead*fraction,FinishRoad-2.));
+            if ((point-man.p).FlatSq()<Square(17.) || (point-eye).Length()>155. ||
+                match.land.Trace(eye,point+Vec{0,0,.27}).hit) continue;
+            here=point;
+            break;
+        }
         if ((here-man.p).FlatSq()>Square(13.))
         {
             mate.strike=here;

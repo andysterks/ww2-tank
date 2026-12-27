@@ -7,7 +7,7 @@ namespace Patrol::View
 void Scene::AirRaid(const Ambush::State* State)
 {
     const double Time=State && State->air.Spent() ? -State->air.Until(State->ticks)*Step : 99.;
-    const bool Visible=State && !State->Finished() && Time<3.15;
+    const bool Visible=State && !State->Finished() && State->air.SirenAge(State->ticks)>=0. && Time<3.15;
     if (!Visible)
     {
         if (Stuka)

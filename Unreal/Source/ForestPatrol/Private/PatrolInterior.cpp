@@ -140,7 +140,7 @@ void FPatrolRuntime::AmbushVisuals(double Dt)
 {
     using namespace Patrol;
     const bool Active=Ambushing && Page==EPanel::Game;
-    Sound.Dive(Active && Raid.air.Spent() && !Raid.Finished()?(Raid.ticks-Raid.air.called)*Step:-1.,
+    Sound.Dive(Active && !Raid.Finished()?Raid.air.SirenAge(Raid.ticks):-1.,
         !ViewingFoot() && !AtRoof());
     Scenery.Roadblock(Active?&Raid:nullptr);
     const bool Held=Active && ViewingFoot() && (!Out() || SpectatingSquad()) &&
