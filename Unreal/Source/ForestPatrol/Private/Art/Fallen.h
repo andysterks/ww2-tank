@@ -8,7 +8,7 @@ namespace Patrol::Art
 class Fallen
 {
 public:
-    void Start(const Casualty& loss, uint32_t seed, const Field* land=nullptr);
+    void Start(const Casualty& loss, uint32_t seed, const Field* land=nullptr,Layer clothing=Layer::Count);
     bool Advance(double seconds);
     void Draw(Mesh& mesh) const;
     bool Resting() const { return time+1.e-9>=Casualty::Duration; }
@@ -22,7 +22,8 @@ private:
     std::array<Joint,32> joints{};
     int count=0, looseArm=-1, looseLeg=-1;
     double time=0., remainder=0.;
-    bool tube=false;
+    Layer kit=Layer::Count;
+    bool tube=false, shattered=false;
     double spin=0.;
     void Collide(Node& node,Vec last);
     void Join(int a,int b);

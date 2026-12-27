@@ -84,6 +84,9 @@ void FPatrolRuntime::Start()
 
 void FPatrolRuntime::Reset()
 {
+    Roam={};
+    FollowMan=-1;
+    FastForward=false;
     War.Start(Land,Tank,Mission);
     Scenery.Reset(Land);
     Order = {};
@@ -138,6 +141,7 @@ void FPatrolRuntime::View(EPatrolView NewMode)
     if (!Ambushing && AtRoof() && NewMode!=Mode && Page==EPanel::Game &&
         (War.hatchOpen || (Online && !LocalAuthority() && HasFrame))) Submit(Action::Hatch,{-1.});
     Mode = NewMode;
+    ShiftLeft=0.;
     TraverseKeys=ElevationKeys={};
     MountYaw=MountPitch={};
     Order.spotter.fire=false;
@@ -165,7 +169,7 @@ void FPatrolRuntime::Input(APlayerController& PC,double Dt)
     if (Tap(EKeys::M))
     {
         Muted = !Muted;
-        Sound.Mute(Muted||Paused||Out());
+        Sound.Mute(Muted||Paused||SilentCasualty());
         Notice(Muted?TEXT("Sound off"):TEXT("Sound on"));
     }
     if (Tap(EKeys::Escape) || Tap(EKeys::H) || Tap(EKeys::P))
@@ -174,7 +178,7 @@ void FPatrolRuntime::Input(APlayerController& PC,double Dt)
         TraverseKeys=ElevationKeys={};
         MountYaw=MountPitch={};
         Menu = 0;
-        Sound.Mute(Muted||Paused||Out());
+        Sound.Mute(Muted||Paused||SilentCasualty());
         Order.gunner.fire = Order.repair = false;
         Order.driver={0.,0.,true};
         FootInput={0.,0.,FootInput.yaw,FootInput.pitch};
@@ -197,17 +201,22 @@ void FPatrolRuntime::Input(APlayerController& PC,double Dt)
             else if (Menu == 1)
             {
                 if (Drill) StartPractice(true);
-                else if (Ambushing) { Paused=false; Sound.Mute(Muted||Out()); if (!Out()) Chart=!Chart; }
+                else if (Ambushing) { Paused=false; Sound.Mute(Muted||SilentCasualty()); if (!Out()) Chart=!Chart; }
                 else if (Host) Submit(Action::Lobby);
                 else if (Online) { Paused=false; Sound.Mute(Muted); Chart=!Chart; }
                 else Reset();
             }
-            else { Paused=false; Sound.Mute(Muted||Out()); }
+            else { Paused=false; Sound.Mute(Muted||SilentCasualty()); }
         }
         return;
     }
 
     if (Ambushing && AmbushInput(PC,Dt)) return;
+    if (Shifting())
+    {
+        ShiftLeft=std::max(0.,ShiftLeft-Dt);
+        return;
+    }
     if (!Ambushing && Can(Seat::Driver) && (War.mechanic || (War.damage&TrackFault)))
     {
         const bool Exit=Tap(EKeys::Y);
@@ -256,6 +265,7 @@ void FPatrolRuntime::Input(APlayerController& PC,double Dt)
         Order.gunner={Tank.gun.bearing,Tank.gun.elevation};
         return;
     }
+    const auto PreviousView=Mode;
     if (!Ambushing && Tap(EKeys::V))
     {
         if (FreeView) View(EPatrolView((int(Mode)+1)%(War.Active() && War.commanderAlive?4:3)));
@@ -276,6 +286,15 @@ void FPatrolRuntime::Input(APlayerController& PC,double Dt)
     {
         if (Spot) View(EPatrolView::Commander);
         else if (!War.commanderAlive) Notice(TEXT("Commander lost until mission restart"));
+    }
+    if (!Ambushing && Mode!=PreviousView && Mode!=EPatrolView::Overhead && PreviousView!=EPatrolView::Overhead)
+    {
+        ShiftFrom=int(PreviousView)-1;
+        ShiftLeft=Ambush::ChangeSeconds;
+        Exerted=Chart=false;
+        Order.driver={0.,0.,true};
+        Order.repair=Order.gunner.fire=Order.spotter.fire=false;
+        return;
     }
     if (AtRoof() && Tap(EKeys::O)) Submit(Action::Hatch);
     if (AtRoof() && Tap(EKeys::E))
@@ -478,11 +497,16 @@ void FPatrolRuntime::ProcessEvent(const Event& Event)
 {
     if (Event.type!=EventType::Destroyed || Event.index<0 || Event.index>=War.count ||
         War.units[Event.index].kind!=Unit::Rocket) Scenery.OnEvent(Land,Tank,War,Event);
-    if (Out()) return;
+    if (SilentCasualty()) return;
+    if (SpectatingSquad() && FollowMan<0)
+    {
+        Sound.OnEvent(Tank,Event,true);
+        return;
+    }
     if (OnFoot() || Servicing())
     {
         const bool Fired=Event.type==EventType::SmallArms || Event.type==EventType::EnemyShot;
-        const int Weapon=OnFoot()?(Soldier().gun>=0 ? Ambush::FirstGun+Soldier().gun : Player().Man()):-1;
+        const int Weapon=OnFoot()?(EyeBody().gun>=0 ? Ambush::FirstGun+EyeBody().gun : EyeMan()):-1;
         const bool Own=OnFoot() && Fired && Event.index==Weapon;
         const Vec Source=Fired && Event.index>=0 && Event.index<War.count ? War.units[Event.index].Breech() :
             Event.type==EventType::MachineGun ? War.mg.Muzzle(Tank) : Event.point;
@@ -491,7 +515,7 @@ void FPatrolRuntime::ProcessEvent(const Event& Event)
         if (Servicing() && Event.type==EventType::Wounded && !Event.amount) Notice(TEXT("Under fire   /   taking cover"),2.4f);
         if (Own)
         {
-            Flash=Ambush::Firearm(Soldier().kit) && Soldier().gun<0 ? .036 : .089;
+            Flash=Ambush::Firearm(EyeBody().kit) && EyeBody().gun<0 ? .036 : .089;
             KickTime=.001;
         }
         return;
@@ -606,7 +630,7 @@ void FPatrolRuntime::Camera(double Dt)
         FovY=62.;
         Tilt=-War.mechanic*Lift*5.;
     }
-    else if (Mode==EPatrolView::Foot || Mode==EPatrolView::Interior)
+    else if (Mode==EPatrolView::Foot || Mode==EPatrolView::Interior || Shifting())
         AmbushCamera(Eye,Facing,FovY,Tilt,Dt);
     else if (Mode == EPatrolView::Overhead)
     {
@@ -716,7 +740,7 @@ void FPatrolRuntime::Frame(APlayerController& PC, float Seconds)
     PC.GetViewportSize(W,H);
     if (W>0 && H>0) { Width=W; Height=H; }
     double Dt = Clamp(Seconds,0.,.1);
-    if (AmbushChecking && (Studying() || TestRole==TEXT("Practice"))) Dt=1./60.;
+    if (AmbushChecking && (Studying() || TestRole==TEXT("Practice") || TestRole==TEXT("Squad"))) Dt=1./60.;
     if (Checking)
     {
         if (!CheckDrive(PC)) return;
@@ -751,23 +775,19 @@ void FPatrolRuntime::Frame(APlayerController& PC, float Seconds)
     }
     else
 #endif
-    if (Drill && PC.WasInputKeyJustPressed(EKeys::F7)) StartPractice(true,true);
+    if (Drill && !Bots && PC.WasInputKeyJustPressed(EKeys::F7)) StartPractice(true,true);
     else if (Drill && (PC.WasInputKeyJustPressed(EKeys::F5) || PC.WasInputKeyJustPressed(EKeys::F6) ||
-                  (Out() && !Paused && PC.WasInputKeyJustPressed(EKeys::Enter))))
+                  (!Bots && Out() && !Paused && PC.WasInputKeyJustPressed(EKeys::Enter))))
         StartPractice(!PC.WasInputKeyJustPressed(EKeys::F6));
+    else if (Bots && Raid.Briefing() && !Paused && PC.WasInputKeyJustPressed(EKeys::Enter))
+        Bots->SkipBriefing();
     else if (WatchingFinish())
     {
         // The round has already stopped on the server. Give each surviving
         // player their own time with the last view before showing the score.
         if (PC.WasInputKeyJustPressed(EKeys::M) || PC.WasInputKeyJustPressed(EKeys::Enter) ||
             PC.WasInputKeyJustPressed(EKeys::Escape)) DeathTime=DebriefDelay;
-        else if (OnFoot() && Soldier().gun<0)
-        {
-            double X=0.,Y=0.;
-            PC.GetInputMouseDelta(X,Y);
-            FootInput.yaw=Wrap(FootInput.yaw+X*.0018);
-            FootInput.pitch=Clamp(FootInput.pitch+Y*.0018,-1.31,1.31);
-        }
+        else AftermathInput(PC,Dt);
     }
     else if (Page!=EPanel::Game || War.Finished()) FrontInput(PC);
     else Input(PC,Dt);
@@ -797,12 +817,12 @@ void FPatrolRuntime::Frame(APlayerController& PC, float Seconds)
     }
     if (War.Finished()) DeathTime+=Dt;
     Camera(Dt);
-    if (Page==EPanel::Game && !OnFoot() && !Servicing() && !MovingSeat() && !Out()) TraceSight();
-    const bool Infantry=OnFoot() && Page==EPanel::Game;
-    Scenery.Opposition(Land,War,Tank,Mode==EPatrolView::Commander && !Servicing(),Dt,Infantry?Player().Man():Servicing()?-2:-1,
-        Infantry && Soldier().gun>=0 && AimBlend>.18 ? Ambush::FirstGun+Soldier().gun : -1);
+    if (Page==EPanel::Game && !Roam.Active && !OnFoot() && !Servicing() && !MovingSeat() && !Shifting() && !Out()) TraceSight();
+    const bool Infantry=OnFoot() && Page==EPanel::Game && (!SpectatingSquad() || FollowMan>0);
+    Scenery.Opposition(Land,War,Tank,Mode==EPatrolView::Commander && !Servicing(),Dt,Infantry?EyeMan():Servicing()?-2:-1,
+        Infantry && !Roam.Active && EyeBody().gun>=0 && AimBlend>.18 ? Ambush::FirstGun+EyeBody().gun : -1);
     Scenery.Update(Land,Tank,Patrol::View::Metres(Lens.Location),Mode==EPatrolView::Overhead && !Servicing(),Dt);
     AmbushVisuals(Dt);
-    Sound.Listen(Infantry || Servicing(),Patrol::View::Metres(Lens.Location));
-    Sound.Update(Tank,!Infantry && !Servicing() && Mode!=EPatrolView::Overhead,Dt,!War.health || (Ambushing && Raid.Briefing()));
+    Sound.Listen(Roam.Active || Infantry || Servicing(),Patrol::View::Metres(Lens.Location));
+    Sound.Update(Tank,!Roam.Active && !Infantry && !Servicing() && Mode!=EPatrolView::Overhead,Dt,!War.health || (Ambushing && Raid.Briefing()));
 }

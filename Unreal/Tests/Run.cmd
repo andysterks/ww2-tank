@@ -10,7 +10,7 @@ call "%VCROOT%\VC\Auxiliary\Build\vcvars64.bat" >nul || exit /b 1
 set "CODE=%~dp0..\Source\ForestPatrol\Private"
 if not exist "..\Intermediate\RoadTest" mkdir "..\Intermediate\RoadTest"
 pushd "..\Intermediate\RoadTest"
-cl /nologo /W4 /WX /EHsc /O2 /std:c++20 /I"%CODE%" "%~dp0RoadTest.cpp" "%CODE%\Simulation\*.cpp" "%CODE%\Art\*.cpp" /Fe:RoadTest.exe
+cl /nologo /W4 /WX /EHsc /O2 /std:c++20 /I"%CODE%" "%~dp0RoadTest.cpp" "%CODE%\Simulation\*.cpp" "%CODE%\Squad\*.cpp" "%CODE%\Art\*.cpp" /Fe:RoadTest.exe
 if errorlevel 1 exit /b 1
 RoadTest.exe
 set RESULT=%ERRORLEVEL%

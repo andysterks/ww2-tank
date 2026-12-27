@@ -605,7 +605,12 @@ void Battle::Fly(Field& world, Sherman& tank, Enemy& bot)
             walker->hp=walker->members=0;
             response=bot.kind==Unit::Rocket?Burst::InfantryHE:Burst::InfantryAP;
         }
-        else if (person) LoseCommander(tank,p);
+        else if (person)
+        {
+            const bool rocket=bot.kind==Unit::Rocket;
+            LoseCommander(tank,p,rocket);
+            response=rocket?Burst::InfantryHE:Burst::InfantryAP;
+        }
         else if (hit) response=health?Incoming(tank,bot,p,bot.velocity):Burst::Armor;
         else if (obstruction.index>=0 && (p-obstruction.point).Length()<.01)
         {

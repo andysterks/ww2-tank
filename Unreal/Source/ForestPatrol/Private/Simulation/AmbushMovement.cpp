@@ -144,7 +144,6 @@ double WeaponSway(const Foot& body,double clock,bool side)
     return amplitude*(.65*std::sin(clock*3.+phase)+.35*std::sin(clock*5.14+phase*2.7));
 }
 
-static constexpr double DeckHeight=1.773, RoofHeight=2.66;
 static Vec DeckEdge(Vec local)
 {
     return {Clamp(local.x,-2.65,2.14),Clamp(local.y,-1.23,1.23),DeckHeight};
@@ -260,6 +259,11 @@ void Walk(const Field& world,const Battle& battle,const Sherman& tank,Enemy& man
     const Vec f=Direction(body.yaw), r=f.Right();
     body.jumpWait=std::max(0.,body.jumpWait-dt);
     const bool forced=body.task==Task::Plant || body.task==Task::Mount || body.task==Task::Climb || body.task==Task::Repair;
+    // Sprint doubles as standing up from a crouch. Keep a steady aim and
+    // deliberate actions such as placing a mine or repairing a track intact.
+    if (body.stance==Stance::Crouch && input.sprint && !input.aiming && !input.tool &&
+        !body.Busy() && body.support!=Support::Air && body.gun<0)
+        body.stance=Stance::Stand;
     const bool canRun=!body.Busy() && !input.aiming && body.stance==Stance::Stand &&
         input.sprint && input.forward>.15 && !body.winded && body.support==Support::Ground;
     body.running=canRun && body.breath>0.;

@@ -1222,6 +1222,7 @@ static void WreckAndSight()
 }
 
 #include "AmbushCases.h"
+#include "SquadCases.h"
 
 static void RangeResponse()
 {
@@ -1293,6 +1294,7 @@ static void RangeResponse()
 int main()
 {
     Ambush::Checks::All();
+    Ambush::SquadChecks::All();
     RangeResponse();
     for (int hz:{30,60,120})
     {

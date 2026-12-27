@@ -7,10 +7,13 @@ void Fallen::Join(int a,int b)
     joints[count++]={a,b,(points[a].p-points[b].p).Length()};
 }
 
-void Fallen::Start(const Casualty& loss,uint32_t seed,const Field* land)
+void Fallen::Start(const Casualty& loss,uint32_t seed,const Field* land,Layer clothing)
 {
     *this=Fallen{};
-    const bool launcher=loss.tube,crouched=loss.crouching;
+    kit=clothing;
+    const bool crew=kit!=Layer::Count;
+    const bool launcher=loss.tube && !crew,crouched=loss.crouching;
+    shattered=crew && loss.cause==Fall::Blast;
     tube=launcher;
     spin=(seed&1 ? 1. : -1.)*(6.1+(seed%7)*.89);
     if (land) land->Nearby(loss.p,13.,[&](int, const Prop& prop) {
@@ -37,8 +40,9 @@ void Fallen::Start(const Casualty& loss,uint32_t seed,const Field* land)
     node(1,.04,0,.43,.174);
     node(2,.074,0,.691,.117);
     node(3,.085,0,.832,.118);
-    node(4,launcher?-.62:-.08,.19,.52,.067);
-    node(5,launcher?.922:.79,.19,.52,.059);
+    const double length=kit==Layer::Mechanic?.398:kit==Layer::Tanker?.221:.77;
+    node(4,crew?.157:launcher?-.62:-.08,.19,.52,crew?.037:.067);
+    node(5,crew?.157+length:launcher?.922:.79,.19,.52,crew?.037:.059);
     Join(0,1); Join(1,2); Join(0,2); Join(4,5);
     // Release the helmet and weapon. A close detonation separates limbs
     // at joints, leaving their remaining joints free to flex on landing.
@@ -59,16 +63,16 @@ void Fallen::Start(const Casualty& loss,uint32_t seed,const Field* land)
         node(a+3,.034,.19*s,.409,.091);
         node(a+4,.12,.296*s,.17,.071);
         node(a+5,.346,.167*s,.329,.058);
-        if (i!=looseLeg) { Join(0,a); Join(1,a); Join(a,2); }
+        if (!shattered && i!=looseLeg) { Join(0,a); Join(1,a); Join(a,2); }
         else for (int j=a;j<a+3;++j)
             points[j].v=points[j].v+side*(4.4*s)+up*1.93-push*3.3;
-        if (i!=looseArm) { Join(1,a+3); Join(0,a+3); Join(a+3,2); }
+        if (!shattered && i!=looseArm) { Join(1,a+3); Join(0,a+3); Join(a+3,2); }
         else for (int j=a+3;j<a+6;++j)
             points[j].v=points[j].v+side*(4.9*s)+up*3.3-push*2.8;
         Join(a,a+1); Join(a+1,a+2);
         Join(a+3,a+4); Join(a+4,a+5);
     }
-    if (looseLeg<0) Join(6,12);
+    if (!shattered && looseLeg<0) Join(6,12);
     if (looseArm<0) Join(9,15);
     if (loss.age>0.) Advance(loss.age);
 }
@@ -157,7 +161,8 @@ bool Fallen::Advance(double seconds)
 void Fallen::Draw(Mesh& m) const
 {
     auto p=[&](int i) { return points[i].p; };
-    constexpr Color coat=0x616955, trim=0x737762, boot=0x302b25, leather=0x4b3728;
+    const bool crew=kit!=Layer::Count;
+    const Color coat=crew?0x948256:0x616955, trim=crew?0x756340:0x737762, boot=0x302b25, leather=crew?0x60452e:0x4b3728;
     const Vec spine=Unit(p(1)-p(0)), weapon=Unit(p(5)-p(4));
     const Vec shoulder=looseArm==0 ? p(15)-p(1) : p(1)-p(9);
     const Vec face=Unit(Cross(shoulder,spine)), side=Cross(spine,face);
@@ -165,30 +170,65 @@ void Fallen::Draw(Mesh& m) const
     m.Tube(p(0)+spine*.15,p(1)+spine*.078,.145,coat,10,.187);
     m.Tube(p(0)+spine*.116,p(0)+spine*.179,.164,leather,10);
     m.Tube(p(1)+spine*.046,p(1)+spine*.119,.137,trim,9,.101);
-    m.Beam(p(0)-face*.173+spine*.201,p(1)-face*.182+spine*.045,.273,.191,0x756944);
+    if (!crew) m.Beam(p(0)-face*.173+spine*.201,p(1)-face*.182+spine*.045,.273,.191,0x756944);
     for (double s:{-1.,1.})
     {
         const Vec web=p(0)+face*.124+side*(.087*s)+spine*.137;
-        m.Tube(web,p(1)+face*.151+side*(.121*s)+spine*.045,.024,leather,6);
-        m.Beam(web-spine*.019,web+spine*.067,.102,.065,leather);
+        if (!crew) m.Tube(web,p(1)+face*.151+side*(.121*s)+spine*.045,.024,leather,6);
+        m.Beam(web-spine*.019,web+spine*.067,.102,.065,crew?trim:leather);
     }
     m.Tube(p(1),p(2),.081,trim,7);
     m.Ellipsoid(p(2),{.106,.109,.146},0x987355,8,5);
     m.Ellipsoid(p(2)+spine*.074,{.107,.112,.085},0x59452d,8,5);
     const double turn=spin*(1.-std::exp(-1.45*time));
     const Vec cap=Direction(turn,.5*Pi+turn);
-    m.Tube(p(3)-cap*.067,p(3)-cap*.034,.168,0x474b39,12,.152);
-    m.Tube(p(3)-cap*.034,p(3)+cap*.061,.147,0x555b45,12,.12);
-    m.Tube(p(3)+cap*.061,p(3)+cap*.095,.12,0x555b45,12,.068);
-    m.Tube(p(3)-cap*.07,p(3)-cap*.067,.138,0x241f18,12);
-    m.Tube(p(4),p(5),tube?.066:.027,0x363932,8);
-    if (tube)
+    if (crew)
     {
-        for (double t : {.09,.91,1.47})
-            m.Tube(p(4)+weapon*t,p(4)+weapon*(t+.046),.087,0x64664b,8);
-        m.Beam(p(4)+weapon*.98,p(4)+weapon*1.04,.295,.273,0x88865b);
+        // The leather tank helmet and padded ear cups stay with the head.
+        const Vec shell=p(2)-face*.032+spine*.081;
+        m.Ellipsoid(shell,{.144,.142,.134},leather,14,7);
+        for (double s:{-1.,1.})
+        {
+            const Vec ear=p(2)+side*(.112*s)-face*.021;
+            m.Tube(ear,ear+side*(.046*s),.087,leather,10,.078);
+            const Vec lens=p(2)+face*.116+side*(.051*s)+spine*.044;
+            m.Tube(lens,lens+face*.024,.044,boot,10);
+            m.Tube(lens+face*.024,lens+face*.029,.035,0x565b52,10);
+        }
+        const Vec axis=std::abs(weapon.z)<.95?Unit(Cross(weapon,{0.,0.,1.})):Vec{1.,0,0};
+        if (kit==Layer::Mechanic)
+        {
+            m.Tube(p(4),p(5),.023,0x545951,10);
+            m.Tube(p(5)-axis*.057,p(5)+axis*.057,.047,0x73766b,10);
+        }
+        else
+        {
+            const bool smg=kit==Layer::Captain;
+            m.Beam(p(4),p(5),smg?.044:.05,.046,0x343730);
+            const Vec grip=p(4)+weapon*(smg?.306:.041);
+            m.Beam(grip,grip+axis*.119-weapon*.034,.049,.055,leather);
+            if (smg)
+            {
+                m.Beam(p(4),p(4)+weapon*.26,.068,.081,leather);
+                m.Beam(grip+weapon*.134,grip+weapon*.134+axis*.214,.052,.06,boot);
+            }
+        }
     }
-    else m.Beam(p(4),p(4)+weapon*.48,.089,.099,0x764f37);
+    else
+    {
+        m.Tube(p(3)-cap*.067,p(3)-cap*.034,.168,0x474b39,12,.152);
+        m.Tube(p(3)-cap*.034,p(3)+cap*.061,.147,0x555b45,12,.12);
+        m.Tube(p(3)+cap*.061,p(3)+cap*.095,.12,0x555b45,12,.068);
+        m.Tube(p(3)-cap*.07,p(3)-cap*.067,.138,0x241f18,12);
+        m.Tube(p(4),p(5),tube?.066:.027,0x363932,8);
+        if (tube)
+        {
+            for (double t : {.09,.91,1.47})
+                m.Tube(p(4)+weapon*t,p(4)+weapon*(t+.046),.087,0x64664b,8);
+            m.Beam(p(4)+weapon*.98,p(4)+weapon*1.04,.295,.273,0x88865b);
+        }
+        else m.Beam(p(4),p(4)+weapon*.48,.089,.099,0x764f37);
+    }
     for (int i=0;i<2;++i)
     {
         const int a=6+i*6;
@@ -200,7 +240,7 @@ void Fallen::Draw(Mesh& m) const
         m.Ellipsoid(p(a+2),{.129,.087,.078},boot,8,4,std::atan2(shin.y,shin.x));
         m.Tube(p(a+3),p(a+4),.098,coat,8,.071);
         m.Tube(p(a+4),p(a+5),.074,trim,8,.052);
-        m.Ellipsoid(p(a+5),{.059,.055,.068},0xa07454,7,4);
+        m.Ellipsoid(p(a+5),{.059,.055,.068},crew?leather:0xa07454,7,4);
         if (looseLeg==i) m.Ellipsoid(p(a),{.108,.101,.086},0x592619,7,4);
         if (looseArm==i) m.Ellipsoid(p(a+3),{.091,.089,.076},0x57261a,7,4);
     }

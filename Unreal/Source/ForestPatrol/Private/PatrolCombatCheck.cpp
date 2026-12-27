@@ -44,6 +44,15 @@ bool FPatrolRuntime::CheckCombat(APlayerController& PC)
 #if WITH_EDITOR
     if (!TestTicks && GShaderCompilingManager && GShaderCompilingManager->IsCompiling()) return false;
 #endif
+    if (Shifting())
+    {
+        // Scripted input pauses during the climb. The roof gun keeps
+        // dismounting on the live clock, so inspect it at the start.
+        if (TestTicks==2405 && ShiftLeft==Ambush::ChangeSeconds)
+            Expect(Mode==EPatrolView::Gunner && War.Exposed() && War.mg.Busy() && War.mg.closeAfter,
+                TEXT("switching stations cannot skip dismount"));
+        return true;
+    }
     ++TestTicks;
     auto Tap=[&](int Frame,FKey Key) {
         if (TestTicks==Frame || TestTicks==Frame+1) TestKey(PC,Key,TestTicks==Frame);
@@ -318,8 +327,8 @@ bool FPatrolRuntime::CheckCombat(APlayerController& PC)
                 TEXT("cover request leaves spotter exposed while dismounting"));
             Capture(TEXT("45-Dismount.png")); break;
         case 2441:
-            Expect(Mode==EPatrolView::Gunner && War.Exposed() && War.mg.Busy(),
-                TEXT("switching stations cannot skip dismount")); break;
+            Expect(Mode==EPatrolView::Gunner && !War.mg.Busy() && !War.hatchOpen,
+                TEXT("roof gun is released by the end of the climb")); break;
         case 2524:
             Expect(!War.hatch && !War.mg.Busy() && War.commanderAlive,TEXT("hatch closes after dismount"));
             TestReport(true,TEXT("Solo combat, armor, casualties and commander .50 cal"));

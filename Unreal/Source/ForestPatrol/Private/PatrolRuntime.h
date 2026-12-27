@@ -4,6 +4,7 @@
 #include "PatrolAim.h"
 #include "PatrolScene.h"
 #include "Simulation/Practice.h"
+#include "Squad/Squad.h"
 #include "Camera/CameraTypes.h"
 
 class APlayerController;
@@ -49,17 +50,28 @@ struct FPatrolRuntime
     void AmbushVisuals(double Dt);
     bool AmbushCheck(APlayerController& PC);
     bool AmbushStudy();
-    void StartPractice(bool Repeat=false,bool NextRole=false);
+    void StartPractice(bool Repeat=false,bool NextRole=false,bool WithSquad=false);
     void PracticeEvents();
     void PracticeFrame(double Dt);
+    void FollowSquad(bool Cycle=false);
+    void AftermathInput(APlayerController& PC,double Dt);
     bool PracticeCheck(APlayerController& PC);
+    bool SquadCheck(APlayerController& PC);
     bool Studying() const { return AmbushChecking && TestRole==TEXT("Study"); }
     const Patrol::Ambush::Player& Player() const { return Raid.people[Slot]; }
     const Patrol::Ambush::Foot& Soldier() const { return Raid.feet[Player().Man()]; }
     bool OnFoot() const { return Ambushing && Player().OnFoot(); }
     bool Servicing() const { return !Ambushing && War.mechanic && Can(Patrol::Seat::Driver); }
     bool Out() const { return Ambushing && Player().dead; }
+    // A fallen player's identity and commands never move to the teammate.
+    bool SpectatingSquad() const { return Bots && Out() && !Raid.Finished(); }
+    bool SilentCasualty() const { return Out() && (!SpectatingSquad() || FastForward); }
+    int EyeMan() const { return SpectatingSquad() && FollowMan>0?FollowMan:Player().Man(); }
+    const Patrol::Ambush::Foot& EyeBody() const { return Raid.feet[EyeMan()]; }
     bool MovingSeat() const { return Ambushing && Player().next>=0; }
+    bool Shifting() const { return Page==EPanel::Game && !Ambushing && ShiftLeft>0. && !War.Finished(); }
+    int FromSeat() const { return Ambushing?Player().station:ShiftFrom; }
+    int ToSeat() const { return Ambushing?Player().next:int(Mode)-1; }
     bool Clearing() const { return MovingSeat() && Raid.Blocked(Player().next); }
     double SeatProgress() const;
     bool HostedCheck(APlayerController& PC);
@@ -113,6 +125,8 @@ struct FPatrolRuntime
     Patrol::Ambush::Input FootInput;
     double StanceEye=0., AimBlend=0., Stride=0., StepsAt=0., KickTime=0., LostTime=0., TurnLag=0., LiftLag=0.;
     double SeatStart=0., SeatOffset=0.;
+    int ShiftFrom=-1;
+    double ShiftLeft=0.;
     int Footfalls=0;
     double OtherSteps[Patrol::Ambush::Capacity]{};
     double ToolBeat=0., ServiceYaw=0., ServicePitch=0.;
@@ -150,6 +164,18 @@ struct FPatrolRuntime
     Patrol::Field Land;
     Patrol::Sherman Tank;
     TUniquePtr<Patrol::Ambush::Practice> Drill;
+    TUniquePtr<Patrol::Ambush::Squad> Bots;
+    int FollowMan=-1;
+    bool FastForward=false;
+    // The match and any incoming snapshots retain their final positions.
+    // Only this player's camera and footsteps move during the debrief.
+    struct FAftermath
+    {
+        Patrol::Enemy Walker;
+        Patrol::Ambush::Foot Body;
+        double Accumulated=0.;
+        bool Active=false;
+    } Roam;
     Patrol::Orders Order;
     Patrol::Handwheel TraverseKeys, ElevationKeys;
     Patrol::PintleAim MountYaw, MountPitch;

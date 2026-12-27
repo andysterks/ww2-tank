@@ -20,6 +20,7 @@ bool FPatrolRuntime::CheckDrive(APlayerController& PC)
     // starts, including when a new particle material begins compiling.
     if (!CheckFrame && GShaderCompilingManager && GShaderCompilingManager->IsCompiling()) return false;
 #endif
+    if (Shifting()) return true;
     ++CheckFrame;
     // Time only the drive, after shader warmup and away from screenshot IO.
     // Gameplay runs at the same fixed step on fast and slow GPUs.

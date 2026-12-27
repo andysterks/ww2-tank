@@ -14,11 +14,13 @@ The default window is 1600 × 900. **Alt + Enter** switches fullscreen. The rend
 
 ## Ambush
 
+**Defend with a computer squad** in **Solo mission → Ambush vs computer**. You fight on foot alongside Otto and Emil against a Sherman that spots exposed infantry, fires back and turns its front armor toward threats. Press **N** to check the route and squad positions. Aim and press **F1** to send a teammate to cover an area. **F2** calls a fallback and **F3** restores the squad's plan. Press **Enter** to skip the briefing. You still get the full 15-second deployment and three-minute race.
+
 **Play on your own** by choosing **Solo mission → Ambush practice**. Try the launcher, rifle, mines and nearby 50 mm Pak 38 against a moving Sherman. Press **V** to park or release it, **F5** to retry the same encounter and **F6** for a fresh layout. The tank opens its hatch and can run you over. It does not shoot back in practice. Press **F7** to switch to a driver or commander recovery drill. Try repairing a broken track or finishing on foot.
 
 **Play with friends** by choosing **Create Ambush**. Press **C** to copy the code. Everyone else chooses **Join crew** and pastes it with **Ctrl + V**. Pick a lobby position from 1–3 for the Sherman or 4–6 for infantry, with at least one player per side. Select **Start Ambush**. Both sides get 30 seconds to study their own map. Defenders see their spawn points and two randomly placed, fixed Pak 38s. The crew sees the route, with the opposing positions hidden. Defenders then have 15 seconds to take cover, set mines or man a gun. Only then does the three-minute race begin. Press **N** to see the route and your current position.
 
-Both sides play in first person with one life each. Every surviving crew member must reach the checkpoint, riding or on foot. Press **Y** to get out when the tank is stopped or barely moving. The driver and gunner carry pistols and the commander carries a Thompson. If the Sherman blows up, crew still aboard die. Survivors outside can keep going. Use **2**, **3** and **4** to board from beside the tank or change stations. Clearing a fallen crew member takes 5.4 seconds, including the change. A vacant seat takes 1.8 seconds. Survivors can watch the aftermath for 30 seconds or press **M** for results. [Read the full infantry controls and match rules](Design/Ambush.md).
+Both sides play in first person with one life each. Every surviving crew member must reach the checkpoint, riding or on foot. Press **Y** to get out when the tank is stopped or barely moving. The driver and gunner carry pistols and the commander carries a Thompson. If the Sherman blows up, crew still aboard die. Survivors outside can keep going. Use **2**, **3** and **4** to board from beside the tank or change stations. Clearing a fallen crew member takes 5.4 seconds, including the change. Climbing into a vacant seat takes 1.8 seconds. Survivors have 30 seconds to walk around with **WASD** or press **M** for results. This last walk is local and the score stays locked. [Read the full infantry controls and match rules](Design/Ambush.md).
 
 ## Form a co-op crew
 
@@ -105,6 +107,8 @@ python -m pip install -r Tools/requirements.txt
 .\Build.ps1 HostedCheck
 .\Build.ps1 AmbushCheck
 .\Build.ps1 AmbushPreview
+.\Build.ps1 SquadCheck
+.\Build.ps1 StationPreview
 .\Build.ps1 Zip
 ```
 
@@ -117,6 +121,8 @@ python -m pip install -r Tools/requirements.txt
 * **HostedCheck** starts the standalone server and three packaged game processes. From the repository root run **npm ci**, **npm run build** and **npm run test:hosted** before this check. The build verifies and caches wasi-sdk 35 for x64 Linux or Windows. Set WASI_SDK_PATH for a local SDK. The public smoke test uses the real service and a fresh private code via **.\Tests\Hosted.ps1 -Archive .\Builds\Phase4 -Live**.
 * **AmbushCheck** tests the offline menu and practice controls, then opens private two- and six-client Ambush matches against the standalone server. It checks infantry controls, ordnance, seat changes, shared damage, host migration and lobby recovery. To run a private online check use `./Tests/Hosted.ps1 -Archive ./Builds/Phase4 -Live -AmbushPlayers 2` or replace `2` with `6`.
 * **AmbushPreview** records a 20-second editor demonstration of the infantry controls, seat transition and .50 tracers with game audio. This optional step needs the Python packages listed above.
+* **SquadCheck** starts a packaged offline game and checks the briefing, orders, enemy fire, post-round movement and transfers between stations.
+* **StationPreview** captures an 11-second video of a driver climbing to the gunner's seat, moving to the commander's station and leaving the Sherman. It uses the same Python packages as **AmbushPreview**.
 * **Zip** creates a portable Windows archive with the quick start and playtest terms. See the [launcher guide](Launcher/README.md) for publishing.
 * **Preview** optionally records 29 seconds of scripted gameplay in the renderer, including the game audio mix. Supply a Python environment with `imageio-ffmpeg` using `.\Build.ps1 Preview -Python path\to\python.exe`. The raw frames use about 2–3 GB under `Saved\PatrolFootage2`.
 

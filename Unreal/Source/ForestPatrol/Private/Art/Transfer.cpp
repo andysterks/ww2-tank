@@ -113,7 +113,24 @@ Mesh Compartment(int seat)
     using namespace Bay;
     Mesh m;
     m.Box({.66,0,-.084},{3.1,2.46,.169},Steel);
-    m.Box({.66,0,1.866},{3.1,2.46,.129},Shade);
+    if (seat==Ambush::ExitSeat)
+    {
+        // A raised coaming and a real aperture for the hinged hatch.
+        m.Box({-.167,0.,1.866},{1.446,2.46,.129},Shade);
+        m.Box({1.89,0.,1.866},{.644,2.46,.129},Shade);
+        for (double side:{-1.,1.}) m.Box({1.062,.868*side,1.866},{1.012,.724,.129},Shade);
+        for (int i=0;i<32;++i)
+        {
+            const auto corner=[](int j) {
+                const Vec d=Direction(j*Pi/16.);
+                return Vec{1.062,0.,1.799}+d*(.507/std::max(std::abs(d.x),std::abs(d.y)));
+            };
+            const auto p=[](int j) { return Vec{1.062,0.,1.799}+Direction(j*Pi/16.)*.474; };
+            m.Quad(p(i),p(i+1),corner(i+1),corner(i),Shade);
+            m.Beam(p(i),p(i+1),.035,.29,Olive);
+        }
+    }
+    else m.Box({.66,0,1.866},{3.1,2.46,.129},Shade);
     m.Box({1.99,0,.89},{.12,2.46,1.846},Wall);
     m.Box({-.714,0,.89},{.12,2.46,1.846},Shade);
     for (int i=0;i<19;++i)
@@ -137,6 +154,19 @@ Mesh Compartment(int seat)
             const double z=1.245+j*.044;
             m.Tube({.22,1.023*s,z},{1.759,1.023*s,z},.016,Steel,9);
             m.Tube({1.759,1.023*s,z},{1.883,.722*s,z-.24},.016,Steel,9);
+        }
+    }
+    // Offset handholds leave a passage into the seat between them.
+    for (double side:{-1.,1.})
+    {
+        const Vec p=side<0.?Vec{.524,-.346,.952}:Vec{.812,.379,1.028};
+        m.Tube(p-Vec{0,0,.144},p+Vec{0,0,.136},.021,Metal,12);
+        m.Tube(p-Vec{0,0,.098},p+Vec{0,0,.098},.026,Rubber,12);
+        for (double sign:{-1.,1.})
+        {
+            const Vec end=p+Vec{0,0,.13*sign};
+            m.Tube(end,end+Vec{0.,side*.756,0.},.022,Olive,10);
+            m.Tube(end-Vec{0,0,.012},end+Vec{0,0,.012},.034,Steel,12);
         }
     }
     // Recessed radio, dials and control levers.
@@ -168,19 +198,54 @@ Mesh Compartment(int seat)
     {
         m.Box({1.612,.105,1.107},{.631,.441,.411},Shade);
         m.Box({1.286,.105,1.107},{.042,.399,.352},Steel);
+        // Breech ring, sliding block, latch and the knurled eyecup.
+        m.Box({1.253,.105,1.107},{.029,.334,.292},Metal);
+        m.Box({1.235,.105,1.107},{.021,.244,.236},Dark);
+        m.Tube({1.232,.105,1.107},{1.203,.105,1.107},.087,Steel,22);
+        m.Tube({1.201,.105,1.107},{1.198,.105,1.107},.069,Bronze,22);
+        m.Tube({1.196,.105,1.107},{1.193,.105,1.107},.023,Glint,15);
+        for (double side:{-1.,1.}) for (double end:{-1.,1.})
+            m.Tube({1.241,.105+.146*side,1.107+.125*end},{1.213,.105+.146*side,1.107+.125*end},
+                .014,Steel,6);
+        m.Beam({1.252,.289,1.038},{1.171,.351,.903},.027,.036,Metal);
+        m.Tube({1.167,.35,.903},{1.167,.476,.903},.027,Leather,10);
         m.Tube({1.537,-.218,1.318},{1.098,-.218,1.318},.059,Metal,16);
         m.Tube({1.152,-.218,1.318},{1.076,-.218,1.318},.074,Rubber,16);
         m.Tube({1.076,-.218,1.318},{1.073,-.218,1.318},.048,0x53665a,16);
+        for (int i=0;i<4;++i)
+            m.Tube({1.088+i*.016,-.218,1.318},{1.094+i*.016,-.218,1.318},.079,Dark,24);
+        for (double sign:{-1.,1.})
+        {
+            const Vec hub{1.34,sign*.311,1.083};
+            m.Tube(hub,hub+Vec{.176,-sign*.091,0.},.036,Metal,12);
+            m.Tube(hub-Vec{0.,0.,.087},hub+Vec{0.,0.,.106},.026,Rubber,10);
+        }
     }
-    else if (seat==2)
+    else if (seat==2 || seat==Ambush::ExitSeat)
     {
         for (int i=0;i<16;++i)
         {
             auto point=[](int index){return Vec{1.062,0,1.564}+Direction(index*Pi/8.)*.547;};
             m.Beam(point(i),point(i+1),.097,.186,Olive);
+            m.Tube(point(i)-Vec{0,0,.088},point(i)-Vec{0,0,.107},.021,Metal,6);
+        }
+        if (seat==2)
+        {
+            m.Tube({1.062,0.,1.72},{1.062,0.,1.761},.517,Steel,32);
+            m.Tube({1.062,0.,1.701},{1.062,0.,1.723},.434,Olive,32);
+            m.Tube({1.359,-.128,1.648},{1.359,.128,1.648},.017,Metal,12);
+            for (double side:{-1.,1.})
+                m.Tube({1.359,.122*side,1.648},{1.359,.122*side,1.708},.016,Metal,12);
         }
         m.Box({1.583,0,1.39},{.13,.36,.191},Steel);
         m.Box({1.512,0,1.399},{.015,.265,.115},0x6a827a);
+        for (double sign:{-1.,1.})
+        {
+            const Vec bar{1.419,.298*sign,1.423};
+            m.Tube(bar-Vec{.07,0.,0.},bar+Vec{.07,0.,0.},.021,Metal,10);
+            for (double x:{-.07,.07})
+                m.Tube(bar+Vec{x,0.,0.},bar+Vec{x,0.,.131},.014,Olive,8);
+        }
     }
     else
     {
@@ -192,7 +257,116 @@ Mesh Compartment(int seat)
     return m;
 }
 
-Mesh ChangeStation(int seat,bool blocked,double progress)
+// The sight, hands and feet use one set of paths in compartment coordinates.
+// A hand stays fixed to its handle while the shoulder passes it.
+Pose StationLook(int from,int to,double time)
+{
+    const bool leaving=to==Ambush::ExitSeat;
+    const bool boarding=from<0;
+    const int seat=leaving?from:to;
+    const double t=Clamp(time);
+    if (leaving)
+    {
+        // Pull toward the ring, look through the opening, then bring the
+        // horizon back into view as our shoulders clear the steel.
+        const double reach=Smooth(.025,.58,t),rise=Smooth(.49,.955,t);
+        const double dip=std::sin(reach*Pi), push=std::sin(rise*Pi);
+        const double start=from==2?1.419:1.135;
+        const double top=from==0?3.51:from==1?3.56:2.99;
+        return {{-.112+1.174*reach,.042*dip-.055*push,
+            start+(1.32-start)*reach-.159*dip+(top-1.32)*rise},
+            (from==0?.23:-.19)*(1.-reach),-.284-.205*dip+1.53*Smooth(.23,.522,t)-1.536*Smooth(.659,.963,t),
+            -.077*dip+.063*push};
+    }
+    const double depart=Smooth(.01,.32,t);
+    const double lift=Smooth(.275,.711,t);
+    const double settle=Smooth(.696,.987,t);
+    const double heave=std::sin(Pi*lift);
+    const double dip=Smooth(.10,.29,t)*(1.-Smooth(.33,.61,t));
+    const double side=from==0?-.23:from==1?.241:from==2?.14:-.088;
+    const double start=boarding?1.585:from==2?1.435:1.113;
+    const double end=seat==2?1.448:seat==0?1.221:1.295;
+    const double offset=seat==1?-.211:seat==2?.038:0.;
+    const double x=-.13+.269*depart+.614*lift+.211*settle;
+    const double y=side*(1.-depart)+offset*settle+.071*heave-.049*dip;
+    const double z=start+(1.08-start)*depart-.115*dip+.235*lift+.084*heave+
+        (end-1.315)*settle-.036*std::sin(Pi*settle);
+    const double pitch=(boarding?-.61:-.325)*(1.-depart)-.572*dip-.514*heave+
+        (seat==2?.328:seat==1?.012:-.026)*settle;
+    const double turn=-side*1.53*(1.-depart)-.118*dip+.173*heave;
+    return {{x,y,z},turn,pitch,.059*heave-.084*dip+side*.13*(1.-depart)};
+}
+
+Mesh Clamber(int from,int to,double time)
+{
+    using namespace Bay;
+    Mesh m;
+    const double t=Clamp(time);
+    const Pose view=StationLook(from,to,t);
+    const bool leaving=to==Ambush::ExitSeat;
+    Vec latch;
+    if (leaving)
+    {
+        // Swing the heavy lid out to the right, clear of the sightline.
+        const double angle=2.59*Smooth(.452,.68,t);
+        const Vec hinge{1.062,.516,1.934};
+        const Vec normal{0.,std::sin(angle),std::cos(angle)};
+        const Vec center=hinge+Vec{0.,-.516*std::cos(angle),.516*std::sin(angle)};
+        m.Tube(center,center+normal*.06,.507,Olive,28);
+        m.Tube(center-normal*.025,center,.405,Shade,28);
+        m.Tube(hinge-Vec{.212,0,0},hinge+Vec{.212,0,0},.045,Steel);
+        latch=center-normal*.096;
+        m.Tube(latch-Vec{.134,0,0.},latch+Vec{.134,0,0.},.018,Metal);
+        for (double side:{-1.,1.})
+            m.Tube(center+Vec{.12*side,0,0.},latch+Vec{.12*side,0,0.},.015,Metal);
+    }
+    const Vec f=Direction(view.yaw),r=f.Right(),up{0,0,1};
+    for (double side:{-1.,1.})
+    {
+        const bool left=side<0.;
+        const double hold=left?Smooth(.015,.216,t)*(1.-Smooth(.45,.719,t)):
+            Smooth(.201,.456,t)*(1.-Smooth(.709,.947,t));
+        const Vec rail=left?Vec{.524,-.346,.952}:Vec{.812,.379,1.028};
+        const Vec shoulder=view.p-f*.102+r*(.211*side)-up*.245;
+        const double rest=Smooth(.69,1.,t);
+        const Vec tucked=shoulder+f*(.327+.031*side+.084*rest)+r*(side*(.024-rest*.04))-up*(.312-.11*rest);
+        Vec hand=tucked+(rail-tucked)*hold+up*(std::sin(hold*Pi)*.047);
+        const double brace=leaving?Smooth(left?.292:.287,left?.51:.465,t):Smooth(left?.59:.72,left?.845:.951,t);
+        const Vec rim{1.316,.387*side,1.848};
+        const Vec grip=leaving?(left?rim:latch+(rim-latch)*Smooth(.521,.678,t)):
+            to==0?Vec{1.313,.267*side,.946}:to==1?Vec{1.322,side*.311,1.084}:
+            Vec{1.42,side*.298,1.409};
+        if (brace>0.) hand=hand+(grip-hand)*brace+up*(std::sin(brace*Pi)*.104);
+        if (leaving) hand=hand+(tucked-hand)*Smooth(.741,.93,t);
+        const Vec line=Unit(hand-shoulder);
+        const double reach=Clamp((hand-shoulder).Length(),.16,.731);
+        hand=shoulder+line*reach;
+        const Vec down=r*(.48*side)-up;
+        const Vec pole=Unit(down-line*line.Dot(down));
+        const double upper=.342, lower=.397;
+        const double along=(Square(upper)+Square(reach)-Square(lower))/(2.*reach);
+        const Vec elbow=shoulder+line*along+pole*std::sqrt(std::max(0.,Square(upper)-Square(along)));
+        m.Tube(shoulder,elbow,.108,Khaki,12,.084);
+        m.Ellipsoid(elbow,{.092,.092,.089},Khaki,11,7);
+        Glove(m,elbow,hand,side,hold>.86 || brace>.87,Cloth);
+
+        // The leading knee steps over the low backrest before the trailing
+        // foot follows. The boot plants on the footplate as the view drops.
+        const double step=left?Smooth(.255,.651,t):Smooth(.459,.893,t);
+        const double rise=std::sin(Pi*step);
+        const Vec hip=view.p-f*.184+r*(side*.134)-up*.617;
+        const Vec knee=hip+f*(.294+.083*rise)+r*(side*.047)+up*(.253*rise-.129);
+        const Vec ankle=knee-f*(.176-.062*step)-up*(.376-.064*rise);
+        m.Tube(hip,knee,.117,Olive,12,.094);
+        m.Ellipsoid(knee,{.101,.093,.106},Olive,12,7);
+        m.Tube(knee,ankle,.089,Olive,10,.071);
+        m.Tube(ankle,ankle+up*.161,.072,Leather,11,.088);
+        m.Ellipsoid(ankle+f*.054-up*.01,{.151,.073,.069},Leather,12,7,view.yaw);
+    }
+    return m;
+}
+
+Mesh ClearStation(double progress)
 {
     Mesh m;
     const double t=Clamp(progress);
@@ -203,19 +377,17 @@ Mesh ChangeStation(int seat,bool blocked,double progress)
     const double turn=.16+.55*pull;
     const Vec pelvis{1.052-.481*drag,-.027-.534*drag,.597+.094*heave-.42*drop};
     const Vec chest{1.171-.465*pull-.226*drop,-.067-.566*pull,.923+.147*heave-.612*drop};
-    if (blocked) Bay::Casualty(m,pelvis,chest,t,turn);
+    Bay::Casualty(m,pelvis,chest,t,turn);
     for (double s:{-1.,1.})
     {
         const double reach=Smooth(.021,.195+s*.019,t)*(1.-Smooth(.667+.04*s,.84,t));
         const Vec rest{.26,s*.197,.681};
         const Vec grip=chest+Vec{-.162,.15*s,.017};
-        const double grab=Smooth(.01,.42,t)*(1.-Smooth(.59,.97,t));
-        const Vec rail{.82,.535*s,.979-.032*s+.014*seat};
-        const Vec hand=blocked ? rest+(grip-rest)*reach : rest+(rail-rest)*grab;
+        const Vec hand=rest+(grip-rest)*reach;
         const Vec elbow=hand+Vec{-.395,.112*s,-.225};
         const Vec shoulder={-.127,.314*s,.812};
         m.Tube(shoulder,elbow,.101,Bay::Khaki,10,.091);
-        Glove(m,elbow,hand,s,blocked ? reach>.62 : grab>.43,Bay::Cloth);
+        Glove(m,elbow,hand,s,reach>.62,Bay::Cloth);
     }
     return m;
 }

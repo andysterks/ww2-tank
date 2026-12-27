@@ -1,6 +1,7 @@
 #include "PatrolRuntime.h"
 #include "PatrolMode.h"
 #include "Components/PointLightComponent.h"
+#include "Components/InstancedStaticMeshComponent.h"
 #include "ProceduralMeshComponent.h"
 
 namespace Patrol::View
@@ -64,9 +65,20 @@ void Scene::Hands(const Ambush::Foot* Body,const FTransform& Camera,const Art::H
     DrawMesh(Sleeves,Art::Operate(*Body,Motion,Pose));
 }
 
-void Scene::EnterSeat(int Target,bool Blocked,double Progress)
+void Scene::EnterSeat(const Sherman& Tank,int From,int To,bool Blocked,double Progress)
 {
-    const Vec Origin{-2.65,0.,-56.};
+    const int Target=To;
+    const FTransform Mount=Cabin(Tank,From,To);
+    const bool Exit=Target==Ambush::ExitSeat;
+    if (Exit || SeatShown==Ambush::ExitSeat)
+    {
+        // The exterior body is a closed casting. Show the interior walls
+        // until the camera clears its rim, then restore the outer surface.
+        const bool Inside=Exit && Progress<.721;
+        Parts[int(Art::Part::Body)]->SetVisibility(!Inside || From!=0);
+        Parts[int(Art::Part::Turret)]->SetVisibility(!Inside || From==0);
+        if (Exit && From==2) Lid->SetVisibility(false);
+    }
     if (SeatShown!=Target)
     {
         if (Target<0)
@@ -81,25 +93,34 @@ void Scene::EnterSeat(int Target,bool Blocked,double Progress)
             {
                 Bulkhead=Procedural(Art::SurfaceType::Paint);
                 Crewman=Procedural(Art::SurfaceType::Paint);
-                Bulkhead->SetWorldLocation(Cm(Origin));
-                Crewman->SetWorldLocation(Cm(Origin));
                 Lamp=NewObject<UPointLightComponent>(&Owner);
                 Lamp->SetMobility(EComponentMobility::Movable);
                 Lamp->SetLightColor(FLinearColor(1.f,.776f,.498f));
                 Lamp->SetAttenuationRadius(298.f);
                 Lamp->SetCastShadows(true);
                 Lamp->SetSourceRadius(8.f);
-                Lamp->SetWorldLocation(Cm(Origin+Vec{.29,.43,1.52}));
                 Lamp->RegisterComponent();
             }
             DrawMesh(Bulkhead,Art::Compartment(Target));
             Bulkhead->SetVisibility(true);
             Crewman->SetVisibility(true);
-            Lamp->SetIntensity(28.f);
+            Lamp->SetWorldLocation(Mount.TransformPosition(Cm({.29,.43,1.52})));
+            Lamp->SetLightColor(FLinearColor(1.f,.776f,.498f));
+            Lamp->SetIntensity(32.f);
         }
         SeatShown=Target;
     }
-    if (Target>=0) DrawMesh(Crewman,Art::ChangeStation(Target,Blocked,Progress));
+    if (Target<0) return;
+    Bulkhead->SetWorldTransform(Mount);
+    Crewman->SetWorldTransform(Mount);
+    if (Exit)
+    {
+        const double Open=Smooth(.457,.635,Progress);
+        Bulkhead->SetVisibility(Progress<.721);
+        Lamp->SetWorldLocation(Mount.TransformPosition(Cm({.29+.59*Open,.43-.51*Open,1.52+.286*Open})));
+        Lamp->SetIntensity(float((22.+71.*Open)*(1.-Smooth(.596,.721,Progress))));
+    }
+    DrawMesh(Crewman,Blocked?Art::ClearStation(Progress):Art::Clamber(From,To,Progress));
 }
 }
 
@@ -108,8 +129,9 @@ void FPatrolRuntime::AmbushVisuals(double Dt)
     using namespace Patrol;
     const bool Active=Ambushing && Page==EPanel::Game;
     Scenery.Roadblock(Active?&Raid:nullptr);
-    const bool Held=Active && OnFoot() && !Out() && !Raid.Finished() && !MovingSeat() && !Raid.Briefing();
-    const bool Pull=Held && Soldier().task==Ambush::Task::Climb;
+    const bool Held=Active && OnFoot() && (!Out() || (SpectatingSquad() && FollowMan>0)) &&
+        !Raid.Finished() && !MovingSeat() && !Raid.Briefing();
+    const bool Pull=Held && EyeBody().task==Ambush::Task::Climb;
     if (Pull && !Gripping) Sound.Vault();
     Gripping=Pull;
     if (KickTime>0. && (KickTime+=Dt)>1.23) KickTime=0.;
@@ -118,29 +140,29 @@ void FPatrolRuntime::AmbushVisuals(double Dt)
     Driver.kit=Ambush::Kit::Pistol;
     Driver.task=Ambush::Task::Repair;
     Driver.remaining=TrackSeconds-War.repair;
-    const auto* Hands=Service?&Driver:Held?&Soldier():nullptr;
+    const auto* Hands=Service?&Driver:Held?&EyeBody():nullptr;
     const bool Working=Hands && Hands->task==Ambush::Task::Repair && Hands->remaining<TrackSeconds;
     if (!Working) ToolBeat=0.;
     else if ((ToolBeat-=Dt)<=0.) { Sound.Rustle(); ToolBeat=.77; }
     Scenery.Hands(Hands,FTransform(Lens.Rotation,Lens.Location),
         {AimBlend,Stride,TurnLag,LiftLag,KickTime,Clock});
-    const bool InCabin=Active && MovingSeat() && !Raid.Finished();
+    const bool InCabin=Shifting() || (Active && MovingSeat() && !Raid.Finished());
     const double Progress=InCabin?SeatProgress():0.;
-    Scenery.EnterSeat(InCabin?(Player().next==Ambush::ExitSeat?Player().station:Player().next):-1,Clearing(),Progress);
-    if (!Active || Raid.Finished()) return;
-    if (Out()) { LostTime+=Dt; return; }
+    Scenery.EnterSeat(Tank,FromSeat(),InCabin?ToSeat():-1,Clearing(),Progress);
     if (InCabin && Progress>.135 && !Exerted)
     {
         Exerted=true;
         if (Clearing()) Sound.Exert();
-        else Sound.Rustle();
+        else Sound.Vault();
     }
+    if (!Active || Raid.Finished()) return;
+    if (Out()) { LostTime+=Dt; if (!Held || FastForward) return; }
     if (InCabin || (!Raid.Fighting() && !Raid.Deploying())) return;
     const Vec Ear=Patrol::View::Metres(Lens.Location);
     for (int I=0;I<Ambush::Capacity;++I)
     {
         const auto& Body=Raid.feet[I];
-        const bool Local=Held && Player().Man()==I;
+        const bool Local=Held && EyeMan()==I;
         const auto& Person=War.units[I];
         if (!Person.Up() || Body.gun>=0) continue;
         const double Cadence=Body.running?.892:Body.stance==Ambush::Stance::Stand?.714:.513;

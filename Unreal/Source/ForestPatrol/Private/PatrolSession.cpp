@@ -42,6 +42,7 @@ void FPatrolRuntime::GoHome(APlayerController& PC)
     if (Remote || Drill)
     {
         if (Remote) HangUp();
+        Bots.Reset();
         Drill.Reset();
         Ambushing=false;
         Raid={};

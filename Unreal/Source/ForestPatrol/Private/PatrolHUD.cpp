@@ -12,6 +12,23 @@ void APatrolHUD::DrawHUD()
     const PatrolUI::FOverlay UI{*this,*Canvas,*PC,Sim,DisplayFont,DataFont,S,Canvas->SizeX/S,Canvas->SizeY/S};
     if (Sim.Page!=EPanel::Game) { UI.Front(); return; }
     if (Sim.Ambushing) { UI.AmbushHUD(); return; }
+    if (Sim.Shifting())
+    {
+        const double T=Sim.SeatProgress();
+        UI.Rect(0.,0.,UI.W,UI.H,PatrolUI::Color(.003f,.004f,.002f,
+            float(1.-Patrol::Smooth(0.,.09,T)*(1.-Patrol::Smooth(.894,1.,T)))));
+        if (!Sim.HideUI)
+        {
+            const auto* Station=Sim.Mode==EPatrolView::Commander?TEXT("COMMANDER"):
+                Sim.Mode==EPatrolView::Gunner?TEXT("GUNNER"):TEXT("DRIVER");
+            const double X=UI.W*.5,Y=UI.H*.841;
+            UI.Rect(X-122,Y-20,244,42,PatrolUI::Ink);
+            UI.Label(Station,X,Y,14,PatrolUI::Ivory,true,true);
+            UI.Rect(X-122,Y+20,T*244.,2.,PatrolUI::Gold);
+        }
+        if (Sim.Paused) { if (Sim.War.Active()) UI.Briefing(); else UI.Menu(); }
+        return;
+    }
     if (Sim.Servicing() && !Sim.War.Finished())
     {
         const auto& War=Sim.War;

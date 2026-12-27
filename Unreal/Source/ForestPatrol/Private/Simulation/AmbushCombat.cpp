@@ -333,6 +333,9 @@ void Match::Advance()
     if (!war.health) Wreck();
     if (!war.commanderAlive) war.struckSeats|=4;
     for (int s=0;s<3;++s) if (war.struckSeats&(1<<s)) Kill(state.AtStation(s));
+    for (const auto& e:tank.events)
+        if (e.type==EventType::CommanderLost && e.amount==RocketStrike)
+            state.bodies&=~(1<<2);
     war.struckSeats=0;
     if (state.Finished()) return;
     for (int i=0;i<Capacity;++i) if (state.people[i].Alive() && state.people[i].OnFoot()) StepFoot(i);

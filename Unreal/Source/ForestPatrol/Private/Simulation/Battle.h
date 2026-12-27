@@ -80,6 +80,8 @@ Vec Route(double distance, double offset = 0.);
 double RouteHeading(double distance);
 
 enum class Fall : uint8_t { None, Shot, Thrown, Blast, Crushed };
+// CommanderLost uses 0..2 for intact falls and 3 for direct rocket impact.
+constexpr int RocketStrike=3;
 struct Casualty
 {
     Vec p;
@@ -184,7 +186,7 @@ private:
     Random burstRandom{0x87a21ceb};
     Random tracerRandom{0x5a3d29b0};
     void Suppress(const Field& world, Sherman& tank, int index);
-    void LoseCommander(Sherman& tank, Vec point);
+    void LoseCommander(Sherman& tank, Vec point,bool rocket=false);
     void MoveEnemy(Field& world, Sherman& tank, Enemy& bot);
     void Displace(const Field& world, Enemy& bot, Vec player);
     void Engage(Field& world, Sherman& tank, int index);

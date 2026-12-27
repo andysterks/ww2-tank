@@ -67,6 +67,11 @@ namespace ForestPatrol
                 var three=Sign(key,"0.4.0",good);
                 var local = Apply(store,one,good);
                 Check(local.Complete() && !store.Needed(one),"first install and offline lookup");
+                Check(store.OwnsExecutable(local.Executable) &&
+                    store.OwnsExecutable(Path.Combine(local.DirectoryName,@"Windows\ForestPatrol\Binaries\Win64\ForestPatrol-Win64-Shipping.exe")) &&
+                    !store.OwnsExecutable(Path.Combine(dir+"-preview","ForestPatrol.exe")) &&
+                    !store.OwnsExecutable(Path.Combine(dir,"..","tests","ForestPatrol.exe")),
+                    "only a running game in this installation blocks the update");
                 Check(!GitHub.Allowed(new Uri("http://github.com/a")) &&
                     !GitHub.Allowed(new Uri("https://github.com.other.test/")) &&
                     !GitHub.Allowed(new Uri("https://sub@github.com/")) &&

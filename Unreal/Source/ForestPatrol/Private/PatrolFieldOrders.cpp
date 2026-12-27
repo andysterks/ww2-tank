@@ -36,7 +36,8 @@ void FOverlay::AmbushGuide() const
     Rect(X-379,Y-318,758,620,Panel);
     Rect(X-379,Y-318,758,4,Gold);
     Label(Sim.Player().Defender()?TEXT("DEFEND THE ROAD"):TEXT("SHERMAN CREW"),X,Y-266,27,Ivory,true);
-    Label(Sim.Drill?(Sim.Player().Defender()?TEXT("Practice paused. The Sherman drives but does not fire back."):
+    Label(Sim.Bots?TEXT("Squad paused. F1   Cover where you aim     F2   Fall back     F3   Resume plan"):
+        Sim.Drill?(Sim.Player().Defender()?TEXT("Practice paused. The Sherman drives but does not fire back."):
         TEXT("Recovery drill paused. Refit the track or reach the flags on foot.")):
         TEXT("The clock keeps running. Leaving costs your life for this round."),X,Y-222,14,Gold,true);
     const TCHAR* FootKeys[]={TEXT("WASD  /  MOUSE"),TEXT("SHIFT  /  Q  E"),TEXT("C  /  Z"),TEXT("1  /  2  /  3"),
@@ -72,7 +73,8 @@ void FOverlay::AmbushGuide() const
         Label(Sim.OnFoot()?FootKeys[I]:TankKeys[I],X-330,Y-172+I*28.,12,Gold,false,true);
         Label(Sim.OnFoot()?FootText[I]:TankText[I],X-92,Y-172+I*28.,13,Ivory);
     }
-    Label(Sim.Drill?TEXT("F5   Retry     F6   New layout     F7   Infantry / driver / commander"):
+    Label(Sim.Bots?TEXT("F5   Retry      F6   New layout      N   Squad positions      One life each"):
+        Sim.Drill?TEXT("F5   Retry     F6   New layout     F7   Infantry / driver / commander"):
         Sim.Player().Defender()?TEXT("Use cover. The three mines are shared by all defenders."):
         TEXT("Every survivor must cross. Bail out before destruction to continue on foot."),X,Y+149,13,Pale,true);
     const TCHAR* Actions[]={TEXT("Resume"),Sim.Drill?TEXT("Retry"):Sim.Chart?TEXT("Close map"):TEXT("Field map"),
@@ -104,21 +106,21 @@ void FOverlay::AmbushChart() const
         const double U=X+464.;
         Rect(U,Y-312,301,624,Panel);
         Rect(U,Y-312,301,4,Gold);
-        Label(Defense?TEXT("GERMAN DEFENCE"):TEXT("US ARMOR"),U+23,Y-272,13,Gold,false,true);
+        Label(Sim.Bots?TEXT("AMBUSH VS COMPUTER"):Defense?TEXT("GERMAN DEFENCE"):TEXT("US ARMOR"),U+23,Y-272,13,Gold,false,true);
         Label(Brief?TEXT("Study the map"):TEXT("Stand by"),U+22,Y-226,26,Ivory);
         Label(FString::Printf(TEXT("0:%02d"),Left),U+21,Y-156,44,Gold,false,true);
         Rect(U+23,Y-103,255,4,Dark);
         Rect(U+23,Y-103,255.*(Brief?(R.ready-DeployTicks)/double(BriefTicks):R.ready/double(DeployTicks)),4,Gold);
         Label(Defense?TEXT("01    TAKE POSITION"):TEXT("01    ROUTE"),U+23,Y-60,12,Pale,false,true);
-        Label(Defense?TEXT("Find cover near the road."):TEXT("Follow the yellow signs."),U+23,Y-30,15,Ivory);
-        Label(Defense?TEXT("Move for 15 s before the race."):TEXT("Slow for the timber barriers."),U+23,Y-4,14,Ivory);
+        Label(Sim.Bots?TEXT("Otto covers the bend."):Defense?TEXT("Find cover near the road."):TEXT("Follow the yellow signs."),U+23,Y-30,15,Ivory);
+        Label(Sim.Bots?TEXT("Emil takes the second gun."):Defense?TEXT("Move for 15 s before the race."):TEXT("Slow for the timber barriers."),U+23,Y-4,14,Ivory);
         Label(Defense?TEXT("02    HOLD FOR 3 MIN"):TEXT("02    CROSS IN 3 MIN"),U+23,Y+52,12,Pale,false,true);
         Label(Defense?TEXT("Stop the crew, even on foot."):TEXT("Every survivor must cross."),U+23,Y+82,15,Ivory);
-        Label(Defense?TEXT("The guns stay where they are."):TEXT("Ride together or go on foot."),U+23,Y+108,14,Ivory);
+        Label(Sim.Bots?TEXT("15 s to deploy. Stay hidden."):Defense?TEXT("The guns stay where they are."):TEXT("Ride together or go on foot."),U+23,Y+108,14,Ivory);
         Rect(U+23,Y+160,255,1,Lines);
-        Label(Defense?TEXT("1  Launcher    2  Rifle    3  Mine"):TEXT("2  Driver     3  Gun     4  Spotter"),U+23,Y+199,13,Pale);
-        Label(Defense?TEXT("F  Man a Pak 38"):TEXT("Y  Leave the Sherman"),U+23,Y+225,13,Pale);
-        Label(TEXT("ONE LIFE     /     H   HELP"),U+23,Y+274,12,Gold,false,true);
+        Label(Sim.Bots?TEXT("F1  Cover where you aim"):Defense?TEXT("1  Launcher    2  Rifle    3  Mine"):TEXT("2  Driver     3  Gun     4  Spotter"),U+23,Y+199,13,Pale);
+        Label(Sim.Bots?TEXT("F2  Fall back    F3  Resume plan"):Defense?TEXT("F  Man a Pak 38"):TEXT("Y  Leave the Sherman"),U+23,Y+225,13,Pale);
+        Label(Sim.Bots?TEXT("ENTER   DEPLOY NOW"):TEXT("ONE LIFE     /     H   HELP"),U+23,Y+274,12,Gold,false,true);
     }
     Rect(X-448,Y-312,896,624,Ink);
     Rect(X-448,Y-312,896,4,Gold);
@@ -204,6 +206,27 @@ void FOverlay::AmbushChart() const
         const double U=Clamp(Point.X,X-413,X+413), V=Clamp(Point.Y,Y-222,Y+222);
         Ring(U,V,Self?8.:6.,Dark,5.);
         Ring(U,V,Self?8.:6.,Self?Cyan:Ivory,3.);
+        if (Sim.Bots && !Self)
+        {
+            const auto& Ally=Sim.Bots->friends[Person.Man()-1];
+            const auto Post=project(Ally.position);
+            const auto A=FVector2D(U,V);
+            const bool Walking=(Post-A).Size()>29.;
+            if (Walking)
+            {
+                for (double t=0.;t<1.;t+=.09)
+                {
+                    const auto Start=A+(Post-A)*t,End=A+(Post-A)*(t+.044);
+                    Line(Start.X,Start.Y,End.X,End.Y,BlueInk,1.7);
+                }
+                Ring(Post.X,Post.Y,7.,BlueInk,3.);
+            }
+            const auto At=Walking?Post:A;
+            const double By=At.Y<Y?At.Y+36.:At.Y-36.;
+            Rect(At.X-30.,By-11.,60.,22.,BlueInk);
+            Label(Person.Man()==1?TEXT("OTTO"):TEXT("EMIL"),At.X,By,11,Ivory,true,true);
+            continue;
+        }
         if (Self && !Orders)
         {
             const Vec Look=Direction(Sim.Lens.Rotation.Yaw*Deg);

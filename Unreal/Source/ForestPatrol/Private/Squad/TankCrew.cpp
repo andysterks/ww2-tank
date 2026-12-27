@@ -1,0 +1,356 @@
+#include "Squad.h"
+
+namespace Patrol::Ambush
+{
+namespace
+{
+double Yaw(Vec v) { return std::atan2(v.y,v.x); }
+double Turn(double from,double to,double rate) { return Wrap(from+Clamp(Wrap(to-from),-rate,rate)); }
+}
+
+void Squad::Observe()
+{
+    auto& s=match.state;
+    const auto& tank=match.tank;
+    const auto& h=tank.hull;
+    const auto& w=match.war;
+    const int now=s.ticks;
+    const bool driver=s.Can(s.AtStation(0),0), gunner=s.Can(s.AtStation(1),1);
+    const bool observer=s.Can(s.AtStation(2),2) && w.commanderAlive;
+    // A separate head sweep lets the commander search while the gunner
+    // trains on an earlier sighting. A shot behind trees cues a search.
+    double look=1.43*std::sin(now*.0078);
+    if (now<searchUntil) look=Wrap(danger-h.yaw);
+    else if (now%1200>930) look=2.82;
+    else if (target>=0 && now-contacts[target].seen<140) look=Wrap(Yaw(contacts[target].point-h.position)-h.yaw);
+    scan=Turn(scan,look,.176);
+    const Vec top=w.Outside()?w.CommanderEye(tank):h.Point({RingX,0.,2.65});
+    const Vec driverEye=h.Point({1.94,-.63,1.69});
+    const Vec gunEye=tank.Pivot();
+    int choice=-1;
+    double best=0.;
+    for (int id=0;id<DefenderCount;++id)
+    {
+        auto& sight=contacts[id];
+        const auto& body=s.feet[id];
+        const auto& man=w.units[id];
+        sight.clear=false;
+        if (!man.Up()) { sight.identified=false; sight.evidence=0.; continue; }
+        const bool onGun=body.gun>=0;
+        const auto& source=onGun?w.units[FirstGun+body.gun]:man;
+        const Vec origin=source.p;
+        const Vec v=origin-h.position;
+        const double d=v.Length();
+        const double bearing=Yaw(v);
+        const double delta=Wrap(bearing-h.yaw);
+        const bool flash=source.flash>0. && source.shots!=sight.shots;
+        sight.shots=source.shots;
+        if (flash && d<134.)
+        {
+            sight.fired=now;
+            danger=Wrap(bearing+dice.Range(-.16,.16));
+            searchUntil=now+210;
+        }
+        // Test head, chest and legs separately. A tiny glimpse of someone
+        // prone is much harder to identify than a runner crossing the road.
+        const Vec lean=Direction(body.yaw).Right()*body.lean;
+        const bool fired=now-sight.fired<105;
+        // The gun itself is fixed. Once it reveals itself, the crew can
+        // keep engaging the visible shield between muzzle flashes.
+        const bool flashAtGun=onGun && (fired || (sight.emplacement && now-sight.fired<600));
+        const double height=flashAtGun?1.36:body.EyeHeight();
+        const auto sample=[&](Vec from,double reach) {
+            if (d>reach || d<1.75) return 0;
+            int clear=0;
+            for (double fraction:{1.,.71,.39})
+            {
+                const Vec p=(flashAtGun?origin:man.p)+lean*fraction+Vec{0,0,height*fraction};
+                // The front shield may be visible while the person behind
+                // it is not. A firing gun can give away its own position.
+                const auto hit=w.Trace(match.land,from,p,{},true);
+                if (!hit.hit || hit.actor==id || (flashAtGun && hit.actor==FirstGun+body.gun)) ++clear;
+            }
+            return clear;
+        };
+        int exposed=0;
+        if (driver && std::abs(delta)<.78) exposed=sample(driverEye,72.);
+        if (gunner && exposed<3 && std::abs(Wrap(delta-tank.gun.bearing))<.43)
+            exposed=std::max(exposed,sample(gunEye,109.));
+        if (observer && exposed<3 && std::abs(Wrap(delta-scan))<(w.Outside()?1.56:.96))
+            exposed=std::max(exposed,sample(top,w.Outside()?119.:85.));
+        const bool moving=body.velocity.FlatSq()>Square(1.24);
+        const double posture=onGun?.83:body.stance==Stance::Stand?1.:body.stance==Stance::Crouch?.57:.24;
+        const double notice=posture*(moving?1.8:1.)*(fired?3.2:1.)*(d<24.?1.8:1.);
+        const double reach=onGun || fired ? 118. : moving?100.:body.stance==Stance::Prone?32.:
+            body.stance==Stance::Crouch?60.:85.;
+        if (exposed && d<reach)
+        {
+            sight.evidence=Clamp(sight.evidence+.1*notice*(exposed/3.)/(.30+.009*d));
+            if (sight.evidence>=.999 || (sight.identified && now-sight.seen<110))
+            {
+                if (!sight.identified || now-sight.seen>110) sight.acquired=now;
+                sight.identified=sight.clear=true;
+                sight.seen=now;
+                sight.point=origin+lean*.65+Vec{0,0,onGun?.92:height*.65};
+                sight.velocity=body.velocity;
+                sight.emplacement=onGun;
+                sight.moving=moving;
+            }
+        }
+        else sight.evidence=Clamp(sight.evidence-.105);
+        if (now-sight.seen>265) sight.identified=false;
+        if (!sight.identified) continue;
+        const double distance=(sight.point-h.position).Length();
+        const double score=(sight.clear?5.:.65)+(fired?4.:0.)+(sight.emplacement?1.32:0.)+
+            (id==target?.84:0.)+Clamp((67.-distance)/21.,0.,3.)-std::min(3.,.016*(now-sight.seen));
+        if (score>best) { best=score; choice=id; }
+    }
+    if (choice!=target)
+    {
+        target=choice;
+        focusSince=now;
+        aimAgain=0;
+        burstEnd=0;
+        burstNext=now+99;
+    }
+}
+
+Driver Squad::Steer()
+{
+    const auto& h=match.tank.hull;
+    const auto& state=match.state;
+    const int now=state.ticks;
+    const double road=RoadAt(h.position);
+    const bool tight=road>148. && road<220.;
+    const bool urgent=state.Seconds()<(FinishRoad-road)/4.6+12.;
+    const bool damaged=now-attack<235;
+    const Sighting* contact=target<0?nullptr:&contacts[target];
+    const bool nearby=contact && (contact->point-h.position).FlatSq()<Square(42.);
+    const bool dangerSeen=contact && (nearby || contact->emplacement || now-contact->fired<190);
+    const bool underFire=damaged || (dangerSeen && match.tank.gun.reload>2.55 &&
+        (contact->emplacement || now-contact->fired<250 || match.war.health<MaxHealth/2));
+    const bool alert=damaged || (contact && now-contact->seen<112);
+    const double aim=contact && !damaged ? Yaw(contact->point-h.position) : danger;
+    const double error=Wrap(aim-h.yaw);
+    const double heading=RouteHeading(road);
+    const double across=(h.position-Lane(road)).Dot(Direction(heading).Right());
+    // Reverse to buy a reload while presenting the glacis. Never back
+    // through a chicane, into the start barrier or out of time.
+    if (underFire && now>=reverseAgain && !tight && !urgent && road>StartRoad+9. &&
+        road<FinishRoad-9. && std::abs(Wrap(aim-heading))<1.83 && std::abs(across)<1.55)
+    {
+        backing=now+315;
+        reverseAgain=now+1040;
+        retreatFrom=road;
+    }
+    if (now<backing && !urgent && road>retreatFrom-3.45 && std::abs(across)<1.75)
+    {
+        tactic=Tactic::Withdraw;
+        const double yaw=heading+Clamp(Wrap(aim-heading)+across*.21,-.58,.58);
+        return {-.94,Clamp((Wrap(yaw-h.yaw)-.17*h.yawRate)*3.3,-1.,1.)};
+    }
+    backing=-1;
+    if (alert && !urgent && !tight && std::abs(across)<2. &&
+        (damaged || (now-focusSince<263 && (dangerSeen || match.tank.gun.reload<.55))))
+    {
+        // Keep the front plate between the hit and the crew. Limit pivot
+        // near the shoulder; the independently traversing turret takes over.
+        const double yaw=heading+Clamp(Wrap(aim-heading),-1.14,1.14);
+        const double steer=Clamp((Wrap(yaw-h.yaw)-.18*h.yawRate)*3.8,-1.,1.);
+        tactic=Tactic::Face;
+        if (std::abs(error)<.16 || std::abs(steer)<.09) return {0.,0.,true};
+        return {0.,steer};
+    }
+
+    tactic=Tactic::Advance;
+    if (now<reverseUntil) return {-.97,Clamp(Wrap(heading-h.yaw)*2.2+across*.16,-.78,.78)};
+    if (road>progress+.32 || std::abs(h.speed)>.91)
+    {
+        progress=road;
+        stalled=now;
+    }
+    if (now-stalled>275)
+    {
+        reverseUntil=now+208;
+        stalled=now+208;
+        progress=road;
+    }
+    double next=road+1.;
+    while (next<FinishRoad && (Lane(next)-h.position).FlatSq()<Square(5.)) next+=.75;
+    const double angle=Wrap(Yaw(Lane(next)-h.position)-h.yaw);
+    const double steer=Clamp((angle-.14*h.yawRate)*4.7,-1.,1.);
+    const double pace=tight?.68:urgent?.98:nearby?.69:.865;
+    return {std::abs(angle)>.71?.21:pace,steer};
+}
+
+void Squad::Engage()
+{
+    auto& s=match.state;
+    auto& w=match.war;
+    const auto& t=match.tank;
+    const int now=s.ticks, gunner=s.AtStation(1), commander=s.AtStation(2);
+    const bool manned=s.Can(commander,2);
+    const bool duck=now-attack<312 || ((w.damage&TrackFault) && now-attack<610);
+    if (manned)
+    {
+        if (duck && w.hatchOpen && !w.mg.closeAfter)
+            match.Command(commander,s.revision,Action::Hatch,{-1.});
+        else if (!duck && !w.hatchOpen && w.hatch<.001 && !w.mg.Busy())
+            match.Command(commander,s.revision,Action::Hatch);
+        else if (!duck && w.Outside() && !w.mg.Busy() && target>=0)
+            match.Command(commander,s.revision,Action::Mount);
+    }
+    Orders order;
+    const auto aimAhead=now<searchUntil?Wrap(danger-t.hull.yaw):0.;
+    order.gunner={aimAhead,-.012};
+    order.spotter={scan,-.023};
+    bool shoot=false;
+    if (target>=0)
+    {
+        const Sighting& sight=contacts[target];
+        const double d=(sight.point-t.hull.position).Length();
+        if (now>=aimAgain)
+        {
+            // A rushed first round is less precise, especially on the move.
+            // Allow the gunner to correct on subsequent shots.
+            const double motion=std::abs(t.hull.speed)*.12+(sight.moving?.72:0.);
+            const double miss=(sight.emplacement?.72:1.)*(now-focusSince<410?3.75:.69);
+            const double error=(miss+motion)*(.53+d/92.);
+            const Vec right=Direction(Yaw(sight.point-t.hull.position)).Right();
+            gunError=right*dice.Range(-error,error)+Vec{0,0,dice.Range(-.17,.13)*error};
+            mgError=right*dice.Range(-.59,.59)+Vec{0,0,dice.Range(-.31,.29)};
+            aimAgain=now+114;
+        }
+        const Vec aim=sight.point+gunError+sight.velocity*(d/MuzzleSpeed);
+        order.gunner=t.Lay(aim);
+        const auto& gun=t.gun;
+        const bool aligned=std::abs(Wrap(order.gunner.bearing-gun.bearing))<.019 &&
+            std::abs(order.gunner.elevation-gun.elevation)<.009;
+        const bool live=sight.clear && now-focusSince>120;
+        // Check the bore, not just the commander's higher sight line.
+        const int settle=sight.emplacement?186:now-sight.fired<235?157:257;
+        shoot=live && now-focusSince>=settle && aligned && d>7. && d<103. && gun.reload==0. &&
+            std::abs(t.hull.yawRate)<.19 && !match.land.Trace(t.Pivot(),aim).hit;
+        if (w.mg.Manned())
+        {
+            const Vec point=sight.point+mgError+sight.velocity*(d/865.);
+            order.spotter=w.mg.Lay(t,point);
+            const bool aimed=std::abs(Wrap(order.spotter.bearing-w.mg.bearing))<.027 &&
+                std::abs(order.spotter.elevation-w.mg.elevation)<.018;
+            if (now>=burstNext && aimed && live)
+            {
+                burstEnd=now+53;
+                burstNext=now+185;
+            }
+            order.spotter.fire=aimed && live && d>8. && now<burstEnd && !match.land.Trace(w.mg.Pivot(t),point).hit;
+        }
+    }
+    if (s.Can(gunner,1))
+    {
+        match.Sample(gunner,s.revision,order);
+        if (shoot) match.Command(gunner,s.revision,Action::Shoot);
+    }
+    if (manned) match.Sample(commander,s.revision,order);
+}
+
+void Squad::Recover(int slot)
+{
+    auto& s=match.state;
+    const auto& p=s.people[slot];
+    const int id=p.Man();
+    const auto& man=match.war.units[id];
+    const auto& h=match.tank.hull;
+    Input tools;
+    tools.yaw=Yaw(h.position-man.p);
+    if (match.war.damage&TrackFault)
+    {
+        if (s.feet[id].support!=Support::Ground || match.war.BesideTrack(match.tank,man.p))
+            tools=ReachTrack(match.tank,match.war,man,s.feet[id]);
+        else
+        {
+            const Vec q=h.Point({.23,match.war.wear.TrackSide()*2.17,.0});
+            escape[p.role].Follow(match,id,tools,q,false);
+        }
+    }
+    else if (!s.Busy(0))
+    {
+        if (AtHull(match.tank,man.p)) match.Command(slot,s.revision,Action::Transfer,{0.});
+        else escape[p.role].Follow(match,id,tools,h.Point({.5,2.21,0.}),true);
+    }
+    match.Move(slot,s.revision,tools);
+}
+
+void Squad::Survivor(int slot)
+{
+    const auto& s=match.state;
+    const auto& p=s.people[slot];
+    Input cmd;
+    if (s.feet[p.Man()].stance!=Stance::Stand) match.Command(slot,s.revision,Action::Posture);
+    escape[p.role].Follow(match,p.Man(),cmd,Route(FinishRoad),true);
+    match.Move(slot,s.revision,cmd);
+}
+
+void Squad::DriveCrew()
+{
+    auto& s=match.state;
+    auto& war=match.war;
+    if (!war.health)
+    {
+        tactic=Tactic::Dismounted;
+        for (int i=0;i<Capacity;++i)
+        {
+            const auto& p=s.people[i];
+            if (p.Alive() && !p.Defender() && p.OnFoot() && !p.reached) Survivor(i);
+        }
+        return;
+    }
+    if (s.ticks%10==0) Observe();
+    const int driver=s.AtStation(0);
+    int outside=-1;
+    for (int i=0;i<Capacity;++i)
+    {
+        const auto& p=s.people[i];
+        if (p.Alive() && !p.Defender() && p.OnFoot()) outside=i;
+    }
+    if (outside>=0)
+    {
+        tactic=Tactic::Recover;
+        if (s.people[outside].next<0) Recover(outside);
+    }
+    else if (!s.Busy(0))
+    {
+        // The commander can take a casualty's place. He still has to
+        // dismount the machine gun, close his hatch and clear the seat.
+        for (int seat:{2,1})
+        {
+            const int candidate=s.AtStation(seat);
+            if (!s.Can(candidate,seat)) continue;
+            match.Command(candidate,s.revision,Action::Transfer,{0.});
+            break;
+        }
+    }
+    if (s.Can(driver,0))
+    {
+        Orders order;
+        if (war.damage&TrackFault)
+        {
+            tactic=Tactic::Recover;
+            order.driver.brake=true;
+            if (war.sinceHit>=3.46 && std::abs(match.tank.hull.speed)<.11)
+                match.Command(driver,s.revision,Action::Dismount);
+        }
+        else if ((war.damage&EngineFault) && war.sinceHit>5. && target<0 &&
+            s.Seconds()>RepairSeconds+8.+(FinishRoad-RoadAt(match.tank.hull.position))/4.7)
+        {
+            tactic=Tactic::Recover;
+            order.repair=order.driver.brake=true;
+            stalled=s.ticks;
+        }
+        else order.driver=Steer();
+        match.Sample(driver,s.revision,order);
+        if (!s.Busy(1) && s.Can(s.AtStation(2),2))
+            match.Command(s.AtStation(2),s.revision,Action::Transfer,{1.});
+    }
+    if (s.Busy(0) || outside>=0) Engage();
+}
+}

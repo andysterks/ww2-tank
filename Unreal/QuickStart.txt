@@ -7,6 +7,19 @@ Windows\ForestPatrol.exe. That copy requires manual updates.
 Use Alt + Enter to toggle fullscreen. You do not need Unreal Editor.
 Share https://tanks.sterkowitz.com/download with friends.
 
+AMBUSH WITH A COMPUTER SQUAD
+Choose Solo mission, then Ambush vs computer. You defend on foot with
+Otto and Emil against a Sherman that can spot you and shoot back.
+Otto covers the bend. Emil takes the trail to the second Pak 38.
+Use the 30-second briefing to plan, or press Enter to deploy now.
+You have 15 seconds to get in position before the three-minute race.
+N shows your location and your squad's destinations on the field map.
+F1 sends a teammate to cover the area you aim at. F2 orders a fallback.
+F3 restores the squad's plan. H or Esc pauses the action.
+F5 restarts the same layout. F6 picks another. Each soldier has one life.
+If you fall, follow your surviving teammates. V switches between them.
+Space switches between normal speed and a silent 4x fast-forward.
+
 AMBUSH PRACTICE ON YOUR OWN
 Choose Solo mission, then Ambush practice. You start on foot beside a
 50 mm Pak 38. A Sherman drives down the road with its commander exposed.
@@ -32,15 +45,19 @@ Anyone still aboard when the Sherman blows up dies. Survivors outside can
 keep going. Defenders win if no crew survive or time expires.
 Everyone has one life. No late joins or respawns. Leaving costs your life.
 In the tank use 2 for driver, 3 for gunner or 4 for commander. An empty
-seat takes 1.8 seconds to reach. Allow 5.4 seconds to clear a casualty.
+seat takes 1.8 seconds to climb into. Allow 5.4 seconds to clear a casualty.
 Close the hatch before switching from the commander's seat. Slow to a
-crawl and press Y to climb out. Stand alongside and use 2, 3 or 4 to board.
+crawl and press Y to climb out onto the hull or turret. Use WASD to step
+off. From the roof or alongside the tank use 2, 3 or 4 to board.
 The driver and gunner carry pistols. The commander carries a Thompson.
-The final view stays up for 30 seconds. M or Enter skips to the result.
+After any Ambush, survivors can look around and walk for 30 seconds.
+Press WASD to step away from a gun or climb out of the tank. Weapons stay
+safe. Online, others see your finishing position. M or Enter shows results.
 
 ON FOOT IN AMBUSH
 WASD           Move                  Mouse        Look and aim
 Shift          Sprint                Q / E        Lean left or right
+               Shift stands you up from a crouch unless aiming or busy.
 C / Z          Crouch / prone        N            Field map
 Space          Jump or pull yourself onto a stopped or crawling Sherman
 1 / 2 / 3      Defender launcher / rifle / mine

@@ -98,6 +98,7 @@ bool FPatrolRuntime::ReceiveAmbush(const TArray<uint8>& Packet,const TArray<uint
 
 double FPatrolRuntime::SeatProgress() const
 {
+    if (Shifting()) return Clamp(1.-ShiftLeft/ChangeSeconds);
     // Interpolate between snapshots, never unlock control until the server
     // has actually put this survivor in the new seat.
     if (!MovingSeat()) return 0.;
@@ -114,6 +115,16 @@ bool FPatrolRuntime::AmbushInput(APlayerController& PC,double Dt)
     const auto Tap=[&](FKey K) { return PC.WasInputKeyJustPressed(K); };
     const auto Held=[&](FKey K) { return PC.IsInputKeyDown(K); };
     const auto Axis=[&](FKey A,FKey B) { return double(Held(A))-double(Held(B)); };
+    if (SpectatingSquad())
+    {
+        if (Tap(EKeys::V)) FollowSquad(true);
+        if (Tap(EKeys::SpaceBar))
+        {
+            FastForward=!FastForward;
+            Sound.Mute(Muted || FastForward);
+        }
+        return true;
+    }
     if (!Raid.Mobile(Player())) return true;
     if (!OnFoot())
     {
@@ -134,12 +145,27 @@ bool FPatrolRuntime::AmbushInput(APlayerController& PC,double Dt)
                     Notice(TEXT("Closing up. Select your station again when below."),2.1f);
                 Submit(Action::Transfer,{double(Target)});
             }
+            // Local matches surrender the old seat immediately. Consume the
+            // key here so spectator input cannot replace the cabin camera.
+            return true;
         }
         return false;
     }
     if (Tap(EKeys::Tab)) HideUI=!HideUI;
     if (Tap(EKeys::N)) Chart=!Chart;
-    if (Drill && Player().Defender() && Tap(EKeys::V))
+    if (Bots && (Tap(EKeys::F1) || Tap(EKeys::F2) || Tap(EKeys::F3)))
+    {
+        const auto Command=Tap(EKeys::F1)?Directive::Cover:Tap(EKeys::F2)?Directive::FallBack:Directive::Automatic;
+        const Vec From=FootEye(War.units[Player().Man()],Soldier());
+        const Vec Aim=Direction(FootInput.yaw,FootInput.pitch);
+        const auto Hit=Land.Trace(From,From+Aim*65.);
+        const Vec Here=Hit.point-Aim*.85;
+        const int Who=Bots->Order(Command,Surface(Here.x,Here.y));
+        Notice(!Who ? TEXT("No teammates left") : Command==Directive::FallBack ? TEXT("Squad falling back to the next bend") :
+            Command==Directive::Automatic ? TEXT("Squad returning to its plan") :
+            Who==1?TEXT("Otto will cover that position"):TEXT("Emil will cover that position"),2.3f);
+    }
+    if (Drill && !Bots && Player().Defender() && Tap(EKeys::V))
     {
         Drill->hold=!Drill->hold;
         Notice(Drill->hold ? TEXT("Sherman braking   /   V   Resume") : TEXT("Sherman moving"),1.4f);
@@ -238,9 +264,28 @@ bool FPatrolRuntime::AmbushInput(APlayerController& PC,double Dt)
 
 void FPatrolRuntime::AmbushCamera(Vec& Eye,Vec& Facing,double& Field,double& Roll,double Dt)
 {
-    if (Mode==EPatrolView::Interior)
+    if (Mode==EPatrolView::Interior || Shifting())
     {
         const double T=SeatProgress();
+        if ((MovingSeat() || Shifting()) && !Clearing())
+        {
+            const auto Pose=Art::StationLook(FromSeat(),ToSeat(),T);
+            const auto Mount=Patrol::View::Cabin(Tank,FromSeat(),ToSeat());
+            Eye=Patrol::View::Metres(Mount.TransformPosition(Patrol::View::Cm(Pose.p)));
+            const FVector Axis=Mount.TransformVectorNoScale(Patrol::View::Axis(Direction(Pose.yaw,Pose.pitch)));
+            Facing={Axis.X,Axis.Y,Axis.Z};
+            Roll=Pose.roll/Deg;
+            Field=68.;
+            if (ToSeat()==ExitSeat)
+            {
+                const auto Hatch=StationHatch(Tank,FromSeat());
+                const double Blend=Smooth(.78,.989,T);
+                Eye=Eye+(Tank.hull.Point(Hatch.landing)+Vec{0.,0.,EyeCrouch}-Eye)*Blend;
+                Facing=Art::Unit(Facing+(Direction(Tank.hull.yaw+Hatch.bearing,-.29)-Facing)*Blend);
+                Field-=6.*Blend;
+            }
+            return;
+        }
         const double Pull=Clearing()?Smooth(.19,.76,T):0.;
         const double Dip=std::sin(Pi*T);
         const double Bob=std::sin(Pi*4.*T)*Dip;
@@ -250,14 +295,14 @@ void FPatrolRuntime::AmbushCamera(Vec& Eye,Vec& Facing,double& Field,double& Rol
         Field=64.;
         return;
     }
-    const auto& Body=Soldier();
-    const Enemy& Man=War.units[Player().Man()];
+    const auto& Body=Roam.Active?Roam.Body:EyeBody();
+    const Enemy& Man=Roam.Active?Roam.Walker:War.units[EyeMan()];
     const double K=1.-std::exp(-Dt*18.);
     StanceEye+=(Body.EyeHeight()-StanceEye)*K;
     const double Aim=WatchingFinish() && Body.gun<0 ? 1.-Smooth(.65,1.37,DeathTime) : 1.;
     AimBlend+=(Smooth(0.,1.,Body.ads)*Aim-AimBlend)*(1.-std::exp(-Dt*32.));
     Stride+=(Body.travel-Stride)*K;
-    const double Speed=Raid.Finished() || Body.support==Support::Air?0.:Clamp(Body.velocity.Length()/3.1);
+    const double Speed=(Raid.Finished() && !Roam.Active) || Body.support==Support::Air?0.:Clamp(Body.velocity.Length()/3.1);
     const double Sway=1.-.94*AimBlend;
     const double StepMotion=Stride*(Body.running?3.55:4.83);
     const double Kick=KickTime>0.?std::exp(-KickTime*10.)*std::sin(KickTime*32.):0.;
@@ -272,13 +317,15 @@ void FPatrolRuntime::AmbushCamera(Vec& Eye,Vec& Facing,double& Field,double& Rol
         return;
     }
     const double Steady=FootInput.steady && !Body.winded && Body.ads>.95?.32:1.;
-    const Vec Side=Direction(FootInput.yaw).Right();
+    const double Yaw=SpectatingSquad()?Body.yaw:FootInput.yaw;
+    const double Pitch=SpectatingSquad()?Body.pitch:FootInput.pitch;
+    const Vec Side=Direction(Yaw).Right();
     Eye=Man.p+Side*(Body.lean+.018*Speed*std::sin(StepMotion)*Sway)+
         Vec{0,0,StanceEye-.14*std::abs(Body.lean)+Speed*Sway*.024*std::sin(2.*StepMotion)};
     const double Pull=Body.task==Task::Climb ? std::sin(Pi*Clamp(1.-Body.remaining/ClimbSeconds)) : 0.;
-    const double Vertical=FootInput.pitch+WeaponSway(Body,War.elapsed,false)*AimBlend*Steady+
+    const double Vertical=Pitch+WeaponSway(Body,War.elapsed,false)*AimBlend*Steady+
         (Body.kit==Kit::Thompson?.022:.048)*Kick+Jolt-.19*Pull;
-    Facing=Direction(FootInput.yaw+WeaponSway(Body,War.elapsed,true)*AimBlend*Steady,Vertical);
+    Facing=Direction(Yaw+WeaponSway(Body,War.elapsed,true)*AimBlend*Steady,Vertical);
     Roll=Body.lean*24.+Speed*Sway*.63*std::sin(StepMotion)+Jolt*57.+Kick+Pull*3.9;
     Field=62.-AimBlend*(Body.kit==Kit::Rifle?26.:Body.kit==Kit::Pistol?13.:20.)+4.*Speed*Sway;
 }

@@ -347,6 +347,7 @@ static Mesh Wheel(Model type)
 Mesh InfantryPart(Layer piece);
 Mesh EnemyShape(Model kind, Layer piece)
 {
+    if (piece>=Layer::ProneLauncher) return kind==Model::Rocket?InfantryPart(piece):Mesh{};
     if (piece>=Layer::Tanker) return kind==Model::Rocket?TankerPart(piece):Mesh{};
     if (piece==Layer::Commander || piece==Layer::Loader || piece==Layer::Leg)
         return kind==Model::Rocket || (kind==Model::Gun88 && piece!=Layer::Commander) ? InfantryPart(piece) : Mesh{};

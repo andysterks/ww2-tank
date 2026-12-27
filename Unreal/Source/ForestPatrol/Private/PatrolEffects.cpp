@@ -83,7 +83,19 @@ void Scene::OnEvent(const Field& Land, const Sherman& Tank, const Battle& War, c
     if (What.type==EventType::CommanderLost || (What.type==EventType::SmallArms && What.amount>0))
     {
         const bool Commander=What.type==EventType::CommanderLost;
-        if (Commander) FallStyle=What.amount;
+        if (Commander)
+        {
+            FallStyle=What.amount;
+            if (FallStyle==RocketStrike)
+            {
+                Casualty Loss;
+                Loss.p=What.point-Vec{0.,0.,1.46};
+                Loss.heading=Tank.hull.yaw+Tank.gun.bearing;
+                Loss.impulse=What.direction;
+                Loss.cause=Fall::Blast;
+                FallenCrew.AddDefaulted_GetRef().Start(Loss,509u,&Land,Art::Layer::Captain);
+            }
+        }
         const Vec Axis=Direction(What.direction);
         for (int I=0; I<(Commander?26:7); ++I)
         {

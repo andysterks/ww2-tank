@@ -241,6 +241,19 @@ test('one life Ambush over real private rooms', { timeout: 94000 }, async (t) =>
   await delay(335)
   a.act('fire')
   await b.wait((s) => s.feet[3].rounds === 6)
+  // Leaving the gunner station puts the player on the rotating turret.
+  // Walk left across the deck, step off and come to rest before jumping.
+  const roof = await a.wait((s) => s.feet[3].support === 3)
+  const outward = roof.feet[3].yaw - Math.PI / 2
+  for (let n = 0; n < 12 && a.latest.feet[3].support >= 2; n++) {
+    a.socket.send(motion(a.latest.rev, 9, 1, outward))
+    await delay(80)
+  }
+  a.socket.send(motion(a.latest.rev, 9, 0, outward))
+  await b.wait((s) => s.feet[3].support === 1)
+  await a.wait((s) => s.feet[3].support === 0)
+  a.act('crouch', 0)
+  await a.wait((s) => s.feet[3].stance === 0)
   a.act('jump')
   await a.wait((s) => s.feet[3].support === 1)
   await a.wait((s) => s.feet[3].support === 0)

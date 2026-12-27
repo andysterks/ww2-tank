@@ -1,5 +1,5 @@
 param(
-    [ValidateSet("Editor", "Assets", "Play", "Package", "Test", "Check", "Verify", "Preview", "AmbushPreview", "BattleCheck", "CrewCheck", "HostedCheck", "AmbushCheck", "Zip")]
+    [ValidateSet("Editor", "Assets", "Play", "Package", "Test", "Check", "Verify", "Preview", "AmbushPreview", "StationPreview", "BattleCheck", "CrewCheck", "HostedCheck", "AmbushCheck", "SquadCheck", "Zip")]
     [string] $Task = "Editor",
     [string] $EngineRoot = $env:UE_59_ROOT,
     [string] $Python = "python",
@@ -52,23 +52,25 @@ if ($Task -eq "HostedCheck") {
     & (Join-Path $PSScriptRoot "Tests\Hosted.ps1") -Archive $Archive
     return
 }
-if ($Task -eq "AmbushCheck") {
+if ($Task -in "AmbushCheck","SquadCheck") {
+    $Role = if ($Task -eq "SquadCheck") { "Squad" } else { "Practice" }
     $Executable = Join-Path $Archive "Windows\ForestPatrol\Binaries\Win64\ForestPatrol-Win64-Shipping.exe"
-    $CheckHome = Join-Path $PSScriptRoot "Saved\AmbushPractice"
+    $CheckHome = Join-Path $PSScriptRoot "Saved\Ambush$Role"
     $Report = Join-Path $CheckHome "Saved\PatrolAmbushCheck.txt"
-    $Options = '-PatrolAmbushCheck=Practice -MULTIHOME=127.0.0.1 -UserDir="{0}" -RenderOffscreen -d3d11 -unattended -nop4 -nosplash -nosound -windowed -ResX=1440 -ResY=810 -ForceRes -NoVSync -corelimit=4 -UseFixedTimeStep -FPS=60' -f $CheckHome
+    $Options = '-PatrolAmbushCheck={1} -MULTIHOME=127.0.0.1 -UserDir="{0}" -RenderOffscreen -d3d11 -unattended -nop4 -nosplash -nosound -windowed -ResX=1440 -ResY=810 -ForceRes -NoVSync -corelimit=4 -UseFixedTimeStep -FPS=60' -f $CheckHome,$Role
     $Started = [DateTime]::UtcNow
     $Game = Start-Process -FilePath $Executable -ArgumentList $Options -WindowStyle Hidden -PassThru
     if (-not $Game.WaitForExit(150000)) {
         Stop-Process -InputObject $Game -ErrorAction SilentlyContinue
-        throw "Ambush practice timed out. Inspect $CheckHome."
+        throw "Ambush $Role timed out. Inspect $CheckHome."
     }
     $Info = Get-Item -LiteralPath $Report -ErrorAction SilentlyContinue
     if ($Info -and $Info.LastWriteTimeUtc -ge $Started) { Get-Content -LiteralPath $Report }
     if ($Game.ExitCode -ne 0 -or -not $Info -or $Info.LastWriteTimeUtc -lt $Started -or
         -not (Select-String -LiteralPath $Report -Pattern '^PatrolAmbushCheck PASS' -Quiet)) {
-        throw "Ambush practice failed (exit $($Game.ExitCode)). Inspect $CheckHome."
+        throw "Ambush $Role failed (exit $($Game.ExitCode)). Inspect $CheckHome."
     }
+    if ($Task -eq "SquadCheck") { return }
     foreach ($Count in 2,6) {
         & (Join-Path $PSScriptRoot "Tests\Hosted.ps1") -Archive $Archive -AmbushPlayers $Count
     }
@@ -154,13 +156,20 @@ if ($Task -eq "Check") {
     }
     Write-Output "Range check passed. See $PSScriptRoot\Saved\Screenshots."
 }
-if ($Task -in "Preview","AmbushPreview") {
+if ($Task -in "Preview","AmbushPreview","StationPreview") {
     $Report = Join-Path $PSScriptRoot "Saved\Logs\$Task.log"
     $Extra = @()
     $Title = "ForestPatrol"
     $Source = "PatrolFootage2"
     $Expected = "PATROL_PREVIEW frames=870 shots=3 hits=3 cleared=2"
     $Duration = 29
+    if ($Task -eq "StationPreview") {
+        $Extra += "-StationFilm"
+        $Title = "Stations"
+        $Source = "StationFootage"
+        $Expected = "STATION_PREVIEW frames=330 outside=1"
+        $Duration = 11
+    }
     if ($Task -eq "AmbushPreview") {
         $Extra += "-AmbushFilm"
         $Title = "Ambush"

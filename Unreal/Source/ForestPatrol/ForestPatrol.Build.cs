@@ -10,6 +10,6 @@ public class ForestPatrol : ModuleRules
         bUseUnity = false;
         if (Target.bBuildEditor) PrivateDependencyModuleNames.Add("AudioMixer");
         PublicDependencyModuleNames.AddRange(new[] { "Core", "CoreUObject", "Engine", "InputCore" });
-        PrivateDependencyModuleNames.AddRange(new[] { "ProceduralMeshComponent", "MeshDescription", "StaticMeshDescription", "MeshConversion", "SlateCore", "Sockets", "ApplicationCore", "NetCore", "WebSockets" });
+        PrivateDependencyModuleNames.AddRange(new[] { "EngineSettings", "ProceduralMeshComponent", "MeshDescription", "StaticMeshDescription", "MeshConversion", "SlateCore", "Sockets", "ApplicationCore", "NetCore", "WebSockets" });
     }
 }

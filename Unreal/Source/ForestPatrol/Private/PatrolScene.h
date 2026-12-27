@@ -23,6 +23,18 @@ inline FTransform Transform(Art::Pose pose)
     return FTransform(FRotator(pose.pitch/Deg,pose.yaw/Deg,pose.roll/Deg),Cm(pose.p),FVector(pose.scale));
 }
 
+// Mount the exit compartment under its actual hatch. Its aperture opens
+// directly into the playable level, including the moving tank and canopy.
+inline FTransform Cabin(const Sherman& tank,int from,int to)
+{
+    if (to!=Ambush::ExitSeat) return FTransform(Cm({-2.65,0.,-56.}));
+    const auto hatch=Ambush::StationHatch(tank,from);
+    const auto& h=tank.hull;
+    const auto hull=Transform({h.position,h.yaw,h.pitch.value,h.roll.value});
+    const Vec offset=(Direction(hatch.bearing)*1.062+Vec{0.,0.,1.934})*hatch.scale;
+    return Transform({hatch.rim-offset,hatch.bearing,0.,0.,hatch.scale})*hull;
+}
+
 struct Instance
 {
     UInstancedStaticMeshComponent* Solid = nullptr;
@@ -70,7 +82,7 @@ public:
         int Operator=-1,int Gun=-1);
     void Roadblock(const Ambush::State* State);
     void Hands(const Ambush::Foot* Body,const FTransform& Camera,const Art::Handling& Motion);
-    void EnterSeat(int Target,bool Blocked,double Progress);
+    void EnterSeat(const Sherman& Tank,int From,int To,bool Blocked,double Progress);
     void OnEvent(const Field& Land, const Sherman& Tank, const Battle& War, const Event& What);
     bool HasTrace() const { return Shots[0].tail>0.; }
     bool HasBeltTrace() const

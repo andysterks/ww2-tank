@@ -103,7 +103,7 @@ void Scene::Opposition(const Field& Land, const Battle& War, const Sherman& Tank
     RoofRecoil=std::max(0.,RoofRecoil-Dt*.28);
     const bool Up=War.commanderAlive && War.hatch>.47 && !ObserverView;
     Lookout->SetVisibility(Up);
-    const bool Down=!War.commanderAlive && War.hatch>.57;
+    const bool Down=!War.commanderAlive && War.hatch>.57 && FallStyle!=RocketStrike;
     if (Down)
     {
         if (!FallenLookout) FallenLookout=Procedural(Art::SurfaceType::Paint,false);
@@ -151,7 +151,9 @@ void Scene::Opposition(const Field& Land, const Battle& War, const Sherman& Tank
             const auto& Loss=E.fallen[I];
             if (Loss.cause==Fall::None || FallenSlots[Id][I]) continue;
             FallenSlots[Id][I]=true;
-            FallenCrew.AddDefaulted_GetRef().Start(Loss,uint32(Id*137+I+271),&Land);
+            const auto Kit=!E.tanker?Art::Layer::Count:(E.working || (D.Last.tanker && D.Last.working))?
+                Art::Layer::Mechanic:E.captain?Art::Layer::Captain:Art::Layer::Tanker;
+            FallenCrew.AddDefaulted_GetRef().Start(Loss,uint32(Id*137+I+271),&Land,Kit);
             UpdateFallen=true;
         }
         const Vec Sight=Operator>=0 ? War.units[Operator].p : Tank.hull.position;

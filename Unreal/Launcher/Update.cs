@@ -136,6 +136,13 @@ namespace ForestPatrol
             Directory.CreateDirectory(root);
             publicKey = verifyKey;
         }
+        public bool OwnsExecutable(string executable)
+        {
+            // A portable build or a test game in another folder cannot
+            // be overwritten when this installation switches versions.
+            string prefix = root.TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
+            return Path.GetFullPath(executable).StartsWith(prefix,StringComparison.OrdinalIgnoreCase);
+        }
         public Installed Load(bool previous)
         {
             string path = Path.Combine(root,previous ? "previous" : "current");

@@ -2,28 +2,46 @@
 
 namespace Patrol::Ambush
 {
+Hatch StationHatch(const Sherman& tank,int station)
+{
+    if (station==0) return {{1.646,-.563,1.739},{1.646,-.563,DeckHeight},0.,.337/.507};
+    const Vec axis=Direction(tank.gun.bearing);
+    const Vec hole=station==2?CupolaPivot:Vec{-.034,-.477,TurretBase+.902};
+    const Vec center=Vec{RingX}+axis*hole.x+axis.Right()*hole.y;
+    return {center+Vec{0.,0.,hole.z+(station==2?.043:.019)},center+Vec{0.,0.,RoofHeight},
+        tank.gun.bearing,(station==2?.405:.324)/.507};
+}
+
 bool Match::ExitPoint(int station,Vec& point) const
 {
-    const double side=(war.damage&TrackFault) && war.wear.TrackSide() ? war.wear.TrackSide() : station==0 ? -1. : 1.;
-    const auto& hull=tank.hull;
-    const double offset=station==0 ? 1.62 : station==1 ? .33 : -1.33;
-    for (double s:{side,-side}) for (double x:{offset,0.,-2.15,2.15})
+    point=tank.hull.Point(StationHatch(tank,station).landing);
+    if (!ClearGround(land,point,.2)) return false;
+    for (int i=0;i<FirstGun;++i)
+        if (war.units[i].Up() && (point-war.units[i].p).Length()<.56) return false;
+    return true;
+}
+
+Input ReachTrack(const Sherman& tank,const Battle& battle,const Enemy& man,const Foot& body)
+{
+    Input tools;
+    const auto& h=tank.hull;
+    const Vec here=h.Inverse(man.p-h.position);
+    const double side=battle.wear.TrackSide();
+    tools.yaw=Wrap(h.yaw-side*Pi*.5);
+    tools.pitch=-.49;
+    if (body.Riding() || body.support==Support::Air)
     {
-        const Vec trial=hull.Point({x,s*2.16,.72});
-        const Vec landing=Surface(trial.x,trial.y);
-        if (!ClearGround(land,landing,.36) || std::abs(landing.z-hull.position.z)>1.25) continue;
-        bool blocked=false;
-        for (int i=0;i<war.count;++i)
-        {
-            const auto& other=war.units[i];
-            if (i<FirstGun && !other.Up()) continue;
-            if ((landing-other.p).FlatSq()<Square(i<FirstGun?.71:1.59)) blocked=true;
-        }
-        if (blocked) continue;
-        point=landing;
-        return true;
+        tools.yaw=Wrap(h.yaw+side*Pi*.5);
+        tools.forward=here.y*side<1.91?1.:0.;
     }
-    return false;
+    else if (battle.BesideTrack(tank,man.p)) tools.tool=true;
+    else
+    {
+        const Vec toward=h.Point({.94,side*2.14,.0})-man.p;
+        tools.yaw=std::atan2(toward.y,toward.x);
+        tools.forward=1.;
+    }
+    return tools;
 }
 
 void Match::ChangeSeat(int slot)
@@ -46,22 +64,24 @@ void Match::ChangeSeat(int slot)
     {
         Vec landing;
         if (!ExitPoint(p.station,landing)) { finish(); return; }
-        if (p.station==2) { war.hatchOpen=false; war.mark={}; }
+        const auto hatch=StationHatch(tank,p.station);
+        if (p.station==2) { war.hatchOpen=false; war.hatch=0.; war.mark={}; }
         p.station=-1;
         man.p=landing;
         man.hp=body.condition;
         man.members=1;
-        man.aim=man.yaw=body.yaw=tank.hull.yaw;
-        man.elevation=body.pitch=0.;
-        body.stance=Stance::Stand;
-        body.support=Support::Ground;
+        man.aim=man.yaw=body.yaw=Wrap(tank.hull.yaw+hatch.bearing);
+        man.elevation=body.pitch=-.29;
+        body.stance=Stance::Crouch;
+        body.anchor=hatch.landing;
+        body.support=body.anchor.z>2.?Support::Roof:Support::Deck;
         body.velocity={};
         body.running=false;
         body.ads=body.lean=body.vertical=0.;
         body.delay=.25;
         man.prone=false;
         man.lean=0.;
-        man.intent=Maneuver::Hold;
+        man.intent=Maneuver::Crouched;
     }
     else
     {

@@ -228,6 +228,15 @@ void March()
     r.game.Command(0,s.revision,Action::Dismount);
     r.Tick(166);
     CHECK(s.people[0].OnFoot() && r.war.units[3].Up());
+    CHECK(s.feet[3].support==Support::Deck && !r.war.BesideTrack(r.tank,r.war.units[3].p));
+    for (int i=0;i<238 && !r.war.units[3].working;++i)
+    {
+        auto step=ReachTrack(r.tank,r.war,r.war.units[3],s.feet[3]);
+        if (step.tool) break;
+        r.game.Move(0,s.revision,step);
+        r.Tick(1);
+    }
+    CHECK(s.feet[3].support==Support::Ground && r.war.BesideTrack(r.tank,r.war.units[3].p));
     Input tools;
     tools.tool=true;
     auto work=[&](int ticks) {
@@ -322,6 +331,57 @@ void Strikes()
     r.SnapshotTest(2);
 }
 
+void CrouchSprint()
+{
+    Run r;
+    r.Start();
+    auto& s=r.s;
+    auto& body=s.feet[0];
+    Input forward{1.,0.,body.yaw};
+    forward.sprint=true;
+    r.game.Command(1,s.revision,Action::Posture,{1.});
+    CHECK(body.stance==Stance::Crouch);
+    forward.aiming=true;
+    forward.steady=true;
+    r.game.Move(1,s.revision,forward);
+    r.Tick(1);
+    CHECK(body.stance==Stance::Crouch && !body.running);
+    forward.aiming=forward.steady=false;
+    r.game.Move(1,s.revision,forward);
+    r.Tick(1);
+    CHECK(body.stance==Stance::Stand && body.running);
+    r.game.Command(1,s.revision,Action::Posture,{2.});
+    r.Tick(1);
+    CHECK(body.stance==Stance::Prone && !body.running);
+    r.SnapshotTest(1);
+}
+
+void DirectRocket()
+{
+    Run r(6);
+    r.Start();
+    r.tank.Place();
+    r.game.Command(4,r.s.revision,Action::Hatch);
+    r.Tick(80);
+    auto& w=r.war;
+    const Vec eye=w.CommanderEye(r.tank);
+    auto& rocket=w.units[0];
+    rocket.inFlight=true;
+    rocket.flight=.1;
+    rocket.velocity={-98.,0.,0.};
+    rocket.projectile=eye+Vec{.68,0.,0.};
+    r.Tick(1);
+    bool blast=false, direct=false;
+    for (const auto& e:r.tank.events)
+    {
+        direct|=e.type==EventType::CommanderLost && e.amount==RocketStrike;
+        blast|=e.type==EventType::Blast && e.amount==int(Burst::InfantryHE);
+    }
+    CHECK(!rocket.inFlight && direct && blast && !w.commanderAlive && r.s.people[4].dead);
+    CHECK(w.health==MaxHealth && !r.s.Blocked(2));
+    r.SnapshotTest(1);
+}
+
 void Bailout()
 {
     Run r(6);
@@ -333,6 +393,8 @@ void Bailout()
     r.SnapshotTest(0);
     r.Tick(1);
     CHECK(s.people[0].OnFoot() && s.feet[3].kit==Kit::Pistol && r.war.units[3].Up());
+    CHECK(s.feet[3].support==Support::Deck && s.feet[3].stance==Stance::Crouch &&
+        (r.war.units[3].p-r.tank.hull.Point({1.646,-.563,DeckHeight})).Length()<.02);
     r.game.Command(4,s.revision,Action::Dismount);
     r.Tick(164);
     CHECK(!s.people[4].OnFoot());
@@ -340,11 +402,13 @@ void Bailout()
     r.Tick(1);
     CHECK(!s.people[2].Alive() && s.people[0].Alive() && s.people[4].Alive() && s.Fighting());
     CHECK(s.feet[5].kit==Kit::Thompson && r.war.units[5].Up());
+    CHECK(s.feet[5].support==Support::Roof);
     r.game.Command(0,s.revision,Action::Transfer,{0.});
     r.Tick(181);
     CHECK(s.people[0].OnFoot() && !s.Finished() && s.Count(false,true)==2);
     r.SnapshotTest(0);
     r.war.units[3].p=Route(FinishRoad);
+    s.feet[3].support=Support::Ground;
     r.Tick(1);
     CHECK(s.Arrivals()==1 && !s.Finished());
     r.game.Kill(4);
@@ -355,6 +419,9 @@ void Bailout()
     mixed.Start();
     mixed.game.Command(2,mixed.s.revision,Action::Dismount);
     mixed.Tick(166);
+    CHECK(mixed.s.feet[4].support==Support::Roof);
+    mixed.s.feet[4].support=Support::Ground;
+    mixed.war.units[4].p=Route(27.);
     mixed.tank.Place(Route(FinishRoad));
     mixed.Tick(1);
     CHECK(mixed.s.Arrivals()==1 && mixed.s.people[0].reached && !mixed.s.Finished());
@@ -499,7 +566,7 @@ void RouteTest()
             cmd.driver={.7,steering};
             if (s.people[0].OnFoot())
             {
-                Input tools; tools.tool=true;
+                const Input tools=ReachTrack(r.tank,r.war,r.war.units[3],s.feet[3]);
                 r.game.Move(0,s.revision,tools);
                 if (!(r.war.damage&TrackFault)) r.game.Command(0,s.revision,Action::Transfer,{0.});
             }
@@ -564,6 +631,8 @@ void All()
     March();
     Strikes();
     Bailout();
+    DirectRocket();
+    CrouchSprint();
     Mantle();
     LightGun();
     Emplacements();

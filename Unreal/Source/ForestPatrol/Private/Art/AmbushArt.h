@@ -16,7 +16,9 @@ Pose Carry(const Ambush::Foot& body,const Handling& motion);
 Mesh Operate(const Ambush::Foot& body,const Handling& motion,const Pose& gear);
 void Glove(Mesh& m,Vec elbow,Vec hand,double side,bool grasp,Color sleeve);
 Mesh Compartment(int seat);
-Mesh ChangeStation(int seat,bool blocked,double progress);
+Mesh ClearStation(double progress);
+Pose StationLook(int from,int to,double time);
+Mesh Clamber(int from,int to,double time);
 Mesh Waymarkers();
 Mesh BuriedMine();
 }

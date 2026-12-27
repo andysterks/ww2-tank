@@ -29,7 +29,7 @@ TArray<FPatrolButton> FPatrolRuntime::Buttons() const
     }
     else if (Page==EPanel::Home)
     {
-        Add(80,-99,438,60,TEXT("Solo mission"),TEXT("Tank missions and Ambush practice on foot"));
+        Add(80,-99,438,60,TEXT("Solo mission"),TEXT("Tank missions, practice and Ambush vs computer"));
         Add(80,-32,438,60,TEXT("Create online crew"),TEXT("Co-op   /   Share a Sherman with up to two friends"));
         Add(80,35,438,60,TEXT("Join crew"),TEXT("Enter a co-op or Ambush code, or a LAN invite"));
         Add(80,102,438,60,TEXT("Create Ambush"),TEXT("2-6 players   /   Tank vs infantry   /   One life"));
@@ -41,8 +41,9 @@ TArray<FPatrolButton> FPatrolRuntime::Buttons() const
     {
         Add(80,-103,468,78,TEXT("First Contact"),TEXT("Training engagement   /   One Panzer IV"));
         Add(80,-15,468,78,TEXT("Forest Patrol"),TEXT("Seven positions   /   Mixed opposition"));
-        Add(80,73,468,78,TEXT("Ambush practice"),TEXT("On foot   /   A moving Sherman   /   Offline"));
-        Add(80,169,468,54,TEXT("Back"));
+        Add(80,73,468,78,TEXT("Ambush practice"),TEXT("Drills   /   The Sherman holds its fire"));
+        Add(80,161,468,78,TEXT("Ambush vs computer"),TEXT("Defend with two allies   /   The Sherman fires back"));
+        Add(80,249,468,54,TEXT("Back"));
     }
     else if (Page==EPanel::Join)
     {
@@ -102,7 +103,8 @@ void FPatrolRuntime::Activate(APlayerController& PC, int32 Which)
             if (Which==0) Play(Mission::Contact);
             if (Which==1) Play(Mission::Patrol);
             if (Which==2) StartPractice();
-            if (Which==3) Open(EPanel::Home);
+            if (Which==3) StartPractice(false,false,true);
+            if (Which==4) Open(EPanel::Home);
             break;
         case EPanel::Join:
             if (Which==0) JoinRoom(PC);

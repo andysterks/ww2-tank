@@ -1,4 +1,5 @@
 #include "PatrolOverlay.h"
+#include "GeneralProjectSettings.h"
 
 namespace PatrolUI
 {
@@ -96,12 +97,14 @@ void FOverlay::Front() const
     Label(PageTitle,U-3,Y-(Title?225.:244.),Title?57:39,Ivory);
     if (Title)
     {
+        static const FString Version=TEXT("v")+GetDefault<UGeneralProjectSettings>()->ProjectVersion;
         Label(TEXT("F O R E S T   P A T R O L"),U+1,Y-160,20,Gold);
+        Label(Version,U+394,Y-160,15,Pale,true,true);
         Line(U,Y-114,U+438,Y-114,Color(.32f,.363f,.242f,.83f),1.);
     }
     else if (Sim.Page==EPanel::Solo)
     {
-        Label(TEXT("Command a Sherman or practise defending the road."),U,Y-176,13,Ivory);
+        Label(TEXT("Command a Sherman or defend the road on foot."),U,Y-176,13,Ivory);
         Label(TEXT("Play offline. Press H for controls."),U,Y-148,13,Pale);
     }
     else if (Sim.Page==EPanel::Join)

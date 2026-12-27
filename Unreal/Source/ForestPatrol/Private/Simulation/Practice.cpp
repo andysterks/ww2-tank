@@ -98,10 +98,7 @@ void Practice::Advance(const Input& movement,const Orders& orders)
     {
         const auto& p=s.people[mechanic];
         const auto& man=match.war.units[p.Man()];
-        const Vec delta=h.position-man.p;
-        Input tools;
-        tools.yaw=std::atan2(delta.y,delta.x);
-        tools.tool=true;
+        const auto tools=ReachTrack(match.tank,match.war,man,s.feet[p.Man()]);
         match.Move(mechanic,s.revision,tools);
         if (!(match.war.damage&TrackFault)) match.Command(mechanic,s.revision,Action::Transfer,{0.});
     }

@@ -196,6 +196,7 @@ bool FPatrolRuntime::AmbushCheck(APlayerController& PC)
 {
     if (Studying()) return AmbushStudy();
     if (TestRole==TEXT("Practice")) return PracticeCheck(PC);
+    if (TestRole==TEXT("Squad")) return SquadCheck(PC);
     // The test only drives normal clients. It has no server-side commands,
     // coordinate overrides or privileged API, even on the loopback server.
     const double Now=FPlatformTime::Seconds();
@@ -538,13 +539,16 @@ bool FPatrolRuntime::PracticeCheck(APlayerController& PC)
     if (T==787) Capture(TEXT("Practice-Bail.png"));
     if (T==870)
     {
-        Expect(OnFoot() && Soldier().kit==Kit::Pistol && War.BesideTrack(Tank,War.units[Player().Man()].p),
-            TEXT("driver exits alongside broken track with sidearm"));
+        Expect(OnFoot() && Soldier().kit==Kit::Pistol && Soldier().support==Support::Deck &&
+            !War.BesideTrack(Tank,War.units[Player().Man()].p),TEXT("driver emerges on top via the hull hatch"));
         Capture(TEXT("Practice-Pistol.png"));
     }
     Press(875,EKeys::LeftMouseButton);
+    Press(879,EKeys::A,39);
     Press(899,EKeys::R);
     if (T==918) Expect(Soldier().task==Task::Reload && Soldier().rounds==6,TEXT("R reloads pistol without restart"));
+    if (T==1026) Expect(Soldier().support==Support::Ground && War.BesideTrack(Tank,War.units[Player().Man()].p),
+        TEXT("step off the hull to reach the broken track"));
     Press(1030,EKeys::T,91);
     if (T==1100)
     {
@@ -558,7 +562,8 @@ bool FPatrolRuntime::PracticeCheck(APlayerController& PC)
     Press(1285,EKeys::Y);
     if (T==1412)
     {
-        Expect(OnFoot() && Soldier().kit==Kit::Thompson,TEXT("commander exits with Thompson"));
+        Expect(OnFoot() && Soldier().kit==Kit::Thompson && Soldier().support==Support::Roof,
+            TEXT("commander climbs onto the turret with Thompson"));
         Capture(TEXT("Practice-Thompson.png"));
     }
     Press(1415,EKeys::RightMouseButton,69);

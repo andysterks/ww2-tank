@@ -30,12 +30,20 @@ namespace ForestPatrol
         Action action;
         bool playOnCancel;
 
-        static bool InGame()
+        bool InGame()
         {
             bool found = false;
             foreach (string name in new[] {"ForestPatrol","ForestPatrol-Win64-Shipping"})
                 foreach (Process p in Process.GetProcessesByName(name))
-                    using (p) { if (!p.HasExited) found=true; }
+                    using (p)
+                    {
+                        try
+                        {
+                            if (!p.HasExited && store.OwnsExecutable(p.MainModule.FileName)) found=true;
+                        }
+                        catch (InvalidOperationException) { } // The game closed while we looked.
+                        catch (System.ComponentModel.Win32Exception) { found=true; }
+                    }
             return found;
         }
         Label Copy(string content, int x,int y,int width, float size,Color text,bool bold)
@@ -256,7 +264,7 @@ namespace ForestPatrol
             shortcut.Visible=false;
             if (InGame())
             {
-                Status("Forest Patrol is running","Close the game to check for updates. Your current match can continue.");
+                Status("Forest Patrol is running","Use Alt + Tab to return to the game. To update, exit the game and select Check again.");
                 Prompt("Check again",Begin,false);
                 return;
             }

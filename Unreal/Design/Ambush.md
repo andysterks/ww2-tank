@@ -1,5 +1,23 @@
 # Ambush
 
+## Defend with a computer squad
+
+Choose **Solo mission → Ambush vs computer** in the Windows game. You defend on foot with Otto and Emil against a Sherman with a computer driver, gunner and commander. This mode runs offline. Each person gets one life.
+
+Otto covers the bend. Emil takes the forest route to the second Pak 38. You can take the first gun or move up with your squad. Press **N** to check their positions and planned destinations. **Enter** skips the briefing and preserves the 15-second deployment and full three-minute race.
+
+| Key | Squad order |
+| --- | --- |
+| F1 | Aim at an area and send a teammate to cover it. |
+| F2 | Fall back to positions farther along the route. |
+| F3 | Resume the squad's plan. |
+| H or Esc | Pause and review the controls. |
+| F5 or F6 | Try the same layout again or generate another. |
+
+If the Sherman spots you, break sight and change position. Its crew checks the last place they saw you. It can reverse, turn its front armor toward incoming fire and send someone out to repair a track. A soldier running across the road is easier to spot than someone crawling behind a hedge.
+
+If you die, the squad keeps fighting. Press **V** to follow another surviving teammate in first person. **Space** switches between normal speed and silent 4× playback. After both teammates fall you can watch the Sherman finish the run. You can still use **F5** or **F6** to start over.
+
 ## Try it on your own
 
 Choose **Solo mission → Ambush practice** in the [Windows game](https://tanks.sterkowitz.com/download). Start beside a 50 mm Pak 38 with a Sherman already on the approach. Its commander opens the hatch. The tank can crush you, stop for an exposed track repair and lose crew members. It will not shoot back. Use the same weapons, sights, stances, cover and damage rules as in a private match.
@@ -26,7 +44,7 @@ To try a crew drill, press **F7**. You start near the finish with a broken track
 
 Everyone plays in first person with one life. **Every living crew member must reach the checkpoint.** Riding through in the Sherman counts. If the tank blows up, everyone still inside dies. Survivors who already got out can finish on foot. Defenders win when the last crew member dies or time runs out. Armed mines remain after the last defender falls. There are no computer players in an online Ambush.
 
-The result locks immediately. Survivors can watch the aftermath for up to 30 seconds or press **M** or **Enter** for the result screen. **R** only reloads a weapon.
+The result locks immediately. Survivors have up to 30 seconds to look around, sprint, crouch, jump or go prone. Press **WASD** to walk away from a field gun or the Sherman. Weapons stay safe. In online games each player explores locally while teammates still see everyone's finishing positions. Press **M** or **Enter** for the result screen. **R** only reloads a weapon.
 
 Leaving the room costs your life. Dead players wait for the result without a spectator camera. Players can only join in the lobby. If the host leaves, another player takes over. After the round, the host can reopen the lobby so everyone can change sides.
 
@@ -35,7 +53,7 @@ Leaving the room costs your life. Dead players wait for the result without a spe
 | Input | Action |
 | --- | --- |
 | WASD, mouse | Move and look. Use the mouse or arrows to aim. |
-| Shift, Q / E | Sprint forward, or lean left / right. |
+| Shift, Q / E | Shift stands you up from a crouch and sprints forward. Use Q and E to lean. |
 | C, Z | Toggle crouch or prone. |
 | Space | Jump. Face a stopped or crawling tank at close range to pull yourself onto it. Face the turret and press again to climb higher. Use Z to crawl. |
 | 1 | Panzerschreck. Three rockets. Stand or kneel, shoulder the launcher and fire. |
@@ -52,7 +70,7 @@ Mines arm in two seconds. Stay clear of the start and checkpoint, and leave at l
 
 Use **2** for the driver, **3** for the gunner and **4** for the commander during the round. These keys differ from the lobby numbers. Close the hatch before switching from the commander. An empty seat takes 1.8 seconds to reach. If someone died there, the survivor must pull the body clear first. That change takes 5.4 seconds in total. Neither station can be operated during the move. A casualty stays out for the rest of the round.
 
-Slow to a crawl and press **Y** to get out. Dismount the roof gun first if necessary. The driver and gunner carry a seven-round pistol. The commander carries a 30-round Thompson. Your weapon stays with you when you change stations. Use **2**, **3** or **4** alongside the hull to reboard.
+Slow to a crawl and press **Y** to climb out. Dismount the roof gun first if necessary. The driver emerges through the front hatch onto the hull. The gunner uses the left turret hatch and the commander uses the cupola. You land crouched on top. Use **WASD** to step down. The driver and gunner carry a seven-round pistol. The commander carries a 30-round Thompson. Your weapon stays with you when you change stations. Use **2**, **3** or **4** at the Sherman to reboard.
 
 For a broken track, stop and send a crew member outside. Stand beside the damaged track and hold **T** for 20 uninterrupted seconds. A hit can interrupt work. Wait five seconds after the tank is hit. The tool restores mobility only.
 

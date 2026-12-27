@@ -5,8 +5,87 @@ namespace Patrol::Art
 constexpr Color Feldgrau=0x616955, Webbing=0x473a2b, Boot=0x2a2823, Skin=0xb8805a;
 constexpr Color Helmet=0x555b45, Wool=0x727762, Pack=0x897b59, Iron=0x414338;
 
+// The elbow and knee contact points are authored in metres, relative to
+// the ground under the eye. The head and weapon stay level when prone.
+static Mesh LowPosture(Layer piece)
+{
+    Mesh m;
+    if (piece>=Layer::CrawlLeg)
+    {
+        const bool flat=piece==Layer::CrawlLeg, lead=piece==Layer::KneelingFront;
+        const Vec knee=flat?Vec{-.385,0.,-.087}:lead?Vec{.349,0.,-.037}:Vec{.14,0.,-.352};
+        const Vec ankle=flat?Vec{-.731,0.,-.044}:lead?Vec{.366,0.,-.33}:Vec{-.237,0.,-.323};
+        const Vec toe=flat?Vec{-.829,0.,-.13}:lead?Vec{.532,0.,-.383}:Vec{-.352,0.,-.384};
+        m.Tube({},knee,.115,Feldgrau,12,.088);
+        m.Ellipsoid(knee,{.096,.094,.097},Feldgrau);
+        m.Tube(knee,ankle,.087,Wool,11,.064);
+        const Vec cuff=ankle+(knee-ankle)*.47;
+        m.Tube(cuff,ankle,.084,Boot,12,.071);
+        m.Tube(cuff,cuff+(ankle-cuff)*.1,.089,Webbing,12);
+        m.Ellipsoid(ankle,{.094,.076,.082},Boot);
+        m.Tube(ankle,toe,.078,Boot,11,.064);
+        m.Ellipsoid(toe,{.075,.076,.061},Boot);
+        m.Beam({ankle.x,0.,toe.z-.05},toe-Vec{0.,0.,.05},.128,.023,0x1a1a18);
+        return m;
+    }
+    const bool tube=piece==Layer::ProneLauncher, us=piece==Layer::PronePistol || piece==Layer::ProneThompson;
+    const bool pistol=piece==Layer::PronePistol;
+    const Color cloth=us?0x948256:Feldgrau, cap=us?0x60452e:Helmet;
+    const Vec hip{-.576,0.,.186}, chest{-.195,0.,.263};
+    m.Ellipsoid(hip,{.183,.209,.135},cloth,14,8);
+    m.Tube(hip,chest,.149,cloth,14,.171);
+    m.Tube({-.489,0.,.201},{-.427,0.,.213},.166,Webbing,12,.166);
+    m.Ellipsoid(chest,{.169,.225,.151},cloth,14,8);
+    m.Tube(chest,{-.052,0.,.353},.11,cloth,11,.086);
+    m.Ellipsoid({-.006,0.,.371},{.106,.102,.127},Skin,14,8);
+    m.Ellipsoid({.094,0.,.365},{.021,.019,.029},Skin);
+    m.Ellipsoid({-.027,0.,.451},{.144,.141,.102},cap,16,9);
+    if (!us)
+    {
+        m.Tube({-.029,0.,.417},{-.031,0.,.462},.158,Helmet,16,.14);
+        m.Ellipsoid({-.373,0.,.412},{.169,.176,.086},Pack,14,7);
+        m.Box({-.369,0.,.438},{.261,.27,.086},Pack);
+        for (double s:{-1.,1.})
+            m.Beam({-.524,.093*s,.455},{-.217,.093*s,.504},.031,.025,Webbing);
+    }
+    for (double s:{-1.,1.})
+    {
+        m.Ellipsoid({.087,s*.041,.395},{.012,.016,.009},Boot);
+        m.Ellipsoid({-.021,s*.099,.374},{.038,.024,.053},us?cap:Skin);
+        const Vec shoulder{-.191,s*.178,.262}, elbow{.024,s*.254,.079};
+        const Vec hand=tube?Vec{s>0.?.252:.307,s>0.?.222:-.131,.165}:
+            Vec{pistol?.344:s>0.?.204:.384,s>0.?.109:.049,.271};
+        m.Ellipsoid(shoulder,{.112,.082,.092},cloth);
+        m.Tube(shoulder,elbow,.09,cloth,12,.071);
+        m.Ellipsoid(elbow,{.085,.074,.075},cloth);
+        m.Tube(elbow,hand,.074,cloth,11,.049);
+        m.Ellipsoid(hand,{.063,.052,.052},us?cap:Skin);
+        m.Beam({-.515,.11*s,.294},{-.155,.152*s,.375},.032,.021,Webbing);
+    }
+    if (tube)
+    {
+        // A launcher cannot fire from prone. Rest it beside the forearm.
+        m.Tube({-.779,.316,.178},{.782,.316,.178},.069,0x807b4d,14);
+        for (double x:{-.74,-.461,.061,.503,.735})
+            m.Tube({x,.316,.178},{x+.046,.316,.178},.081,Iron,12);
+        m.Box({.425,.322,.182},{.036,.337,.337},0x87814e);
+        m.Box({.447,.237,.243},{.014,.085,.043},Boot);
+        m.Beam({.248,.277,.181},{.248,.18,.139},.047,.045,Webbing);
+    }
+    else
+    {
+        const double length=pistol?.49:us?.704:.973;
+        if (!pistol) m.Beam({-.09,.126,.34},{.509,.086,.334},.061,.081,0x67462f);
+        m.Beam({.185,.105,.328},{.398,.092,.343},.046,.058,Iron);
+        m.Tube({.354,.092,.347},{length,.053,.344},.021,Iron,10);
+        if (piece==Layer::ProneThompson) m.Box({.299,.088,.219},{.064,.042,.212},Boot);
+    }
+    return m;
+}
+
 Mesh InfantryPart(Layer piece)
 {
+    if (piece>=Layer::ProneLauncher) return LowPosture(piece);
     Mesh m;
     if (piece==Layer::Leg)
     {
@@ -149,16 +228,26 @@ void Assemble(const Enemy& e, Formation& rig)
         const double cycle=e.travelled*4.85+1.79*i;
         if (e.player && e.prone)
         {
-            const Vec waist=pos-f*.51+Vec{0,0,.236};
-            add(coat,{waist,e.aim,-1.338,0.});
+            const auto pose=e.tanker?(e.captain?Layer::ProneThompson:Layer::PronePistol):
+                e.rifle?Layer::ProneRifle:Layer::ProneLauncher;
+            const double grade=Clamp(std::atan((ground(pos)-ground(pos-f*1.32))/1.32),-.42,.42);
+            const Vec waist=pos-Direction(e.aim,grade)*.576+Vec{0,0,.186};
+            add(pose,{pos,e.aim,grade,0.});
             for (double s:{-1.,1.})
-                add(Layer::Leg,{waist+f.Right()*(s*.105),e.aim-.195*s,-1.392+s*.05*std::sin(cycle),0.});
+                add(Layer::CrawlLeg,{waist+f.Right()*(s*.102),e.aim-s*(.16+.081*std::sin(cycle*s)),grade,0.});
             continue;
         }
         const double hop=moving ? std::abs(std::sin(cycle))*.116 : 0.;
         const Vec hip=(e.player?pos:Surface(pos.x,pos.y))+Vec{0,0,(crouch?.453:.866)+hop};
         const double lean=crouch ? -.283 : moving ? -.182 : -.026;
         add(coat,{hip,e.aim,lean,e.lean*1.38});
+        if (e.player && crouch)
+        {
+            const double move=moving?.17*std::sin(cycle):0.;
+            add(Layer::KneelingFront,{hip-f.Right()*.118,e.aim-.18,move});
+            add(Layer::KneelingRear,{hip+f.Right()*.121,e.aim+.33,-move});
+            continue;
+        }
         for (double s : {-1.,1.})
         {
             const double swing=crouch ? .61*s : moving ? .688*std::sin(cycle)*s : .099*s;

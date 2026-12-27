@@ -70,7 +70,7 @@ void Battle::ToggleHatch(Sherman& tank)
     tank.events.push_back({EventType::Hatch,CommanderEye(tank),-1,0.,int(hatchOpen)});
 }
 
-void Battle::LoseCommander(Sherman& tank, Vec point)
+void Battle::LoseCommander(Sherman& tank, Vec point,bool rocket)
 {
     if (!Exposed()) return;
     const Vec eye=CommanderEye(tank);
@@ -81,6 +81,7 @@ void Battle::LoseCommander(Sherman& tank, Vec point)
     mg.closeAfter=false;
     mg.remaining=mg.loading=0.;
     mark={};
-    tank.events.push_back({EventType::CommanderLost,eye,-1,std::atan2(-offset.y,-offset.x),int(elapsed*100.)%3});
+    tank.events.push_back({EventType::CommanderLost,eye,-1,std::atan2(-offset.y,-offset.x),
+        rocket?RocketStrike:int(elapsed*100.)%3});
 }
 }

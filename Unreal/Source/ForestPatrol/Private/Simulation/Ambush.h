@@ -17,6 +17,15 @@ constexpr double BailSeconds=DoorSeconds, ClimbSeconds=1.18, GrabSpeed=1.2;
 constexpr double MountFieldGun=1.3, LeaveFieldGun=.95, RocketLoad=4.8, RifleLoad=3.15;
 constexpr int RocketCount=3, Magazine=5;
 constexpr double EyeStand=1.595, EyeCrouch=1.014, EyeProne=.405;
+constexpr double DeckHeight=1.773, RoofHeight=2.66;
+// Hatch centres and landing points are in hull space. Only the two
+// turret hatches rotate with the main gun.
+struct Hatch
+{
+    Vec rim, landing;
+    double bearing, scale;
+};
+Hatch StationHatch(const Sherman& tank,int station);
 enum class Stance : uint8_t { Stand, Crouch, Prone };
 enum class Kit : uint8_t { Launcher, Rifle, Mine, Pistol, Thompson };
 constexpr bool Firearm(Kit kit) { return kit==Kit::Rifle || kit==Kit::Pistol || kit==Kit::Thompson; }
@@ -110,6 +119,7 @@ void AddBarricades(Field& world);
 double RoadAt(Vec p);
 Vec Lane(double road);
 bool AtHull(const Sherman& tank,Vec p);
+Input ReachTrack(const Sherman& tank,const Battle& battle,const Enemy& man,const Foot& body);
 bool FacingHull(const Sherman& tank,const Enemy& man,const Foot& body);
 bool Jump(const Field& world,const Sherman& tank,Enemy& man,Foot& body);
 Vec FootEye(const Enemy& man,const Foot& body);

@@ -98,11 +98,46 @@ static bool RecordAmbush(FPatrolRuntime& R,APlayerController& PC,int I)
 
 // An editor-only capture run. All movement, recoil, particles, visibility and
 // sound come from the live game. Only orders and the camera are scripted.
+// Follow a single player's real station requests in the recovery drill.
+static bool RecordStations(FPatrolRuntime& R,APlayerController& PC,int I)
+{
+    using namespace Patrol;
+    const FString Folder=FPaths::ConvertRelativePathToFull(FPaths::ProjectSavedDir()/TEXT("StationFootage"));
+    if (I<0) return true;
+    if (!I)
+    {
+        IFileManager::Get().MakeDirectory(*Folder,true);
+        R.StartPractice();
+        R.Drill->seed=24;
+        R.StartPractice(true,true);
+        UAudioMixerBlueprintLibrary::StartRecordingOutput(&PC,13.f);
+    }
+    if (I==31) R.Submit(Action::Transfer,{1.});
+    if (I==112) R.Submit(Action::Transfer,{2.});
+    if (I==197) R.Submit(Action::Dismount);
+    if (I>=250 && R.OnFoot())
+    {
+        R.FootInput.yaw=Wrap(R.Tank.hull.yaw+1.56*Smooth(250.,286.,I));
+        R.FootInput.pitch=-.29-.72*Smooth(250.,279.,I)+.76*Smooth(304.,329.,I);
+        R.FootInput.forward=.99*Smooth(279.,288.,I)*(1.-Smooth(302.,315.,I));
+    }
+    if (I<330) FScreenshotRequest::RequestScreenshot(Folder/FString::Printf(TEXT("Frame-%04d.png"),I),false,false);
+    if (I==330) UAudioMixerBlueprintLibrary::StopRecordingOutput(&PC,EAudioRecordingExportType::WavFile,TEXT("Stations"),TEXT(""));
+    if (I==370)
+    {
+        UE_LOG(LogTemp,Display,TEXT("STATION_PREVIEW frames=330 outside=%d"),R.OnFoot());
+        FPlatformMisc::RequestExitWithStatus(false,0);
+        return false;
+    }
+    return true;
+}
+
 bool FPatrolRuntime::RecordPreview(APlayerController& PC)
 {
     using namespace Patrol;
     if (PreviewFrame<0 && GShaderCompilingManager && GShaderCompilingManager->IsCompiling()) return false;
     const int32 I = ++PreviewFrame;
+    if (FParse::Param(FCommandLine::Get(),TEXT("StationFilm"))) return RecordStations(*this,PC,I);
     if (FParse::Param(FCommandLine::Get(),TEXT("AmbushFilm"))) return RecordAmbush(*this,PC,I);
     const double T = I/30.;
     const FString Directory = FPaths::ConvertRelativePathToFull(FPaths::ProjectSavedDir()/TEXT("PatrolFootage2"));
