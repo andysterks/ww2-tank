@@ -1,8 +1,28 @@
 # Ambush
 
+## Play against the computer
+
+Choose **Solo mission → Ambush vs computer** in the Windows game. Both teams have three people with one life each. Your two computer teammates take the other positions. This mode runs offline.
+
+## Crew the Sherman
+
+Choose a station from the role menu. The road map hides the defending infantry, their spawns and both gun positions. Press **Enter** to skip the map briefing. Wait 15 seconds for the defenders to deploy. Every surviving crew member has three minutes to reach the checkpoint.
+
+| Role | Your controls | Your teammates |
+| --- | --- | --- |
+| Driver (2) | Drive with **WASD**, brake with **Space** and hold **Shift** to creep. | The commander scans, marks threats and uses the .50. The gunner fires the cannon. |
+| Gunner (3) | Aim with **WASD**, hold **Shift** to fine tune, press **G** to align with a mark and fire with **LMB**. | The driver follows the road and responds to attacks. The commander watches for threats and helps cover you. |
+| Commander (4) | Use **F** to request a single round at a fixed position or **X** to clear it. **O** opens the hatch. **E** mounts the .50. Use **J** to mark while mounted. | The driver follows the road. The gunner engages visible threats and prioritizes your mark when the gun has a clear shot. |
+
+**F1** orders a computer driver to stop. Press it again to continue. Press **Y** to leave a stationary Sherman and **2**, **3** or **4** to board a vacant station. The crew waits while you are outside.
+
+If a track breaks, the computer driver climbs out to repair it. Cover him until he boards. If you take the wheel during the repair, hold still so he can climb into a vacant station. If you leave him behind, he heads for the flags on foot. When you start as driver, you can climb out and hold **T** beside the damaged track to fix it yourself.
+
+**F5** retries the same layout and **F6** gives you a new one. Both keep your original role. If you die, press **V** to follow another survivor and **Space** to switch between normal and 4× playback.
+
 ## Defend with a computer squad
 
-Choose **Solo mission → Ambush vs computer** in the Windows game. You defend on foot with Otto and Emil against a Sherman with a computer driver, gunner and commander. This mode runs offline. Each person gets one life.
+Choose **Infantry (1)** to defend on foot with Otto and Emil against a computer-controlled Sherman.
 
 Otto covers the bend. Emil takes the forest route to the second Pak 38. You can take the first gun or move up with your squad. Press **N** to check their positions and planned destinations. **Enter** skips the briefing and preserves the 15-second deployment and full three-minute race.
 

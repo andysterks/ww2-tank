@@ -2,15 +2,16 @@
 
 namespace Patrol::Ambush
 {
-void Squad::Start(uint32_t seed)
+void Squad::Start(uint32_t seed,int station)
 {
     match.Init(seed);
     for (int i=1;i<Capacity;++i) match.Join();
     auto& s=match.state;
     match.Command(s.host,s.revision,Action::Start);
+    human=s.AtRole(station>=0 && station<3?station:3);
     dice.seed=s.seed^0x6d467441u;
-    // Spawn together for the offline briefing. Leave the first gun for
-    // the player and put both teammates a short run from the trail.
+    // The first defender starts by the near gun. The other two are
+    // a short run from the trail.
     const double first=match.war.units[FirstGun].road;
     for (int i=1;i<DefenderCount;++i)
     {
@@ -27,6 +28,7 @@ void Squad::Start(uint32_t seed)
     }
     Plan(1,std::max(first+27.,dice.Range(116.,135.)));
     Plan(2,match.war.units[FirstGun+1].road,true);
+    if (TankSide()) Plan(0,first,true);
 }
 
 void Squad::SkipBriefing()
@@ -34,18 +36,31 @@ void Squad::SkipBriefing()
     if (match.state.Briefing()) match.state.ready=DeployTicks;
 }
 
-void Squad::Advance(const Input& input)
+bool Squad::OrderDriver()
+{
+    const auto& s=match.state;
+    const auto& player=s.people[human];
+    if (!TankSide() || !s.Mobile(player) || player.OnFoot() || player.station==0 ||
+        !s.Can(s.AtStation(0),0)) return false;
+    hold=!hold;
+    backing=reverseUntil=-1;
+    stalled=s.ticks;
+    return true;
+}
+
+void Squad::Advance(const Input& input,const Orders& orders)
 {
     auto& s=match.state;
     if (s.Finished()) return;
     match.tank.events.clear();
     if (!s.Briefing())
     {
-        match.Move(Human,s.revision,input);
-        for (int i=1;i<DefenderCount;++i)
+        if (s.people[human].OnFoot()) match.Move(human,s.revision,input);
+        else match.Sample(human,s.revision,orders);
+        for (int i=TankSide()?0:1;i<DefenderCount;++i)
         {
             if (match.war.units[i].Up()) Defend(i);
-            else friends[i-1].duty=Duty::Down;
+            else defenders[i].duty=Duty::Down;
         }
         if (s.Fighting()) DriveCrew();
     }

@@ -623,6 +623,27 @@ void PracticeRun()
         drive(RoundTicks);
         CHECK(s.result==Result::Reached && s.people[1].Alive());
     }
+    // Practice starts with the same sight picture but a different angle
+    // on the hull for each layout. Exercise both outcomes of a first hit.
+    bool tookCover=false, remainedOutside=false;
+    for (int layout=1;layout<=12;++layout)
+    {
+        drill.Start(layout);
+        drill.hold=true;
+        const auto& foot=s.feet[0];
+        Input sight{0.,0.,foot.yaw,foot.pitch};
+        sight.aiming=true;
+        for (int i=0;i<133;++i) drill.Advance(sight);
+        CHECK(battle.Outside() && tank.hull.distance==0.);
+        drill.match.Command(Practice::Defender,s.revision,Action::FireFoot);
+        drive(92);
+        CHECK(foot.rockets==RocketCount-1 && tank.hull.distance==0.);
+        if (s.people[Practice::Observer].dead) continue;
+        CHECK(battle.Outside()==s.people[0].Alive());
+        if (s.people[0].dead) tookCover=true;
+        else remainedOutside=true;
+    }
+    CHECK(tookCover && remainedOutside);
 }
 void All()
 {

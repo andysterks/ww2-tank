@@ -3,13 +3,13 @@
 using namespace Patrol;
 using namespace Patrol::Ambush;
 
-void FPatrolRuntime::StartPractice(bool Repeat,bool NextRole,bool WithSquad)
+void FPatrolRuntime::StartPractice(bool Repeat,bool NextRole,bool WithSquad,int Station)
 {
     if (Online || Remote) return;
     const bool TeamGame=WithSquad || Bots.IsValid();
     const uint32 Seed=Repeat && Drill ? Drill->seed : FPlatformTime::Cycles();
     const int PreviousRole=Drill?Drill->crewRole:-1;
-    const int Role=NextRole?(PreviousRole<0?0:PreviousRole==0?2:-1):PreviousRole;
+    const int Role=WithSquad?Station:NextRole?(PreviousRole<0?0:PreviousRole==0?2:-1):PreviousRole;
     Bots.Reset();
     Drill.Reset();
     Ambushing=true;
@@ -20,9 +20,10 @@ void FPatrolRuntime::StartPractice(bool Repeat,bool NextRole,bool WithSquad)
     if (TeamGame)
     {
         Drill->seed=Seed;
+        Drill->crewRole=Role;
         Bots=MakeUnique<Ambush::Squad>(Drill->match);
-        Bots->Start(Seed);
-        Slot=Ambush::Squad::Human;
+        Bots->Start(Seed,Role);
+        Slot=Bots->human;
     }
     else Drill->Start(Seed,Role);
     Raid=Drill->match.state;
@@ -85,18 +86,38 @@ void FPatrolRuntime::FollowSquad(bool Cycle)
     // are down, watch the Sherman finish or a surviving tanker on foot.
     const int Old=FollowMan;
     int Next=-1;
-    const int Preferred=Old==2?2:1;
-    for (int Id:{Preferred,3-Preferred})
-        if (War.units[Id].Up() && (Next<0 || Cycle)) Next=Id;
-    if (Next<0)
+    if (Player().Defender())
+    {
+        const int Preferred=Old==2?2:1;
+        for (int Id:{Preferred,3-Preferred})
+            if (War.units[Id].Up() && (Next<0 || Cycle)) Next=Id;
+    }
+    if (!Player().Defender())
+    {
+        // A tanker may follow only surviving US crew. Negative values
+        // index the three sights. A positive value follows a man outside.
+        int Views[3]{}, Count=0, Current=-1;
+        for (const auto& P:Raid.people)
+        {
+            if (!P.Alive() || P.Defender()) continue;
+            const int Id=P.OnFoot()?P.Man():-1-P.station;
+            if (Old==Id) Current=Count;
+            Views[Count++]=Id;
+        }
+        if (Count) Next=Views[Current<0?0:(Current+int(Cycle))%Count];
+    }
+    else if (Next<0)
     {
         for (const auto& P:Raid.people)
             if (!P.Defender() && P.Alive() && P.OnFoot() && !P.reached) { Next=P.Man(); break; }
     }
-    const EPatrolView Target=Next<0?EPatrolView::Driver:EPatrolView::Foot;
+    const EPatrolView Target=Next<0?EPatrolView(-Next):EPatrolView::Foot;
+    if (Target==EPatrolView::Commander && Bots)
+        Glance=Bots->LookDirection();
     if (Next==Old && Mode==Target) return;
     FollowMan=Next;
-    if (((Old>0 && Old<DefenderCount) || LostTime==0.) && (Next<0 || Next>=DefenderCount)) FastForward=true;
+    if (Player().Defender() && ((Old>0 && Old<DefenderCount) || LostTime==0.) &&
+        (Next<0 || Next>=DefenderCount)) FastForward=true;
     View(Target);
     TurnLag=LiftLag=KickTime=Flash=0.;
     if (Next>0)
@@ -115,7 +136,7 @@ void FPatrolRuntime::PracticeFrame(double Dt)
     Accumulator+=Dt*(SpectatingSquad() && FastForward?4.:1.);
     while (Accumulator+1.e-9>=Step && (!Out() || Bots) && !Raid.Finished())
     {
-        if (Bots) Bots->Advance(Out()?Ambush::Input{}:FootInput);
+        if (Bots) Bots->Advance(Out()?Ambush::Input{}:FootInput,Order);
         else Drill->Advance(FootInput,Order);
         PracticeEvents();
         Accumulator-=Step;

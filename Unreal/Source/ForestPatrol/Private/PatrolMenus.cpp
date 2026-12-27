@@ -42,7 +42,15 @@ TArray<FPatrolButton> FPatrolRuntime::Buttons() const
         Add(80,-103,468,78,TEXT("First Contact"),TEXT("Training engagement   /   One Panzer IV"));
         Add(80,-15,468,78,TEXT("Forest Patrol"),TEXT("Seven positions   /   Mixed opposition"));
         Add(80,73,468,78,TEXT("Ambush practice"),TEXT("Drills   /   The Sherman holds its fire"));
-        Add(80,161,468,78,TEXT("Ambush vs computer"),TEXT("Defend with two allies   /   The Sherman fires back"));
+        Add(80,161,468,78,TEXT("Ambush vs computer"),TEXT("Join the Sherman crew or defend on foot   /   3 vs 3"));
+        Add(80,249,468,54,TEXT("Back"));
+    }
+    else if (Page==EPanel::AmbushRole)
+    {
+        Add(80,-103,468,78,TEXT("Infantry"),TEXT("Defend the road with Otto and Emil"));
+        Add(80,-15,468,78,TEXT("Sherman  /  Driver"),TEXT("Drive to the flags under covering fire"));
+        Add(80,73,468,78,TEXT("Sherman  /  Gunner"),TEXT("Aim the 75 mm at the commander's marks"));
+        Add(80,161,468,78,TEXT("Sherman  /  Commander"),TEXT("Call shots and man the roof gun"));
         Add(80,249,468,54,TEXT("Back"));
     }
     else if (Page==EPanel::Join)
@@ -103,8 +111,12 @@ void FPatrolRuntime::Activate(APlayerController& PC, int32 Which)
             if (Which==0) Play(Mission::Contact);
             if (Which==1) Play(Mission::Patrol);
             if (Which==2) StartPractice();
-            if (Which==3) StartPractice(false,false,true);
+            if (Which==3) Open(EPanel::AmbushRole);
             if (Which==4) Open(EPanel::Home);
+            break;
+        case EPanel::AmbushRole:
+            if (Which>=0 && Which<4) StartPractice(false,false,true,Which-1);
+            else { Open(EPanel::Solo); Menu=3; }
             break;
         case EPanel::Join:
             if (Which==0) JoinRoom(PC);
@@ -185,7 +197,8 @@ void FPatrolRuntime::FrontInput(APlayerController& PC)
     }
     if (Tap(EKeys::Escape))
     {
-        if (Page==EPanel::Solo || Page==EPanel::Join) Open(EPanel::Home);
+        if (Page==EPanel::AmbushRole) { Open(EPanel::Solo); Menu=3; }
+        else if (Page==EPanel::Solo || Page==EPanel::Join) Open(EPanel::Home);
         else if (Page==EPanel::Home) Menu=6;
         else if (Page==EPanel::Lobby) Menu=Ambushing?8:7;
         else if (Page==EPanel::Game && Host) Submit(Action::Lobby);
@@ -225,7 +238,12 @@ void FPatrolRuntime::FrontInput(APlayerController& PC)
             Sound.Mute(Muted);
             Report(Muted?TEXT("Sound off"):TEXT("Sound on"));
         }
-        if (Page==EPanel::Lobby && Ambushing)
+        if (Page==EPanel::AmbushRole)
+        {
+            const FKey Roles[]={EKeys::One,EKeys::Two,EKeys::Three,EKeys::Four};
+            for (int I=0;I<4;++I) if (Tap(Roles[I])) { Activate(PC,I); return; }
+        }
+        else if (Page==EPanel::Lobby && Ambushing)
         {
             const FKey Roles[]={EKeys::One,EKeys::Two,EKeys::Three,EKeys::Four,EKeys::Five,EKeys::Six};
             for (int I=0;I<6;++I) if (Tap(Roles[I])) Activate(PC,I+1);

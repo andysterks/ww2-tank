@@ -14,7 +14,11 @@ The default window is 1600 × 900. **Alt + Enter** switches fullscreen. The rend
 
 ## Ambush
 
-**Defend with a computer squad** in **Solo mission → Ambush vs computer**. You fight on foot alongside Otto and Emil against a Sherman that spots exposed infantry, fires back and turns its front armor toward threats. Press **N** to check the route and squad positions. Aim and press **F1** to send a teammate to cover an area. **F2** calls a fallback and **F3** restores the squad's plan. Press **Enter** to skip the briefing. You still get the full 15-second deployment and three-minute race.
+**Solo mission → Ambush vs computer** puts you in a 3 vs 3 offline match. Pick **Infantry**, **Driver**, **Gunner** or **Commander**. Two computer teammates fill the other jobs. Press **Enter** to skip the briefing. Defenders still have 15 seconds to deploy before the three-minute race. **F5** and **F6** keep your starting role when you retry or get a fresh layout.
+
+**Ride in the Sherman.** Drive with **WASD** and brake with **Space**. As gunner, aim with **WASD**, hold **Shift** for precision, use **G** to align with a crew mark and click to fire. As commander, **F** requests a shot at your mark. Use **O** to open the hatch and **E** for the roof gun. Both gunner and commander can press **F1** to stop the computer driver and press it again to move.
+
+**Defend on foot** alongside Otto and Emil against a Sherman that spots exposed infantry, fires back and turns its front armor toward threats. Press **N** to check the route and squad positions. Aim and press **F1** to send a teammate to cover an area. **F2** calls a fallback and **F3** restores the squad's plan.
 
 **Play on your own** by choosing **Solo mission → Ambush practice**. Try the launcher, rifle, mines and nearby 50 mm Pak 38 against a moving Sherman. Press **V** to park or release it, **F5** to retry the same encounter and **F6** for a fresh layout. The tank opens its hatch and can run you over. It does not shoot back in practice. Press **F7** to switch to a driver or commander recovery drill. Try repairing a broken track or finishing on foot.
 
@@ -121,7 +125,7 @@ python -m pip install -r Tools/requirements.txt
 * **HostedCheck** starts the standalone server and three packaged game processes. From the repository root run **npm ci**, **npm run build** and **npm run test:hosted** before this check. The build verifies and caches wasi-sdk 35 for x64 Linux or Windows. Set WASI_SDK_PATH for a local SDK. The public smoke test uses the real service and a fresh private code via **.\Tests\Hosted.ps1 -Archive .\Builds\Phase4 -Live**.
 * **AmbushCheck** tests the offline menu and practice controls, then opens private two- and six-client Ambush matches against the standalone server. It checks infantry controls, ordnance, seat changes, shared damage, host migration and lobby recovery. To run a private online check use `./Tests/Hosted.ps1 -Archive ./Builds/Phase4 -Live -AmbushPlayers 2` or replace `2` with `6`.
 * **AmbushPreview** records a 20-second editor demonstration of the infantry controls, seat transition and .50 tracers with game audio. This optional step needs the Python packages listed above.
-* **SquadCheck** starts a packaged offline game and checks the briefing, orders, enemy fire, post-round movement and transfers between stations.
+* **SquadCheck** runs the packaged offline game on both sides. It checks the briefing, infantry orders, AI fire, post-round movement, all three playable Sherman stations, driver commands, marked shots, spectator views and climbing between stations.
 * **StationPreview** captures an 11-second video of a driver climbing to the gunner's seat, moving to the commander's station and leaving the Sherman. It uses the same Python packages as **AmbushPreview**.
 * **Zip** creates a portable Windows archive with the quick start and playtest terms. See the [launcher guide](Launcher/README.md) for publishing.
 * **Preview** optionally records 29 seconds of scripted gameplay in the renderer, including the game audio mix. Supply a Python environment with `imageio-ffmpeg` using `.\Build.ps1 Preview -Python path\to\python.exe`. The raw frames use about 2–3 GB under `Saved\PatrolFootage2`.

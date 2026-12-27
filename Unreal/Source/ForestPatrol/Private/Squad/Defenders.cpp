@@ -37,9 +37,9 @@ Vec Nest(const Match& m,Vec center,Vec watch,double radius,Vec avoid)
     }
     return best;
 }
-Vec ApproachGun(const Match& m)
+Vec ApproachGun(const Match& m,int emplacement)
 {
-    const auto& gun=m.war.units[FirstGun+1];
+    const auto& gun=m.war.units[FirstGun+emplacement];
     for (int n=0;n<32;++n)
     {
         const Vec q=gun.p+Direction(gun.aim+Pi+(n%2 ? 1. : -1.)*.098*n)*2.42;
@@ -52,13 +52,14 @@ Vec ApproachGun(const Match& m)
 
 void Squad::Plan(int id,double sector,bool useGun)
 {
-    auto& mate=friends[id-1];
+    auto& mate=defenders[id];
     mate.sector=Clamp(sector,StartRoad,FinishRoad-7.);
     mate.gun=useGun;
     mate.watch=Lane(mate.sector-(useGun?29.:17.))+Vec{0,0,1.4};
     const double side=dice.Unit()>.5 ? -1. : 1.;
     const Vec origin=mate.ordered?mate.order:Route(mate.sector,side*dice.Range(5.,8.1));
-    mate.position=useGun?ApproachGun(match):Nest(match,origin,mate.watch,mate.ordered?3.8:8.,friends[2-id].position);
+    mate.position=useGun?ApproachGun(match,id==0?0:1):
+        Nest(match,origin,mate.watch,mate.ordered?3.8:8.,defenders[id==1?2:1].position);
     mate.march.Reset();
     mate.shotsAtPost=0;
     mate.duty=Duty::Moving;
@@ -69,7 +70,7 @@ void Squad::Plan(int id,double sector,bool useGun)
 int Squad::Order(Directive directive,Vec point)
 {
     auto& s=match.state;
-    if (!s.Mobile(s.people[Human])) return 0;
+    if (TankSide() || !s.Mobile(s.people[human])) return 0;
     // A high or outward look near the boundary can miss the ground.
     // Keep the search for cover on playable terrain.
     point=Surface(Clamp(point.x,MinX+3.,MaxX-3.),Clamp(point.y,MinY+3.,MaxY-3.));
@@ -79,7 +80,7 @@ int Squad::Order(Directive directive,Vec point)
     for (int id:{first,3-first})
     {
         if (!match.war.units[id].Up()) continue;
-        auto& mate=friends[id-1];
+        auto& mate=defenders[id];
         mate.ordered=directive==Directive::Cover;
         if (mate.ordered)
         {
@@ -99,7 +100,7 @@ int Squad::Order(Directive directive,Vec point)
 
 void Squad::Defend(int id)
 {
-    auto& mate=friends[id-1];
+    auto& mate=defenders[id];
     auto& s=match.state;
     const int slot=s.AtRole(DefenderCount+id);
     auto& f=s.feet[id];
@@ -117,7 +118,8 @@ void Squad::Defend(int id)
         input.yaw=Wrap(f.yaw+Clamp(Wrap(Heading(v)-f.yaw),-.045,.045));
         input.pitch=Approach(f.pitch,Clamp(std::atan2(v.z,std::sqrt(v.FlatSq())),-1.27,1.27),.026);
     };
-    const auto& pak=match.war.units[FirstGun+1];
+    const int emplacement=id==0?0:1;
+    const auto& pak=match.war.units[FirstGun+emplacement];
     const bool mounted=f.gun>=0;
     const Vec eye=mounted ? pak.Breech() : FootEye(man,f);
     const Vec center=hull.Point({0.,0.,1.43});
@@ -137,7 +139,7 @@ void Squad::Defend(int id)
         }
     }
     const bool visible=mate.seen && match.war.health;
-    if (mate.gun && (!pak.Up() || (s.Gunner(1)>=0 && s.Gunner(1)!=id)))
+    if (mate.gun && (!pak.Up() || (s.Gunner(emplacement)>=0 && s.Gunner(emplacement)!=id)))
         Plan(id,pak.road+18.);
     // Roll the nearer team member forward while the other covers the
     // retreat. Never abandon an explicit hold order to pursue the tank.
@@ -146,7 +148,7 @@ void Squad::Defend(int id)
         (passed || (!mounted && mate.shotsAtPost && now>=mate.shift)))
     {
         const double road=visible ? RoadAt(hull.position) : mate.sector;
-        const auto& other=friends[2-id];
+        const auto& other=defenders[id==1?2:1];
         const double advance=std::abs(other.sector-road)<60. ? 75. : 47.;
         Plan(id,std::max(mate.sector+23.,road+advance));
         mate.duty=Duty::Flanking;
@@ -157,7 +159,7 @@ void Squad::Defend(int id)
         match.Move(slot,s.revision,input);
         return;
     }
-    if (mate.gun && !mounted && !f.Busy() && s.NearGun(match.war,id)==1)
+    if (mate.gun && !mounted && !f.Busy() && s.NearGun(match.war,id)==emplacement)
     {
         command(Action::UseGun);
         if (f.task==Task::Mount) mate.duty=Duty::Gun;

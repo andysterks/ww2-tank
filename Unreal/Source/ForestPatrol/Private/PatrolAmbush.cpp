@@ -128,6 +128,12 @@ bool FPatrolRuntime::AmbushInput(APlayerController& PC,double Dt)
     if (!Raid.Mobile(Player())) return true;
     if (!OnFoot())
     {
+        if (Bots && Player().station!=0 && Tap(EKeys::F1))
+        {
+            if (Bots->OrderDriver())
+                Notice(Bots->hold?TEXT("Driver   /   Holding here"):TEXT("Driver   /   Moving out"),1.6f);
+            else Notice(TEXT("Driver unavailable"),1.6f);
+        }
         if (Tap(EKeys::Y))
         {
             if (std::abs(Tank.hull.speed)>GrabSpeed) Notice(TEXT("Slow to a crawl to leave the Sherman"),1.6f);
@@ -153,7 +159,7 @@ bool FPatrolRuntime::AmbushInput(APlayerController& PC,double Dt)
     }
     if (Tap(EKeys::Tab)) HideUI=!HideUI;
     if (Tap(EKeys::N)) Chart=!Chart;
-    if (Bots && (Tap(EKeys::F1) || Tap(EKeys::F2) || Tap(EKeys::F3)))
+    if (Bots && Player().Defender() && (Tap(EKeys::F1) || Tap(EKeys::F2) || Tap(EKeys::F3)))
     {
         const auto Command=Tap(EKeys::F1)?Directive::Cover:Tap(EKeys::F2)?Directive::FallBack:Directive::Automatic;
         const Vec From=FootEye(War.units[Player().Man()],Soldier());

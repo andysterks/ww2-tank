@@ -82,7 +82,7 @@ void FOverlay::Station() const
     const double B=Y+K*(Driver?460.:493.);
     const Color Warn(.991f,.362f,.139f);
     Label(Driver?TEXT("DRIVER    /    M6"):TEXT("COMMANDER    /    CUPOLA"),80.,Y-507*K,12,Brass,false,true);
-    if (Sim.Muted) Label(TEXT("MUTED"),W-131.,Y-507*K,11,Brass,true,true);
+    if (Sim.Muted) Label(TEXT("MUTED"),Sim.Ambushing?W-266.:W-131.,Y-507*K,11,Brass,true,true);
     Compass();
     if (Driver)
     {
@@ -108,7 +108,8 @@ void FOverlay::Station() const
     {
         const int Sector=int(std::round(Sim.CupolaAngle()/(Pi/3.))+6.)%6;
         Label(FString::Printf(TEXT("BLOCK   %02d   /   06"),Sector+1),X-428.,B,12,Brass,true,true);
-        Label(TEXT("O  Open hatch     F  Mark     X  Clear     H  Controls"),X,B+15.,12,Marking,true,true);
+        Label(Sim.Bots?TEXT("O  Open hatch    F  Call shot    X  Clear    H  Controls"):
+            TEXT("O  Open hatch     F  Mark     X  Clear     H  Controls"),X,B+15.,12,Marking,true,true);
         Label(War.hatchOpen?TEXT("OPENING"):War.hatch>0.?TEXT("CLOSING"):TEXT("HATCH SECURED"),X+419.,B,12,Brass,true,true);
         if (!Sim.OnPillar())
         {
@@ -116,7 +117,7 @@ void FOverlay::Station() const
             Rect(X-1,Y-1,2,2,Ivory);
         }
     }
-    if (War.mark.time>0.)
+    if (!Sim.Ambushing && War.mark.time>0.)
     {
         const Vec D=War.mark.point-Hull.position;
         const int Heading=(FMath::RoundToInt(std::atan2(D.y,D.x)/Deg)+360)%360;

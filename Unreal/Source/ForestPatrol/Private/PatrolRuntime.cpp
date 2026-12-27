@@ -503,11 +503,11 @@ void FPatrolRuntime::ProcessEvent(const Event& Event)
         Sound.OnEvent(Tank,Event,true);
         return;
     }
-    if (OnFoot() || Servicing())
+    if (ViewingFoot() || Servicing())
     {
         const bool Fired=Event.type==EventType::SmallArms || Event.type==EventType::EnemyShot;
-        const int Weapon=OnFoot()?(EyeBody().gun>=0 ? Ambush::FirstGun+EyeBody().gun : EyeMan()):-1;
-        const bool Own=OnFoot() && Fired && Event.index==Weapon;
+        const int Weapon=ViewingFoot()?(EyeBody().gun>=0 ? Ambush::FirstGun+EyeBody().gun : EyeMan()):-1;
+        const bool Own=ViewingFoot() && Fired && Event.index==Weapon;
         const Vec Source=Fired && Event.index>=0 && Event.index<War.count ? War.units[Event.index].Breech() :
             Event.type==EventType::MachineGun ? War.mg.Muzzle(Tank) : Event.point;
         Sound.OnFootEvent(Tank,Event,Patrol::View::Metres(Lens.Location),Source,Own);
@@ -561,7 +561,8 @@ void FPatrolRuntime::ProcessEvent(const Event& Event)
         case EventType::Glance: Notice(TEXT("Ricochet   /   Try the turret or flank")); break;
         case EventType::GlancingHE: Notice(TEXT("Armor held   /   B to load AP")); break;
         case EventType::Mark: Notice(Can(Seat::Gunner) ? TEXT("Position marked   /   G to aim") :
-            Can(Seat::Commander) ? TEXT("Mark sent to the crew") : TEXT("Crew marked a position"),1.6f); break;
+            Can(Seat::Commander) ? (Bots && Raid.AtStation(1)>=0?TEXT("Gunner   /   Shot requested"):TEXT("Mark sent to the crew")) :
+            TEXT("Crew marked a position"),1.6f); break;
         case EventType::Repaired: Notice(TEXT("Component repaired")); break;
         case EventType::Swap: Notice(TEXT("Changing ammunition"),1.2f); break;
         case EventType::CrewLost:
@@ -818,7 +819,7 @@ void FPatrolRuntime::Frame(APlayerController& PC, float Seconds)
     if (War.Finished()) DeathTime+=Dt;
     Camera(Dt);
     if (Page==EPanel::Game && !Roam.Active && !OnFoot() && !Servicing() && !MovingSeat() && !Shifting() && !Out()) TraceSight();
-    const bool Infantry=OnFoot() && Page==EPanel::Game && (!SpectatingSquad() || FollowMan>0);
+    const bool Infantry=ViewingFoot() && Page==EPanel::Game;
     Scenery.Opposition(Land,War,Tank,Mode==EPatrolView::Commander && !Servicing(),Dt,Infantry?EyeMan():Servicing()?-2:-1,
         Infantry && !Roam.Active && EyeBody().gun>=0 && AimBlend>.18 ? Ambush::FirstGun+EyeBody().gun : -1);
     Scenery.Update(Land,Tank,Patrol::View::Metres(Lens.Location),Mode==EPatrolView::Overhead && !Servicing(),Dt);

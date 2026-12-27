@@ -8,15 +8,31 @@ Use Alt + Enter to toggle fullscreen. You do not need Unreal Editor.
 Share https://tanks.sterkowitz.com/download with friends.
 
 AMBUSH WITH A COMPUTER SQUAD
-Choose Solo mission, then Ambush vs computer. You defend on foot with
-Otto and Emil against a Sherman that can spot you and shoot back.
+Choose Solo mission, then Ambush vs computer. Pick Infantry or a Sherman
+station. Two computer teammates fill the other positions on your side.
+Press Enter to skip the map briefing. The defenders get 15 seconds to
+deploy, then the Sherman has three minutes to reach the checkpoint.
+N shows the field map. H or Esc pauses the match and shows controls.
+F5 retries the same layout. F6 picks another. Both keep your chosen role.
+
+SHERMAN
+2   Driver      WASD drives. Space brakes. Your crew handles both guns.
+3   Gunner      WASD aims the cannon. Hold Shift for fine aim. G aligns
+                with a crew mark. LMB fires. B switches HE and AP.
+4   Commander   Look with the mouse. F requests one round at a mark.
+                X cancels. O opens the hatch. E mounts the .50 cal.
+                Hold LMB to fire bursts. J marks while on the gun.
+Gunner or commander can press F1 to stop or resume the AI driver.
+If you climb out, they wait for you. Surviving crew must all finish.
+If you take the wheel while the driver fixes a track, wait until the
+boarding countdown ends. He'll climb into a free seat.
+
+INFANTRY
+1   Defend on foot with Otto and Emil against a Sherman that fires back.
 Otto covers the bend. Emil takes the trail to the second Pak 38.
-Use the 30-second briefing to plan, or press Enter to deploy now.
-You have 15 seconds to get in position before the three-minute race.
 N shows your location and your squad's destinations on the field map.
 F1 sends a teammate to cover the area you aim at. F2 orders a fallback.
-F3 restores the squad's plan. H or Esc pauses the action.
-F5 restarts the same layout. F6 picks another. Each soldier has one life.
+F3 restores the squad's plan. Each soldier has one life.
 If you fall, follow your surviving teammates. V switches between them.
 Space switches between normal speed and a silent 4x fast-forward.
 

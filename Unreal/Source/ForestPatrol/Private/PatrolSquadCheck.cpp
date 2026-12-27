@@ -25,6 +25,12 @@ bool FPatrolRuntime::SquadCheck(APlayerController& PC)
     press(35,EKeys::Down);
     if (T==39) Capture(TEXT("Squad-Menu.png"));
     press(43,EKeys::Enter);
+    if (T==46)
+    {
+        Expect(Page==EPanel::AmbushRole && Buttons().Num()==5,TEXT("computer match offers infantry or a Sherman station"));
+        Capture(TEXT("Squad-Roles.png"));
+    }
+    press(47,EKeys::Enter);
     if (T>48 && T<460 && (!Bots || !Drill || Online || Remote || !OnFoot()))
     {
         TestReport(false,TEXT("offline squad failed to start"));
@@ -43,13 +49,13 @@ bool FPatrolRuntime::SquadCheck(APlayerController& PC)
         Expect(Raid.Deploying() && Raid.ready>1400 && Raid.ticks==0,TEXT("skipping briefing leaves deployment and race intact"));
     if (T==91) Capture(TEXT("Squad-Deploy.png"));
     press(96,EKeys::F1);
-    if (T==101) Expect(Bots->friends[0].ordered || Bots->friends[1].ordered,TEXT("F1 assigns cover"));
+    if (T==101) Expect(Bots->defenders[1].ordered || Bots->defenders[2].ordered,TEXT("F1 assigns cover"));
     press(105,EKeys::F2);
-    if (T==111) Expect(!Bots->friends[0].ordered && !Bots->friends[1].ordered && Bots->friends[0].sector>145.,TEXT("F2 orders a fallback"));
+    if (T==111) Expect(!Bots->defenders[1].ordered && !Bots->defenders[2].ordered && Bots->defenders[1].sector>145.,TEXT("F2 orders a fallback"));
     press(119,EKeys::F3);
     press(126,EKeys::V);
     press(130,EKeys::F7);
-    if (T==134) Expect(Bots->friends[1].gun && !Drill->hold && Raid.Deploying(),TEXT("F3 resumes plan, practice shortcuts cannot stop the opponent"));
+    if (T==134) Expect(Bots->defenders[2].gun && !Drill->hold && Raid.Deploying(),TEXT("F3 resumes plan, practice shortcuts cannot stop the opponent"));
     press(138,EKeys::N);
     if (T==146) Capture(TEXT("Squad-Map.png"));
     press(152,EKeys::N);
@@ -223,10 +229,147 @@ bool FPatrolRuntime::SquadCheck(APlayerController& PC)
         Person.members=Person.hp=0;
     }
     if (T==1490) Capture(TEXT("Squad-FallenCrew.png"));
-    if (T==1495)
+    if (T==1495 || T==1710 || T==1910)
     {
         GoHome(PC);
-        TestReport(true,TEXT("offline squad, aftermath and station changes complete"));
+        Activate(PC,0);
+        Activate(PC,3);
+    }
+    press(1499,EKeys::Escape);
+    if (T==1503) Expect(Page==EPanel::Solo && Menu==3,TEXT("back returns to Ambush vs computer"));
+    press(1504,EKeys::Enter);
+    press(1509,EKeys::Two);
+    press(1715,EKeys::Three);
+    press(1915,EKeys::Four);
+    if (T==1516 || T==1721 || T==1921)
+    {
+        const int Station=T==1516?0:T==1721?1:2;
+        if (!Drill || !Bots || !Bots->TankSide() || !Raid.Can(Slot,Station) || int(Mode)!=Station+1)
+        {
+            TestReport(false,TEXT("could not join the requested station"));
+            return false;
+        }
+        Expect(!Online && !Remote && Raid.Briefing() && Raid.Count(true)==3 && Raid.Count(false)==3 &&
+            Bots->human==Slot,TEXT("human has one job in a local 3 vs 3 match"));
+        Capture(*FString::Printf(TEXT("Squad-TankBrief%d.png"),Station));
+    }
+    press(1520,EKeys::Enter);
+    press(1724,EKeys::Enter);
+    press(1924,EKeys::Enter);
+    if (T==1526 || T==1730 || T==1930)
+    {
+        Expect(Raid.Deploying() && !Raid.Mobile(Player()) && !Raid.ticks,TEXT("crew waits during defender head start"));
+        while (Drill->match.state.ready>0) Bots->Advance({},Order);
+        PracticeEvents();
+        Expect(Raid.Fighting() && Raid.Seconds()==180,TEXT("crew gets the full three minutes"));
+    }
+    press(1530,EKeys::W,127);
+    press(1536,EKeys::V);
+    press(1658,EKeys::SpaceBar,31);
+    if (T==1653)
+    {
+        Expect(Mode==EPatrolView::Driver && Tank.hull.distance>1.5 && War.Outside(),
+            TEXT("human drives with a computer commander watching the road"));
+        Capture(TEXT("Squad-Driver.png"));
+    }
+    press(1695,EKeys::F5);
+    if (T==1704) Expect(Raid.Briefing() && Raid.Can(Slot,0),TEXT("retry retains driver"));
+    press(1736,EKeys::D,75);
+    press(1800,EKeys::F1);
+    press(1825,EKeys::LeftMouseButton);
+    if (T==1860)
+    {
+        Expect(Bots->hold && Raid.Can(Slot,1) && Tank.hull.distance>.36 && std::abs(Tank.hull.speed)<.1 &&
+            Tank.gun.bearing>.05 && Tank.gun.shots==1,TEXT("human lays and fires while AI driver stops on order"));
+        Capture(TEXT("Squad-Gunner.png"));
+    }
+    press(1865,EKeys::F1);
+    if (T==1895) Expect(!Bots->hold && Tank.hull.speed>.02,TEXT("second F1 releases the brake"));
+    press(1898,EKeys::F6);
+    if (T==1906) Expect(Raid.Briefing() && Raid.Can(Slot,1),TEXT("new layout retains gunner"));
+    press(1934,EKeys::F1);
+    press(1936,EKeys::F);
+    if (T==1940) Expect(War.mark.time>0. && Bots->request!=ShotRequest::None,
+        TEXT("F places an order from the commander's optics"));
+    press(1941,EKeys::X);
+    if (T==1945)
+    {
+        Expect(!War.mark.time && Bots->request==ShotRequest::None,TEXT("X cancels the pending shot"));
+        Expect(Bots->hold && !War.hatchOpen && !Tank.gun.shots,TEXT("commander controls the hatch and orders a halt"));
+        Capture(TEXT("Squad-Commander.png"));
+        Submit(Action::Mark,Lane(StartRoad+25.)+Vec{0.,0.,1.1});
+    }
+    press(1951,EKeys::O);
+    if (T==2040)
+    {
+        Expect(War.Outside() && Tank.gun.shots==1,TEXT("AI gunner takes the commander's marked shot"));
+        Capture(TEXT("Squad-CommanderOpen.png"));
+    }
+    press(2044,EKeys::E);
+    press(2224,EKeys::LeftMouseButton,28);
+    if (T==2258)
+    {
+        Expect(War.mg.Manned() && War.mg.rounds<RoofGun::BeltSize,TEXT("human fires the roof gun"));
+        Capture(TEXT("Squad-RoofGun.png"));
+    }
+    if (T==2265)
+    {
+        Drill->match.Kill(Slot);
+        PracticeEvents();
+    }
+    if (T==2268) Expect(SpectatingSquad() && Mode==EPatrolView::Driver && !FastForward && !Bots->hold,
+        TEXT("dead commander can watch a living crewman without taking over"));
+    press(2270,EKeys::V);
+    if (T==2310)
+    {
+        Expect(SpectatingSquad() && Mode==EPatrolView::Gunner && !Can(Seat::Gunner),
+            TEXT("spectator cycles to surviving gunner"));
+        Capture(TEXT("Squad-FollowGunner.png"));
+    }
+    if (T==2315)
+    {
+        GoHome(PC);
+        StartPractice(false,false,true,1);
+        Bots->SkipBriefing();
+        auto& Match=Drill->match;
+        while (Match.state.ready>0) Bots->Advance({},Order);
+        // Isolate a track repair and a change of driver from incoming fire.
+        for (int Role=3;Role<Capacity;++Role) Match.Kill(Match.state.AtRole(Role));
+        War.damage=TrackFault;
+        War.sinceHit=8.;
+        War.wear.Record({0.,TrackHalf,.5},ScarType::Track,false);
+        for (int I=0;I<650;++I) Bots->Advance({},Order);
+        PracticeEvents();
+    }
+    if (T==2325)
+    {
+        Expect(Raid.Can(Slot,1) && Raid.feet[3].task==Task::Repair && !Raid.Busy(0),
+            TEXT("computer driver works on the track outside the Sherman"));
+        Capture(TEXT("Squad-TrackRepair.png"));
+    }
+    press(2330,EKeys::Two);
+    if (T==2450)
+    {
+        Expect(Raid.Can(Slot,0) && (War.damage&TrackFault),TEXT("gunner can take the wheel during a repair"));
+        for (int I=0;I<2200 && (War.damage&TrackFault);++I) Bots->Advance({},Order);
+        PracticeEvents();
+    }
+    if (T==2462)
+    {
+        Expect(!(War.damage&TrackFault) && Raid.people[0].OnFoot() && Raid.people[0].next>=0,
+            TEXT("mechanic climbs back in through a free hatch"));
+        Capture(TEXT("Squad-Boarding.png"));
+    }
+    if (T==2570)
+    {
+        Expect(Raid.Can(Slot,0) && Raid.Can(Raid.AtStation(1),1) && Raid.Can(Raid.AtStation(2),2) &&
+            Raid.Count(false,true)==3,TEXT("all three jobs staffed after changing drivers"));
+        Capture(TEXT("Squad-Relief.png"));
+    }
+    if (T==2575)
+    {
+        GoHome(PC);
+        TestReport(true,TEXT("both sides, three Sherman stations, aftermath and crew changes complete"));
         return false;
     }
     return true;

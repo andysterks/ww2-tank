@@ -25,6 +25,13 @@ void FOverlay::Buttons() const
             Label(B.Detail,B.X+B.W-41,V,12,Highlight?Text:Yours?Ready:Ivory,true,true);
             if (Yours) Rect(B.X,B.Y,4,B.H,Ready);
         }
+        else if (Sim.Page==EPanel::AmbushRole && I<4)
+        {
+            Rect(U-5,V-15,28.,30.,Highlight?Dark:Ink);
+            Label(FString::FromInt(I+1),U+9,V,14,Gold,true,true);
+            Label(B.Label,U+38,V-11,18,Text);
+            Label(B.Detail,U+38,V+14,12,Sub);
+        }
         else if (Lobby && (I==1||I==2))
         {
             Label(B.Detail,U,V-14,10,Highlight?Text:Gold,false,true);
@@ -93,7 +100,8 @@ void FOverlay::Front() const
     const bool Raid=Lobby && Sim.Ambushing;
     Label(Raid?TEXT("PRIVATE MATCH    /    FIRST PERSON"):Lobby?TEXT("CREW ROSTER     /     CO-OP"):TEXT("BELGIUM     /     DECEMBER 1944"),U+60,Top,12,Gold,false,true);
     const TCHAR* PageTitle=Title?TEXT("ARDENNES"):Raid?TEXT("AMBUSH"):Lobby?TEXT("CREW LOBBY"):
-        Sim.Page==EPanel::Solo?TEXT("SOLO MISSION"):Sim.Page==EPanel::Pending?TEXT("CONNECTING"):TEXT("JOIN CREW");
+        Sim.Page==EPanel::Solo?TEXT("SOLO MISSION"):Sim.Page==EPanel::AmbushRole?TEXT("CHOOSE YOUR ROLE"):
+        Sim.Page==EPanel::Pending?TEXT("CONNECTING"):TEXT("JOIN CREW");
     Label(PageTitle,U-3,Y-(Title?225.:244.),Title?57:39,Ivory);
     if (Title)
     {
@@ -106,6 +114,11 @@ void FOverlay::Front() const
     {
         Label(TEXT("Command a Sherman or defend the road on foot."),U,Y-176,13,Ivory);
         Label(TEXT("Play offline. Press H for controls."),U,Y-148,13,Pale);
+    }
+    else if (Sim.Page==EPanel::AmbushRole)
+    {
+        Label(TEXT("Ambush   /   Three minutes. One life each."),U,Y-176,14,Ivory);
+        Label(TEXT("Two computer teammates take the other positions."),U,Y-148,13,Pale);
     }
     else if (Sim.Page==EPanel::Join)
     {
@@ -155,6 +168,8 @@ void FOverlay::Front() const
     }
     else if (Raid)
         Label(TEXT("1-6   POSITION      C   COPY CODE      ESC   LEAVE"),U,Footer,11,Pale,false,true);
+    else if (Sim.Page==EPanel::AmbushRole)
+        Label(TEXT("1-4   PICK ROLE      ENTER   CONFIRM      ESC   BACK"),U,Footer,10,Pale,false,true);
     else if (Lobby)
         Label(Sim.Host ? (Sim.Invites.Num()>1 ? TEXT("1-3  SEAT    V  VIEW    A  ADDRESS    C  COPY") :
             TEXT("1-3  SEAT    V  VIEW    C  INVITE    N  DECLINE")) :

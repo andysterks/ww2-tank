@@ -476,12 +476,21 @@ bool FPatrolRuntime::PracticeCheck(APlayerController& PC)
     }
     Press(65,EKeys::V);
     Press(72,EKeys::RightMouseButton,63);
-    if (T==116) Capture(TEXT("Practice-Sight.png"));
+    if (T==116)
+    {
+        // A hit on the driver makes the commander duck inside to take
+        // over. Check the initial sight picture before firing the rocket.
+        Expect(Drill->hold && Tank.hull.distance==0. && War.Outside(),
+               TEXT("parked target with exposed commander before the shot"));
+        Capture(TEXT("Practice-Sight.png"));
+    }
     Press(121,EKeys::LeftMouseButton);
     Press(152,EKeys::R);
     if (T==176)
     {
-        Expect(Drill->hold && Tank.hull.distance==0. && War.Outside(),TEXT("parked target with exposed commander"));
+        Expect(Drill->hold && Tank.hull.distance==0.,TEXT("target stays parked after the shot"));
+        Expect(War.Outside() || Raid.people[0].dead || Raid.people[Practice::Observer].dead,
+               TEXT("commander stays exposed unless a crewman is hit"));
         Expect(Soldier().task==Task::Reload && Soldier().rockets==2,TEXT("shoulder, fire and reload"));
         Capture(TEXT("Practice-Reload.png"));
     }

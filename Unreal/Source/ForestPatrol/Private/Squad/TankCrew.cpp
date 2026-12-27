@@ -15,8 +15,14 @@ void Squad::Observe()
     const auto& h=tank.hull;
     const auto& w=match.war;
     const int now=s.ticks;
-    const bool driver=s.Can(s.AtStation(0),0), gunner=s.Can(s.AtStation(1),1);
-    const bool observer=s.Can(s.AtStation(2),2) && w.commanderAlive;
+    // Only computer crew generate sightings. Human players report their
+    // own observations via a mark, without an invisible second observer.
+    const auto watching=[&](int station) {
+        const int slot=s.AtStation(station);
+        return slot!=human && s.Can(slot,station);
+    };
+    const bool driver=watching(0), gunner=watching(1);
+    const bool observer=watching(2) && w.commanderAlive;
     // A separate head sweep lets the commander search while the gunner
     // trains on an earlier sighting. A shot behind trees cues a search.
     double look=1.43*std::sin(now*.0078);
@@ -189,7 +195,9 @@ void Squad::Engage()
     auto& w=match.war;
     const auto& t=match.tank;
     const int now=s.ticks, gunner=s.AtStation(1), commander=s.AtStation(2);
-    const bool manned=s.Can(commander,2);
+    const bool manned=commander!=human && s.Can(commander,2) &&
+        (s.Busy(1) || (TankSide() && s.people[human].Alive() && s.people[human].OnFoot()));
+    const bool autoGun=gunner!=human && s.Can(gunner,1);
     const bool duck=now-attack<312 || ((w.damage&TrackFault) && now-attack<610);
     if (manned)
     {
@@ -231,7 +239,18 @@ void Squad::Engage()
         const int settle=sight.emplacement?186:now-sight.fired<235?157:257;
         shoot=live && now-focusSince>=settle && aligned && d>7. && d<103. && gun.reload==0. &&
             std::abs(t.hull.yawRate)<.19 && !match.land.Trace(t.Pivot(),aim).hit;
-        if (w.mg.Manned())
+        // Pass along what the observer can actually see. Use the same
+        // fixed world point and occlusion check as a player's mark.
+        if (manned && TankSide() && s.people[human].Alive() && sight.clear &&
+            now-focusSince>=79 && now-lastCall>=235 &&
+            (called!=target || w.mark.time<4. || (sight.point-w.mark.point).FlatSq()>Square(4.)) &&
+            (!w.mg.Busy() || w.mg.Manned()) && !match.land.Trace(w.CommanderEye(t),sight.point).hit)
+        {
+            match.Command(commander,s.revision,Action::Mark,sight.point);
+            lastCall=now;
+            called=target;
+        }
+        if (manned && w.mg.Manned())
         {
             const Vec point=sight.point+mgError+sight.velocity*(d/865.);
             order.spotter=w.mg.Lay(t,point);
@@ -245,8 +264,35 @@ void Squad::Engage()
             order.spotter.fire=aimed && live && d>8. && now<burstEnd && !match.land.Trace(w.mg.Pivot(t),point).hit;
         }
     }
-    if (s.Can(gunner,1))
+    const bool requested=autoGun && commander==human && s.Can(commander,2) && w.mark.time>0.;
+    if (!requested)
     {
+        fireRequest=-1;
+        request=ShotRequest::None;
+    }
+    else if (w.mark.time==MarkSeconds) fireRequest=now;
+    if (autoGun)
+    {
+        // A fresh human commander's mark is a request for one round.
+        // The location stays fixed even if the marked soldier moves.
+        if (fireRequest>=0)
+        {
+            const Vec aim=w.mark.point;
+            const Vec delta=aim-t.Pivot();
+            const auto& gun=t.gun;
+            order.gunner=t.Lay(aim);
+            const bool aligned=std::abs(Wrap(order.gunner.bearing-gun.bearing))<.012 &&
+                std::abs(order.gunner.elevation-gun.elevation)<.006;
+            const bool limit=order.gunner.elevation<=-10.*Deg || order.gunner.elevation>=25.*Deg;
+            const bool blocked=delta.Length()<=7. || limit || match.land.Trace(t.Pivot(),aim-delta*.01).hit;
+            request=blocked?ShotRequest::Blocked:ShotRequest::Aiming;
+            shoot=!blocked && now-fireRequest>=40 && aligned && !gun.reload && std::abs(t.hull.yawRate)<.19;
+            if (shoot)
+            {
+                fireRequest=-1;
+                request=ShotRequest::Fired;
+            }
+        }
         match.Sample(gunner,s.revision,order);
         if (shoot) match.Command(gunner,s.revision,Action::Shoot);
     }
@@ -272,11 +318,25 @@ void Squad::Recover(int slot)
             escape[p.role].Follow(match,id,tools,q,false);
         }
     }
-    else if (!s.Busy(0))
+    else if (AtHull(match.tank,man.p))
     {
-        if (AtHull(match.tank,man.p)) match.Command(slot,s.revision,Action::Transfer,{0.});
-        else escape[p.role].Follow(match,id,tools,h.Point({.5,2.21,0.}),true);
+        // The player may have taken the wheel during the repair. Use
+        // the first vacant station, respecting transfers in progress.
+        for (int seat:{0,1,2})
+            if (!s.Busy(seat))
+            {
+                match.Command(slot,s.revision,Action::Transfer,{double(seat)});
+                break;
+            }
     }
+    else if (s.Busy(0) && (h.position-man.p).FlatSq()>Square(12.))
+    {
+        // Left behind by a moving player. Take the shortcut to the flags
+        // until the tank stops nearby or the driver needs help again.
+        Survivor(slot);
+        return;
+    }
+    else escape[p.role].Follow(match,id,tools,h.Point({.5,2.21,0.}),true);
     match.Move(slot,s.revision,tools);
 }
 
@@ -300,39 +360,54 @@ void Squad::DriveCrew()
         for (int i=0;i<Capacity;++i)
         {
             const auto& p=s.people[i];
-            if (p.Alive() && !p.Defender() && p.OnFoot() && !p.reached) Survivor(i);
+            if (i!=human && p.Alive() && !p.Defender() && p.OnFoot() && !p.reached) Survivor(i);
         }
         return;
     }
     if (s.ticks%10==0) Observe();
     const int driver=s.AtStation(0);
+    const auto& player=s.people[human];
+    if (!player.Alive() || driver==human || player.reached) hold=false;
+    const bool waitForPlayer=TankSide() && player.Alive() && !player.reached &&
+        (player.OnFoot() || player.next==ExitSeat);
     int outside=-1;
     for (int i=0;i<Capacity;++i)
     {
         const auto& p=s.people[i];
-        if (p.Alive() && !p.Defender() && p.OnFoot()) outside=i;
+        if (i!=human && p.Alive() && !p.Defender() && p.OnFoot()) outside=i;
     }
     if (outside>=0)
     {
         tactic=Tactic::Recover;
         if (s.people[outside].next<0) Recover(outside);
     }
-    else if (!s.Busy(0))
+    else if (!s.Busy(0) && !waitForPlayer)
     {
         // The commander can take a casualty's place. He still has to
         // dismount the machine gun, close his hatch and clear the seat.
         for (int seat:{2,1})
         {
             const int candidate=s.AtStation(seat);
-            if (!s.Can(candidate,seat)) continue;
+            if (candidate==human || !s.Can(candidate,seat)) continue;
             match.Command(candidate,s.revision,Action::Transfer,{0.});
             break;
         }
     }
     if (s.Can(driver,0))
     {
+        const int commander=s.AtStation(2);
+        if (!s.Busy(1) && !waitForPlayer && commander!=human && s.Can(commander,2))
+            match.Command(commander,s.revision,Action::Transfer,{1.});
+    }
+    if (driver!=human && s.Can(driver,0))
+    {
         Orders order;
-        if (war.damage&TrackFault)
+        if (waitForPlayer || outside>=0 || (hold && !(war.damage&TrackFault)))
+        {
+            stalled=s.ticks;
+            order.driver.brake=true;
+        }
+        else if (war.damage&TrackFault)
         {
             tactic=Tactic::Recover;
             order.driver.brake=true;
@@ -348,9 +423,7 @@ void Squad::DriveCrew()
         }
         else order.driver=Steer();
         match.Sample(driver,s.revision,order);
-        if (!s.Busy(1) && s.Can(s.AtStation(2),2))
-            match.Command(s.AtStation(2),s.revision,Action::Transfer,{1.});
     }
-    if (s.Busy(0) || outside>=0) Engage();
+    if (s.Busy(0) || outside>=0 || waitForPlayer) Engage();
 }
 }

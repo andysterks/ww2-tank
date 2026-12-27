@@ -11,7 +11,7 @@ class APlayerController;
 class IWebSocket;
 
 enum class EPatrolView : uint8 { Overhead, Driver, Gunner, Commander, Foot, Interior };
-enum class EPanel : uint8 { Home, Solo, Join, Pending, Lobby, Game };
+enum class EPanel : uint8 { Home, Solo, AmbushRole, Join, Pending, Lobby, Game };
 struct FPatrolButton
 {
     double X, Y, W, H;
@@ -50,7 +50,7 @@ struct FPatrolRuntime
     void AmbushVisuals(double Dt);
     bool AmbushCheck(APlayerController& PC);
     bool AmbushStudy();
-    void StartPractice(bool Repeat=false,bool NextRole=false,bool WithSquad=false);
+    void StartPractice(bool Repeat=false,bool NextRole=false,bool WithSquad=false,int Station=-1);
     void PracticeEvents();
     void PracticeFrame(double Dt);
     void FollowSquad(bool Cycle=false);
@@ -65,6 +65,7 @@ struct FPatrolRuntime
     bool Out() const { return Ambushing && Player().dead; }
     // A fallen player's identity and commands never move to the teammate.
     bool SpectatingSquad() const { return Bots && Out() && !Raid.Finished(); }
+    bool ViewingFoot() const { return SpectatingSquad()?FollowMan>0:OnFoot(); }
     bool SilentCasualty() const { return Out() && (!SpectatingSquad() || FastForward); }
     int EyeMan() const { return SpectatingSquad() && FollowMan>0?FollowMan:Player().Man(); }
     const Patrol::Ambush::Foot& EyeBody() const { return Raid.feet[EyeMan()]; }

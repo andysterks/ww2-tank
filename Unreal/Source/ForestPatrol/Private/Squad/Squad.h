@@ -9,6 +9,7 @@ namespace Patrol::Ambush
 enum class Directive { Cover, FallBack, Automatic };
 enum class Duty { Moving, Watching, Flanking, Aiming, Reloading, Gun, Covering, Down };
 enum class Tactic { Advance, Face, Withdraw, Recover, Dismounted };
+enum class ShotRequest { None, Aiming, Blocked, Fired };
 
 struct March
 {
@@ -42,16 +43,22 @@ struct Sighting
 
 struct Squad
 {
-    static constexpr int Human=1;
     explicit Squad(Match& game) : match(game) {}
     Match& match;
-    std::array<Teammate,2> friends{};
+    // Player slots stay fixed even when a tanker changes seats or climbs out.
+    int human=-1;
+    bool TankSide() const { return human>=0 && !match.state.people[human].Defender(); }
+    bool hold=false;
+    std::array<Teammate,DefenderCount> defenders{};
     std::array<Sighting,DefenderCount> contacts{};
     std::array<March,3> escape{};
     Tactic tactic=Tactic::Advance;
+    ShotRequest request=ShotRequest::None;
     int target=-1;
-    void Start(uint32_t seed);
-    void Advance(const Input& input);
+    void Start(uint32_t seed,int station=-1);
+    void Advance(const Input& input,const Orders& orders={});
+    bool OrderDriver();
+    double LookDirection() const { return scan; }
     int Order(Directive directive,Vec point={});
     void SkipBriefing();
 
@@ -60,6 +67,7 @@ private:
     int focusSince=0, backing=-1, reverseAgain=-1, attack=-10000;
     int searchUntil=-1, aimAgain=-1, burstEnd=-1, burstNext=-1;
     int stalled=0, reverseUntil=-1;
+    int lastCall=-1000, called=-1, fireRequest=-1;
     double danger=0., retreatFrom=0., scan=0., progress=StartRoad;
     Vec gunError, mgError;
     void Defend(int id);

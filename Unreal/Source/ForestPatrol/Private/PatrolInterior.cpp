@@ -129,7 +129,7 @@ void FPatrolRuntime::AmbushVisuals(double Dt)
     using namespace Patrol;
     const bool Active=Ambushing && Page==EPanel::Game;
     Scenery.Roadblock(Active?&Raid:nullptr);
-    const bool Held=Active && OnFoot() && (!Out() || (SpectatingSquad() && FollowMan>0)) &&
+    const bool Held=Active && ViewingFoot() && (!Out() || SpectatingSquad()) &&
         !Raid.Finished() && !MovingSeat() && !Raid.Briefing();
     const bool Pull=Held && EyeBody().task==Ambush::Task::Climb;
     if (Pull && !Gripping) Sound.Vault();

@@ -12,16 +12,23 @@ struct Scenario
     Match match{land,tank,war};
     Squad squad{match};
     State& s=match.state;
-    explicit Scenario(int seed=11,bool forest=false)
+    explicit Scenario(int seed=11,bool forest=false,int station=-1)
     {
         if (forest) land.Generate();
-        squad.Start(seed);
-        CHECK(s.Valid(Squad::Human) && s.Briefing() && s.people[Squad::Human].Man()==0);
+        squad.Start(seed,station);
+        CHECK(s.Valid(squad.human) && s.Briefing() && s.people[squad.human].role==(station<0?3:station));
         CHECK(s.Count(true)==3 && s.Count(false)==3);
     }
-    void StepFor(int ticks,Input input={})
+    void StepFor(int ticks,Input input={},Orders orders={})
     {
-        for (int i=0;i<ticks && !s.Finished();++i) squad.Advance(input);
+        for (int i=0;i<ticks && !s.Finished();++i) squad.Advance(input,orders);
+    }
+    void ClearRoad()
+    {
+        for (int role=3;role<Capacity;++role) match.Kill(s.AtRole(role));
+        s.ready=1;
+        squad.Advance({});
+        CHECK(s.Fighting());
     }
     void Alone()
     {
@@ -109,7 +116,7 @@ void ArmorAndCrew()
 
     Scenario repair;
     repair.Alone();
-    repair.match.Kill(Squad::Human);
+    repair.match.Kill(repair.squad.human);
     repair.StepFor(763);
     CHECK(repair.s.AtStation(0)<0 && (repair.war.damage&TrackFault));
     CHECK(repair.s.people[0].OnFoot() && repair.s.feet[3].task==Task::Repair);
@@ -123,7 +130,7 @@ void ArmorAndCrew()
     Scenario transfer;
     transfer.Alone();
     transfer.war.damage=0;
-    transfer.match.Kill(Squad::Human);
+    transfer.match.Kill(transfer.squad.human);
     transfer.match.Kill(0);
     transfer.StepFor(215);
     CHECK(transfer.s.Blocked(0) && transfer.s.AtStation(0)<0);
@@ -155,7 +162,7 @@ void Rounds()
         for (int i=0;i<RoundTicks && !s.Finished();++i)
         {
             plan.Advance({});
-            if (!(i%100)) CHECK(s.Valid(Squad::Human));
+            if (!(i%100)) CHECK(s.Valid(plan.human));
             backed|=plan.tactic==Tactic::Withdraw && r.tank.hull.speed<-.25;
             occupied|=s.Gunner(1)==2 && s.feet[2].gun==1;
         }
@@ -168,6 +175,187 @@ void Rounds()
         withdrew+=backed;
     }
     CHECK(fought>=10 && rockets>=8 && mounted>=9 && withdrew>=7);
+}
+
+void HumanStations()
+{
+    for (int station=0;station<3;++station)
+    {
+        Scenario crew(41,true,station);
+        auto& s=crew.s;
+        auto& bots=crew.squad;
+        CHECK(bots.TankSide() && s.Can(bots.human,station));
+        Orders order;
+        order.driver.throttle=1.;
+        order.gunner.bearing=.72;
+        order.spotter.fire=true;
+        crew.StepFor(80,{},order);
+        CHECK(s.Briefing() && !bots.OrderDriver());
+        bots.SkipBriefing();
+        crew.StepFor(DeployTicks,{},order);
+        CHECK(s.Fighting() && !s.ticks && s.Seconds()==180);
+        CHECK(s.Gunner(0)==0 && s.feet[0].gun==0);
+        CHECK(!bots.Order(Directive::Cover,Lane(88.)));
+        CHECK(crew.tank.hull.distance==0. && !crew.tank.gun.shots && !crew.war.hatchOpen);
+        if (station==0)
+        {
+            CHECK(!bots.OrderDriver());
+            crew.StepFor(210);
+            CHECK(crew.tank.hull.distance<.1 && crew.war.hatchOpen);
+            crew.StepFor(280,{},order);
+            CHECK(crew.tank.hull.distance>2. && std::abs(crew.tank.gun.bearing)<.1);
+        }
+        else
+        {
+            crew.StepFor(260,{},order);
+            CHECK(crew.tank.hull.distance>2. && bots.OrderDriver());
+            crew.StepFor(260,{},order);
+            CHECK(std::abs(crew.tank.hull.speed)<.02 && bots.hold);
+            if (station==1)
+            {
+                CHECK(crew.war.hatchOpen && std::abs(crew.tank.gun.bearing-.72)<.02 && !crew.tank.gun.shots);
+                crew.match.Command(bots.human,s.revision,Action::Shoot);
+                crew.StepFor(2,{},order);
+                CHECK(crew.tank.gun.shots==1);
+            }
+            else CHECK(!crew.war.hatchOpen && !crew.war.mg.Busy());
+            CHECK(bots.OrderDriver() && !bots.hold);
+            crew.StepFor(132);
+            CHECK(crew.tank.hull.speed>.1);
+        }
+        CHECK(s.Can(bots.human,station) && s.Valid(bots.human));
+    }
+    // Request a round at empty ground. There is no enemy the gunner
+    // could silently track (or auto-fire at a second time).
+    Scenario mark(12,false,2);
+    mark.ClearRoad();
+    CHECK(mark.squad.OrderDriver());
+    const int commander=mark.squad.human;
+    const auto& h=mark.tank.hull;
+    const Vec point=h.position+h.Forward()*33.+h.Forward().Right()*5.+Vec{0,0,1.4};
+    mark.match.Command(commander,mark.s.revision,Action::Mark,point);
+    mark.StepFor(1000);
+    CHECK(mark.tank.gun.shots==1 && mark.s.Can(commander,2) && !mark.war.hatchOpen);
+    CHECK(mark.squad.request==ShotRequest::Fired);
+    mark.match.Command(commander,mark.s.revision,Action::Mark,point);
+    mark.StepFor(18);
+    CHECK(mark.squad.request==ShotRequest::Aiming);
+    mark.match.Command(commander,mark.s.revision,Action::Clear);
+    mark.StepFor(200);
+    CHECK(mark.tank.gun.shots==1 && !mark.war.mark.time && mark.squad.request==ShotRequest::None);
+    mark.match.Command(commander,mark.s.revision,Action::Mark,h.position+h.Forward()*5.+Vec{0.,0.,1.7});
+    mark.StepFor(150);
+    CHECK(mark.squad.request==ShotRequest::Blocked && mark.tank.gun.shots==1);
+    mark.match.Command(commander,mark.s.revision,Action::Clear);
+    mark.match.Command(commander,mark.s.revision,Action::Hatch);
+    mark.StepFor(150);
+    CHECK(mark.war.Outside() && !mark.war.mg.Busy());
+    mark.match.Command(commander,mark.s.revision,Action::Dismount);
+    mark.StepFor(311);
+    CHECK(mark.s.people[commander].OnFoot() && mark.s.feet[5].support==Support::Roof);
+    CHECK(mark.tank.hull.distance<.1 && mark.s.AtStation(2)<0);
+    // Give the dismounted player a chance to get back in. The AI must
+    // leave the exit station available and never steer the player on foot.
+    mark.match.Command(commander,mark.s.revision,Action::Transfer,{2.});
+    mark.StepFor(205);
+    CHECK(mark.s.Can(commander,2) && !mark.war.hatchOpen);
+    CHECK(mark.squad.OrderDriver());
+    mark.match.Command(commander,mark.s.revision,Action::Dismount);
+    mark.StepFor(480);
+    CHECK(mark.s.people[commander].OnFoot() && mark.s.feet[5].support==Support::Roof);
+    CHECK(mark.tank.hull.distance<.1 && mark.s.AtStation(2)<0);
+    mark.war.health=0;
+    mark.StepFor(240);
+    CHECK(!mark.s.Finished() && mark.s.Count(false,true)==1 && mark.s.people[commander].Alive());
+    CHECK(mark.s.feet[5].support==Support::Roof && !mark.s.feet[5].running);
+
+    Scenario driver(73,false,0);
+    driver.ClearRoad();
+    driver.war.damage=TrackFault;
+    driver.war.sinceHit=12.;
+    driver.StepFor(480);
+    CHECK(driver.s.Can(driver.squad.human,0) && (driver.war.damage&TrackFault));
+    driver.match.Command(driver.squad.human,driver.s.revision,Action::Dismount);
+    driver.StepFor(350);
+    CHECK(driver.s.people[driver.squad.human].OnFoot() && !driver.s.Busy(0));
+    driver.StepFor(1400);
+    CHECK(driver.s.feet[3].support==Support::Deck && !driver.s.Busy(0));
+    driver.match.Kill(driver.squad.human);
+    driver.StepFor(350);
+    CHECK(driver.s.Busy(0) && driver.s.people[driver.squad.human].dead);
+
+    // The player can take the driver's empty seat during a track repair.
+    // The mechanic must still get back aboard without displacing anyone.
+    for (int station:{1,2})
+    {
+        Scenario relief(41,false,station);
+        relief.ClearRoad();
+        const int mechanic=relief.s.AtStation(0), player=relief.squad.human;
+        relief.war.damage=TrackFault;
+        relief.war.sinceHit=8.;
+        relief.war.wear.Record({0.,TrackHalf,.5},ScarType::Track,false);
+        relief.StepFor(600);
+        CHECK(relief.s.people[mechanic].OnFoot() && !relief.s.Busy(0));
+        relief.match.Command(player,relief.s.revision,Action::Transfer,{0.});
+        relief.StepFor(215);
+        CHECK(relief.s.Can(player,0) && (relief.war.damage&TrackFault));
+        relief.StepFor(2200);
+        CHECK(!(relief.war.damage&TrackFault) && relief.s.Can(player,0));
+        CHECK(!relief.s.people[mechanic].OnFoot() && relief.s.Can(relief.s.AtStation(1),1) &&
+              relief.s.Can(relief.s.AtStation(2),2) && relief.s.Valid(player));
+    }
+
+    Scenario separated(42,true,2);
+    separated.ClearRoad();
+    separated.tank.Place(Route(FinishRoad-36.),RouteHeading(FinishRoad-36.));
+    separated.war.damage=TrackFault;
+    separated.war.sinceHit=8.;
+    separated.war.wear.Record({0.,TrackHalf,.5},ScarType::Track,false);
+    separated.StepFor(650);
+    separated.match.Command(separated.squad.human,separated.s.revision,Action::Transfer,{0.});
+    separated.StepFor(240);
+    CHECK(separated.s.Can(separated.squad.human,0) && separated.s.people[0].OnFoot());
+    // The tank reaches the flags without the mechanic. A survivor left
+    // behind has to catch up on foot before the crew wins.
+    separated.war.damage=0;
+    separated.tank.Place(Route(FinishRoad),RouteHeading(FinishRoad));
+    separated.StepFor(10);
+    CHECK(separated.s.Arrivals()==2 && separated.s.Fighting());
+    separated.StepFor(2400);
+    CHECK(separated.s.result==Result::Reached && separated.s.Arrivals()==3);
+
+    Scenario lost(51,true,1);
+    lost.ClearRoad();
+    CHECK(lost.squad.OrderDriver());
+    lost.match.Kill(lost.squad.human);
+    lost.StepFor(1900);
+    CHECK(!lost.squad.hold && lost.s.AtStation(1)>=0 && lost.s.AtStation(1)!=lost.squad.human);
+    CHECK(lost.s.people[lost.squad.human].dead && lost.tank.hull.distance>15.);
+}
+
+void ComputerOpposition()
+{
+    int fired=0,marked=0;
+    for (int seed=1;seed<=6;++seed)
+    {
+        Scenario gunner(seed,true,1);
+        gunner.squad.SkipBriefing();
+        bool contact=false;
+        int count=0;
+        for (int i=0;i<DeployTicks+6000 && !gunner.s.Finished();++i)
+        {
+            gunner.squad.Advance({});
+            for (const auto& e:gunner.tank.events) if (e.type==EventType::Mark) contact=true;
+            if (gunner.s.people[gunner.squad.human].Alive()) count=gunner.tank.gun.shots;
+        }
+        // The player never asked to fire. Crew aim assistance must leave
+        // this station alone, even while the first Pak is engaging them.
+        CHECK(!count);
+        CHECK(gunner.tank.hull.distance>8.);
+        fired+=int(gunner.war.units[FirstGun].shots>0);
+        marked+=int(contact);
+    }
+    CHECK(fired>=5 && marked>=5);
 }
 
 void Climb()
@@ -248,6 +436,8 @@ void All()
     Vision();
     ArmorAndCrew();
     Rounds();
+    HumanStations();
+    ComputerOpposition();
     Climb();
     Poses();
 }

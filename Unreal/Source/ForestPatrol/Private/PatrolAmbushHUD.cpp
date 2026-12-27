@@ -9,6 +9,67 @@ const TCHAR* Roles[]={TEXT("DRIVER"),TEXT("GUNNER"),TEXT("COMMANDER")};
 const TCHAR* Work[]={TEXT(""),TEXT("EQUIPPING"),TEXT("RELOADING"),TEXT("SETTING MINE"),TEXT("MANNING PAK 38"),TEXT("LEAVING PAK 38"),TEXT("PULLING UP"),TEXT("REFITTING TRACK")};
 const TCHAR* Postures[]={TEXT("STANDING"),TEXT("CROUCHED"),TEXT("PRONE")};
 
+const TCHAR* CrewStatus(const FPatrolRuntime& Game,int Station)
+{
+    using namespace Patrol::Ambush;
+    const auto& Crew=*Game.Bots;
+    const int Slot=Game.Raid.AtStation(Station);
+    if (!Game.Raid.Can(Slot,Station)) return TEXT("MOVING");
+    if (Station==0)
+    {
+        if (Crew.hold || Game.OnFoot()) return TEXT("HOLDING");
+        if (Crew.tactic==Tactic::Withdraw) return TEXT("REVERSING");
+        if (Crew.tactic==Tactic::Face) return TEXT("FACING");
+        if (Crew.tactic==Tactic::Recover) return TEXT("REPAIR");
+        return TEXT("DRIVING");
+    }
+    if (Station==1)
+    {
+        if (Crew.request==ShotRequest::Blocked) return TEXT("NO SHOT");
+        if (Game.Tank.gun.reload>0.) return TEXT("LOADING");
+        return Crew.target>=0 || Crew.request==ShotRequest::Aiming?TEXT("AIMING"):TEXT("READY");
+    }
+    if (Game.War.mg.Manned()) return TEXT(".50 CAL");
+    return Game.War.Outside()?TEXT("OBSERVING"):TEXT("IN COVER");
+}
+
+void TrackAndCrew(const FOverlay& UI)
+{
+    using namespace Patrol::Ambush;
+    const auto& Game=UI.Sim;
+    const auto& War=Game.War;
+    const bool Broken=(War.damage&TrackFault)!=0;
+    const TCHAR* Side=War.wear.TrackSide()<0?TEXT("LEFT"):TEXT("RIGHT");
+    const double X=UI.W*.5;
+    if (Game.Bots && War.health)
+    {
+        // A driver can be outside while a different crewman has the
+        // controls. Show the repair and the climb back in separately.
+        for (const auto& Mate:Game.Raid.people)
+        {
+            if (!Mate.Alive() || Mate.Defender() || !Mate.OnFoot() || Mate.reached) continue;
+            const auto& Body=Game.Raid.feet[Mate.Man()];
+            FString Status;
+            if (Body.task==Task::Repair)
+                Status=FString::Printf(TEXT("REPAIRING %s TRACK   /   %.1f s"),Side,Body.remaining);
+            else if (Broken)
+                Status=FString::Printf(TEXT("%s TRACK OUT   /   COVER THE REPAIR"),Side);
+            else if (Mate.next>=0)
+                Status=FString::Printf(TEXT("HOLD STILL   /   BOARDING   %.1f s"),Mate.transfer);
+            else
+            {
+                const Vec Offset=War.units[Mate.Man()].p-Game.Tank.hull.position;
+                Status=FString::Printf(TEXT("CREWMAN OUTSIDE   /   %d M"),FMath::RoundToInt32(Offset.Length()));
+            }
+            UI.Rect(X-180,131.,360.,34.,Ink);
+            UI.Label(Status,X,148,13,Gold,true,true);
+            return;
+        }
+    }
+    if (Broken)
+        UI.Label(FString::Printf(TEXT("%s TRACK OUT   /   REPAIR OUTSIDE"),Side),X,148,13,Red,true,true);
+}
+
 void Timed(const FOverlay& UI,FString Title,double Fraction,double Seconds)
 {
     const double X=UI.W*.5,Y=UI.H*.789;
@@ -111,7 +172,7 @@ void FOverlay::AmbushHUD() const
     const auto& War=Sim.War;
     const double X=W*.5,Y=H*.5;
     const int Seconds=S.Seconds();
-    const bool Defender=P.Defender(), FootView=Sim.OnFoot();
+    const bool Defender=P.Defender(), FootView=Sim.ViewingFoot();
     const bool Moving=Sim.MovingSeat();
     const bool Dead=Sim.Out();
     const bool Glass=Sim.Mode==EPatrolView::Driver || Sim.BehindGlass();
@@ -127,17 +188,18 @@ void FOverlay::AmbushHUD() const
     if (Sim.SpectatingSquad())
     {
         if (Glass) Vision();
-        else if (FieldScope) Scope();
+        else if (FieldScope || Gunner || Sim.Mode==EPatrolView::Commander) Scope();
         const int Who=Sim.FollowMan;
-        const TCHAR* Name=Who==1?TEXT("OTTO"):Who==2?TEXT("EMIL"):Who<0?TEXT("SHERMAN"):TEXT("SURVIVING CREW");
+        const TCHAR* Name=Who==1?TEXT("OTTO"):Who==2?TEXT("EMIL"):Who<0?
+            (Defender?TEXT("SHERMAN"):RaidUI::Roles[-1-Who]):TEXT("SURVIVING CREW");
         const double Fade=1.-Smooth(.16,.63,Sim.LostTime);
         if (Fade>0.) Rect(0,0,W,H,Color(.019f,.006f,.004f,float(Fade)));
         Rect(29,24,262,64,Ink);
         Rect(29,24,3,64,Red);
         Label(TEXT("KILLED IN ACTION"),47,44,12,Gold,false,true);
         Label(FString::Printf(TEXT("Following %s"),Name),47,67,15,Ivory);
-        Rect(X-261,H-75,522,40,Ink);
-        const TCHAR* Switch=S.Count(true,true)>1?TEXT("V   NEXT    /    "):TEXT("");
+        Rect(X-411,H-75,822,40,Ink);
+        const TCHAR* Switch=S.Count(Defender,true)>1?TEXT("V   NEXT    /    "):TEXT("");
         Label(FString::Printf(TEXT("%sSPACE   %s    /    F5   RETRY    /    F6   NEW LAYOUT"),
             Switch,Sim.FastForward?TEXT("PLAY AT 1x"):TEXT("PLAY AT 4x")),X,H-55,12,Ivory,true,true);
     }
@@ -197,17 +259,13 @@ void FOverlay::AmbushHUD() const
                     Label(Text,W-166,H-60,13,Gold,true,true);
                 }
                 const TCHAR* Help=Gunner?TEXT("WASD   Aim     Shift   Fine     B   Shell     RMB   Zoom"):
-                    MG.Manned()?TEXT("Mouse   Aim    Shift   Fine    LMB   Fire    E   Leave"):TEXT("RMB   Binoculars     F   Mark     E   Mount .50     O   Cover");
+                    MG.Manned()?TEXT("Mouse   Aim    Shift   Fine    LMB   Fire    E   Leave"):
+                    Sim.Bots?TEXT("RMB   Binoculars     F   Call shot     E   Mount .50     O   Cover"):
+                    TEXT("RMB   Binoculars     F   Mark     E   Mount .50     O   Cover");
                 if (Sim.NoticeTime>0. || S.ticks<1050)
                 {
                     Rect(X-251,H-93,502,42,Ink);
                     Label(Sim.NoticeTime>0.?Sim.Message:FString(Help),X,H-72,13,Ivory,true);
-                }
-                if (War.mark.time>0.)
-                {
-                    const Vec Delta=War.mark.point-Sim.Tank.hull.position;
-                    const int Heading=(FMath::RoundToInt(std::atan2(Delta.y,Delta.x)/Deg)+360)%360;
-                    Label(FString::Printf(TEXT("MARK %03d DEG   %03d M"),Heading,FMath::RoundToInt32(Delta.Length())),W-280,100,12,Cyan,false,true);
                 }
             }
             if (!FootView)
@@ -219,12 +277,15 @@ void FOverlay::AmbushHUD() const
                     const double V=Start+I*28.;
                     const Color ColorHere=Here?Gold:S.Blocked(I)?Red:S.Busy(I)?Pale:Ivory;
                     Label(FString::Printf(TEXT("%d   %s"),I+2,RaidUI::Roles[I]),37,V,12,ColorHere,false,true);
-                    Label(Here?TEXT("YOU"):S.Blocked(I)?TEXT("KIA"):S.Busy(I)?TEXT("BUSY"):TEXT("OPEN"),183,V,11,ColorHere,false,true);
+                    Label(Here?TEXT("YOU"):S.Blocked(I)?TEXT("KIA"):Sim.Bots && S.AtStation(I)>=0?
+                        RaidUI::CrewStatus(Sim,I):S.Busy(I)?TEXT("BUSY"):TEXT("OPEN"),183,V,11,ColorHere,false,true);
                 }
                 Label(TEXT("Y   LEAVE TANK"),37,Start+92.,11,Pale,false,true);
-                if (War.damage&TrackFault)
-                    Label(War.wear.TrackSide()<0?TEXT("LEFT TRACK OUT   /   REPAIR OUTSIDE"):TEXT("RIGHT TRACK OUT   /   REPAIR OUTSIDE"),
-                        X,148,13,Red,true,true);
+                if (Sim.Bots && P.station!=0 && S.AtStation(0)>=0)
+                    Label(Sim.Bots->hold?TEXT("F1   MOVE OUT"):TEXT("F1   HOLD HERE"),37,Start+116.,11,Gold,false,true);
+                if (Sim.Bots && Gunner && War.mark.time>0.)
+                    Label(TEXT("G   AIM AT MARK"),37,Start+140.,11,Cyan,false,true);
+                RaidUI::TrackAndCrew(*this);
             }
             if (Sim.Remote && Sim.NetTime-Sim.LastReceive>.93) Label(TEXT("Waiting for server..."),X,116,13,Gold,true);
         }
@@ -242,16 +303,29 @@ void FOverlay::AmbushHUD() const
         {
             Rect(U,85,177,32,Ink);
             Label(FString::Printf(TEXT("ACROSS   %d / %d"),S.Arrivals(),S.Count(false,true)),U+88,101,12,P.reached?Ready:Pale,true,true);
+            if (!Moving && !FootView && War.mark.time>0.)
+            {
+                const Vec Delta=War.mark.point-Sim.Tank.hull.position;
+                const int Heading=(FMath::RoundToInt(std::atan2(Delta.y,Delta.x)/Deg)+360)%360;
+                Rect(U,119,177,32,Ink);
+                Label(FString::Printf(TEXT("MARK %03d   %03d M"),Heading,FMath::RoundToInt32(Delta.Length())),
+                    U+88,135,11,Cyan,true,true);
+                if (Sim.Bots && P.station==2 && Sim.Bots->request==ShotRequest::Blocked)
+                {
+                    Rect(U,153,177,32,Ink);
+                    Label(TEXT("BLOCKED   X CLEAR"),U+88,169,11,Gold,true,true);
+                }
+            }
         }
         if (!Dead && !Moving && !Glass)
         {
             const double D=FootView?(Route(FinishRoad)-War.units[P.Man()].p).Length():FinishRoad-RoadAt(Sim.Tank.hull.position);
             Rect(29,24,250,61,Ink);
             Label(Sim.Bots?TEXT("AMBUSH VS COMPUTER"):Sim.Drill?(Defender?TEXT("AMBUSH PRACTICE"):TEXT("RECOVERY DRILL")):Defender?TEXT("DEFEND THE ROAD"):P.reached?TEXT("YOU CROSSED"):TEXT("CHECKPOINT"),47,45,14,Ivory);
-            Label(Sim.Bots?TEXT("N   MAP      H   ORDERS"):Sim.Drill && Defender?(Sim.Drill->hold?TEXT("V  RESUME    F5  RETRY"):TEXT("V  PARK      F5  RETRY")):
+            Label(Sim.Bots && Defender?TEXT("N   MAP      H   ORDERS"):Sim.Drill && Defender?(Sim.Drill->hold?TEXT("V  RESUME    F5  RETRY"):TEXT("V  PARK      F5  RETRY")):
                 Defender?TEXT("ONE LIFE    /    N   MAP"):FString::Printf(TEXT("%03d M    /    N   MAP"),FMath::Max(0,FMath::RoundToInt32(D))),
                 47,68,11,Gold,false,true);
-            if (Sim.Bots && Sim.AimBlend<.45)
+            if (Sim.Bots && Defender && Sim.AimBlend<.45)
             {
                 const TCHAR* Tasks[]={TEXT("MOVING"),TEXT("WATCHING"),TEXT("FLANKING"),TEXT("AIMING"),
                     TEXT("RELOADING"),TEXT("PAK 38"),TEXT("COVERING"),TEXT("KIA")};
@@ -259,7 +333,7 @@ void FOverlay::AmbushHUD() const
                 for (int I=0;I<2;++I)
                 {
                     const Enemy& Ally=War.units[I+1];
-                    const auto Task=Ally.Up()?Sim.Bots->friends[I].duty:Duty::Down;
+                    const auto Task=Ally.Up()?Sim.Bots->defenders[I+1].duty:Duty::Down;
                     const double YPos=107.+I*26.;
                     Label(I?TEXT("EMIL"):TEXT("OTTO"),47,YPos,11,Ally.Up()?Ivory:Red,false,true);
                     Label(Tasks[int(Task)],103,YPos,11,Ally.Up()?Pale:Red,false,true);
@@ -276,7 +350,7 @@ void FOverlay::AmbushHUD() const
         }
         else if (!Dead && Glass)
         {
-            if (Sim.Drill) Label(TEXT("F7   CHANGE ROLE"),X,116,12,Gold,true,true);
+            if (Sim.Drill && !Sim.Bots) Label(TEXT("F7   CHANGE ROLE"),X,116,12,Gold,true,true);
             const double D=FinishRoad-RoadAt(Sim.Tank.hull.position);
             Label(FString::Printf(TEXT("CHECKPOINT    %03d M    /    N   MAP"),FMath::Max(0,FMath::RoundToInt32(D))),
                 X,88,12,Gold,true,true);
