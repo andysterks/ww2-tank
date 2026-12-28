@@ -7,7 +7,7 @@ import { motionBytes, footMotionBytes } from './packets.ts'
 interface Simulation {
   memory: WebAssembly.Memory
   _initialize(): void
-  init(mode: number, seed: number): number
+  init(mode: number, seed: number, previousLayout: number): number
   version(): number
   address(): number
   join(): number
@@ -30,6 +30,7 @@ export interface Reply {
 
 interface Room {
   sim: Simulation
+  layout: number
   ambush: boolean
   code: string
   slots: number[]
@@ -72,7 +73,8 @@ export function serveRooms(bytes: Uint8Array<ArrayBuffer>) {
   const port = parentPort!
   const module = new WebAssembly.Module(bytes)
   const probe = load(module)
-  const layout = probe.init(0, 1) >>> 0
+  const layout = probe.init(0, 1, 0) >>> 0
+  const previousLayout = load(module).init(0, 1, 1) >>> 0
   const version = probe.version()
   const rooms = new Map<string, Room>()
   const assigned = new Map<number, Room>()
@@ -129,13 +131,16 @@ export function serveRooms(bytes: Uint8Array<ArrayBuffer>) {
     if (extended && data[6] !== 32 && data[6] !== 36 && (data[6] !== 37 || data.length !== 7))
       return reject(id, invalid)
     const view = new DataView(data.buffer, data.byteOffset, data.length)
-    if (data[1] !== version || view.getUint32(2, true) !== layout) return reject(id, mismatch)
+    const requested = view.getUint32(2, true)
+    if (data[1] !== version || (requested !== layout && requested !== previousLayout))
+      return reject(id, mismatch)
     const now = performance.now()
     let code = Buffer.from(data.subarray(extended ? 7 : 6)).toString('latin1')
     let room: Room
     if (code) {
       const found = rooms.get(code)
       if (!found) return reject(id, missing)
+      if (found.layout !== requested) return reject(id, mismatch)
       if (found.ambush && (!extended || data[6] !== 36)) return reject(id, mismatch)
       room = found
       const slot = room.sim.join()
@@ -149,10 +154,15 @@ export function serveRooms(bytes: Uint8Array<ArrayBuffer>) {
       } while (rooms.has(code))
       const sim = load(module)
       const ambush = extended && data[6] === 37
-      if (sim.init(Number(ambush), randomBytes(4).readUInt32LE()) >>> 0 !== layout)
-        return reject(id, unavailable)
+      const roomLayout = sim.init(
+        Number(ambush),
+        randomBytes(4).readUInt32LE(),
+        Number(requested === previousLayout)
+      )
+      if (roomLayout >>> 0 !== requested) return reject(id, unavailable)
       room = {
         sim,
+        layout: requested,
         ambush,
         code,
         slots: ambush ? [id, 0, 0, 0, 0, 0] : [id, 0, 0],

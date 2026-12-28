@@ -168,8 +168,21 @@ Mesh TurretMesh()
     }
     Roll(m,{-1.356,0,.887},1.52,.147,0x77764d);
     constexpr double vision=CupolaHeight-TurretBase;
-    m.Tube({-.331,.362,.89},{-.331,.362,vision+.038},.414,Green,28);
-    m.Tube({-.331,.362,.905},{-.331,.362,.956},.445,Crease,28,.432);
+    // Leave the rim open around the crewman and shade the recessed interior.
+    m.Tube({-.331,.362,.89},{-.331,.362,vision+.038},.414,Green,40,-1.,false);
+    m.Tube({-.331,.362,.905},{-.331,.362,.956},.445,Crease,40,.432,false);
+    const Vec rim={-.331,.362,vision};
+    for(int j=0;j<40;++j)
+    {
+        const double a=2.*Pi*j/40.,b=2.*Pi*(j+1)/40.;
+        const auto x=[&](double angle,double rad,double h){return rim+Direction(angle)*rad+Vec{0,0,h};};
+        m.Quad(x(a,.343,.043),x(a,.363,.044),x(b,.363,.044),x(b,.343,.043),0x373521);
+        m.Quad(x(a,.363,.044),x(a,.414,.038),x(b,.414,.038),x(b,.363,.044),j%3==1?0x757847:0x717744);
+        m.Quad(x(a,.336,-.152),x(a,.343,.043),x(b,.343,.043),x(b,.336,-.152),0x1d2117);
+        m.Quad(x(a,.414,-.128),x(a,.432,-.126),x(b,.432,-.126),x(b,.414,-.128),0x46442c);
+        if(j%4==0)m.Tube(x(a,.37,.043),x(a,.37,.048),.0096,0x706648,6);
+    }
+    m.Tube({-.331,.362,.933},{-.331,.362,.936},.353,0x0b0c09,40);
     for (int i=0; i<6; ++i)
     {
         const double a = i*2.*Pi/6.;
@@ -178,7 +191,7 @@ Mesh TurretMesh()
         m.Box(p+Direction(a)*.016,{.026,.235,.059},Glass,a);
         m.Box(p+Vec{0,0,.045},{.054,.295,.029},Faded,a);
     }
-    m.Tube({-.331,.362,vision+.036},{-.331,.362,vision+.043},.355,Black,28);
+
     m.Tube({-.494,.749,CupolaHinge},{-.167,.749,CupolaHinge},.049,ArmorGreen);
     Hatch(m,{-.034,-.477,.902},.324);
     Star(m,{.451,-.035,.924},{0,1,0},{-1,0,0},.312);
@@ -190,13 +203,24 @@ Mesh TurretMesh()
 Mesh Pintle()
 {
     Mesh m;
-    m.Tube({0,0,-.644},{0,0,-.081},.056,Green);
-    m.Tube({0,0,-.239},{0,0,-.113},.075,ArmorGreen);
-    m.Box({0,0,-.099},{.141,.218,.086},Green);
-    for (int s : {-1,1})
+    m.Tube({0,0,-.644},{0,0,-.081},.050,Green,22);
+    m.Tube({0,0,-.226},{0,0,-.106},.069,ArmorGreen,20,.066);
+    for(double h:{-.234,-.127})
     {
-        m.Box({0,s*.089,-.052},{.093,.031,.149},Green);
-        m.Tube({0,s*.081,0},{0,s*.124,0},.026,Bright,8);
+        m.Tube({0,0,h},{0,0,h+.019},.073,Crease,22);
+        m.Tube({0,0,h+.014},{0,0,h+.020},.074,Faded,22);
+    }
+    m.Tube({-.039,.06,-.186},{-.045,.107,-.204},.011,0x424132,10);
+    m.Tube({-.049,.084,-.196},{-.137,.124,-.196},.012,Steel,12,.015);
+    m.Box({0,0,-.109},{.112,.199,.056},Green);
+    for(int s:{-1,1})
+    {
+        m.Box({0,s*.087,-.052},{.101,.027,.125},Green);
+        m.Tube({0,s*.074,0},{0,s*.10,0},.051,Green,18);
+        m.Tube({0,s*.10,0},{0,s*.108,0},.033,Crease,16);
+        m.Tube({0,s*.106,0},{0,s*.117,0},.022,0x878264,8);
+        m.Tube({0,s*.117,0},{0,s*.12,0},.01,Steel,10);
+        m.Beam({-.036,s*.094,-.092},{-.111,s*.09,-.074},.017,.018,Green);
     }
     return m;
 }
@@ -204,12 +228,29 @@ Mesh Pintle()
 Mesh RoofReceiver()
 {
     Mesh m;
-    m.Box({-.038,0,0},{.531,.139,.16},Steel);
-    m.Box({-.011,0,.089},{.389,.153,.033},Black);
-    m.Box({-.01,-.211,-.069},{.271,.241,.219},Green);
-    m.Box({-.01,-.211,.048},{.285,.25,.023},Faded);
-    m.Box({-.147,-.211,-.054},{.01,.184,.052},ArmorGreen);
-    m.Box({-.155,-.211,-.054},{.008,.06,.039},Leather);
+    constexpr Color Blue=0x383b38, Lip=0x595c53, Gunmetal=0x292d2b, Oil=0x171a17;
+    // Flanges, shoulders and worn edges break up a flat silhouette at hand level.
+    m.Box({-.038,0,0},{.531,.125,.132},Blue);
+    m.Box({-.032,0,-.005},{.495,.134,.116},Steel);
+    m.Box({-.006,0,.072},{.396,.151,.026},Gunmetal);
+    m.Box({.008,0,.087},{.329,.134,.009},Blue);
+    m.Box({-.235,0,.067},{.085,.128,.019},Gunmetal);
+    m.Box({.192,0,.058},{.073,.142,.018},Black);
+    m.Tube({.158,-.081,.076},{.158,.081,.076},.015,Lip,14);
+    for(double k:{-.065,-.025,.025,.065})m.Tube({.158,k-.011,.076},{.158,k+.011,.076},.017,Blue,14);
+    m.Box({-.01,-.211,-.057},{.265,.226,.194},Green);
+    m.Box({-.01,-.211,.038},{.272,.24,.022},Faded);
+    m.Box({-.01,-.211,-.146},{.268,.233,.013},Crease);
+    m.Box({-.145,-.211,-.054},{.015,.171,.048},ArmorGreen);
+    Handle(m,{-.148,-.263,-.048},{-.148,-.159,-.048},{-.018,0.,-.01},.007,Crease);
+    for(double x:{-.109,.093})
+    {
+        m.Box({x,-.325,-.055},{.021,.009,.175},ArmorGreen);
+        m.Box({x,-.333,.018},{.03,.013,.044},Crease);
+        m.Tube({x-.019,-.337,.029},{x+.019,-.337,.029},.007,Lip,10);
+    }
+    m.Box({-.01,-.193,-.165},{.289,.256,.02},ArmorGreen);
+    m.Beam({0.,-.074,-.109},{0.,-.199,-.171},.062,.018,Crease);
     // Linked cartridges emerge through the slot in the ammunition can.
     m.Box({-.045,-.188,.061},{.161,.086,.028},Crease);
     m.Box({-.045,-.184,.078},{.142,.059,.018},Black);
@@ -230,28 +271,65 @@ Mesh RoofReceiver()
                 m.Beam({x+.006,y,z},{x+.006,y+.022,.088+.014*std::sin((i+1)*.98)},.012,.012,Black);
         }
     }
-    m.Tube({.221,0,0},{.571,0,0},.044,Black,12);
-    for (int i=0; i<8; ++i)
+    // A matte jacket with staggered recessed dots reads as vented metal at
+    // viewing distance. Keep the muzzle position identical to the old asset.
+    m.Tube({.207,0,0},{.568,0,0},.043,Gunmetal,28,.039);
+    const Vec X{1.,0.,0.};
+    for(double k:{.224,.237,.526,.551})
+        m.Tube({k,0,0},{k+.014,0,0},k<.5?.05:.046,Blue,24);
+    for(int row=0;row<10;++row)
     {
-        const double x = .226+i*.041;
-        m.Tube({x,0,0},{x+.021,0,0},.049,Steel,10);
+        double phi=row*Pi*.2;
+        const Vec Dir{0.,std::cos(phi),std::sin(phi)};
+        for(int j=0;j<8;++j)
+        {
+            double x=.268+.032*j+.016*(row%2);
+            Vec c=X*x+Dir*(.043-(x-.207)*.0111);
+            m.Tube(c-Dir*.0045,c+Dir*.0007,.0124,Steel,12);
+            m.Tube(c-Dir*.003,c+Dir*.0011,.0104,0x090c0b,12);
+        }
     }
-    m.Tube({.551,0,0},{1.221,0,0},.022,Steel,10,.018);
-    m.Tube({1.179,0,0},{1.222,0,0},.024,Black,10);
-    m.Box({-.312,0,-.016},{.064,.206,.079},Black);
-    m.Box({-.351,0,.03},{.021,.064,.051},Steel);
-    for (int s : {-1,1})
+    m.Tube({.551,0,0},{1.221,0,0},.023,Blue,20,.018);
+    m.Tube({1.179,0,0},{1.221,0,0},.023,Gunmetal,18);
+    m.Tube({1.213,0,0},{1.222,0,0},.023,Lip,18);
+    m.Tube({1.221,0,0},{1.223,0,0},.015,0x090a08,18);
+    // Leave a visible opening around the fingers. Keep the grip sockets fixed.
+    m.Box({-.297,0,-.006},{.032,.145,.138},Gunmetal);
+    m.Tube({-.318,0,-.042},{-.362,0,-.042},.029,Blue,20,.027);
+    m.Tube({-.354,0,-.042},{-.363,0,-.042},.024,Oil,20);
+    m.Box({-.336,0,.017},{.044,.041,.044},Blue);
+    m.Tube({-.36,-.02,.019},{-.36,.02,.019},.017,Steel,12);
+    for(int s:{-1,1})
     {
         const double y=s*.091;
-        m.Tube({-.356,y,-.11},{-.356,y,.058},.023,Leather);
-        m.Box({-.328,y,.055},{.093,.049,.031},Black);
-        m.Box({-.328,y,-.109},{.093,.049,.031},Black);
+        m.Tube({-.356,y,-.097},{-.356,y,.039},.022,Leather,20,.021);
+        for(double z:{-.097,.034})
+        {
+            m.Tube({-.356,y,z},{-.356,y,z+.009},.025,Gunmetal,18);
+            m.Tube({-.356,y,z+.009},{-.356,y,z+.011},.025,Lip,18);
+        }
+        for(double z:{-.102,.052})
+        {
+            m.Beam({-.296,s*.044,z*.71},{-.354,y,z},.035,.018,Blue);
+            m.Tube({-.356,y,z-.01},{-.356,y,z+.01},.024,Gunmetal,16);
+            m.Tube({-.356,y,z+.008},{-.356,y,z+.014},.011,Lip,8);
+        }
+        m.Box({-.027,s*.067,.049},{.49,.006,.008},Lip);
+        m.Box({-.016,s*.067,-.054},{.476,.008,.011},Gunmetal);
+        m.Box({-.108,s*.068,-.004},{.267,.005,.023},Oil);
+        for(int k=0;k<8;++k)
+        {
+            const double x=-.256+.063*k;
+            m.Tube({x,s*.066,.031},{x,s*.071,.031},.0068,Gunmetal,12);
+            m.Tube({x,s*.07,.031},{x,s*.073,.031},.0049,Lip,12,.0036);
+            if(k<3||k>5)m.Tube({x,s*.066,-.035},{x,s*.071,-.035},.0055,Lip,10);
+        }
         m.Box({-.142,s*.057,.119},{.059,.012,.054},Steel);
         m.Box({.538,s*.018,.118},{.033,.006,.136},Black);
-        m.Tube({-.19,s*.071,0.},{.125,s*.071,0.},.009,Black,8);
-        for (int k=0;k<5;++k)
-            m.Tube({-.239+.083*k,s*.069,.049},{-.239+.083*k,s*.077,.049},.008,Bright,6);
     }
+    m.Tube({-.191,.066,-.005},{-.191,.139,-.005},.009,Lip,14);
+    m.Tube({-.191,.084,-.005},{-.191,.154,-.005},.016,Gunmetal,14,.018);
+    m.Tube({-.191,.148,-.005},{-.191,.157,-.005},.019,Blue,14);
     // Open rear leaf and hooded front post. The notch leaves room to see
     // the impact of a burst beyond the end of the barrel.
     m.Box({-.143,0,.132},{.024,.115,.023},Steel);

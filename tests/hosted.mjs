@@ -9,7 +9,7 @@ import { setTimeout as delay } from 'node:timers/promises'
 import { WebSocket } from 'ws'
 
 const version = 7
-const layout = 2307142139
+const layout = 4036440004
 const hello = (code = '', protocol = version, forest = layout) => {
   const packet = Buffer.alloc(6)
   packet[0] = 1
@@ -141,9 +141,9 @@ test(
         },
       }
     }
-    async function enter(code = '') {
+    async function enter(code = '', forest = layout) {
       const client = await open()
-      client.send(hello(code))
+      client.send(hello(code, version, forest))
       const welcome = await client.next()
       assert.equal(welcome[0], 1)
       assert.equal(welcome[1], version)
@@ -182,6 +182,17 @@ test(
         const [status] = await gone
         assert.ok(status === 1008 || status === 1009 || status === 1006)
       }
+    })
+    await t.test('the previous Windows road can host, but different maps cannot share a room', async () => {
+      const previous = 2307142139
+      const modern = await enter()
+      const store = await enter('', previous)
+      await denied(hello(store.code), 1)
+      await denied(hello(modern.code, version, previous), 1)
+      const guest = await enter(store.code, previous)
+      await guest.leave()
+      await store.leave()
+      await modern.leave()
     })
     await t.test(
       'private rooms, seat trades, role enforcement, stale inputs and leader transfer',

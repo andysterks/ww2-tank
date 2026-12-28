@@ -34,6 +34,8 @@ Passing bullets and shells can suppress exposed crew and infantry. Repeated fire
 
 **Defend on foot** alongside Otto and Emil against a Sherman that spots exposed infantry, fires back and turns its front armor toward threats. Press **N** to check the route and squad positions. Aim and press **F1** to send a teammate to cover an area. **F2** calls a fallback and **F3** restores the squad's plan.
 
+**On foot** you move at 2.35 m/s standing, 1.46 m/s crouching and 0.64 m/s prone before equipment and aiming penalties. Sprinting with a rifle tops out at 4.25 m/s. Acceleration takes a few steps and jumping carries your momentum. The road has an extra foot of usable space along either edge, including the gaps between log stacks. Infantry can still use the marked path across the switchback.
+
 **Play on your own** by choosing **Solo mission → Ambush practice**. Try the launcher, rifle, mines and nearby 50 mm Pak 38 against a moving Sherman. Press **V** to park or release it, **F5** to retry the same encounter and **F6** for a fresh layout. The tank opens its hatch and can run you over. It does not shoot back in practice. Press **F7** to switch to a driver or commander recovery drill. Try repairing a broken track or finishing on foot.
 
 **Play with friends** by choosing **Create Ambush**. Press **C** to copy the code. Everyone else chooses **Join crew** and pastes it with **Ctrl + V**. In the online lobby choose **1–3** for the Sherman, **4** for anti-tank, **5** for engineer or **6** for scout. With at least one player per side, select **Start Ambush**. Both sides get 30 seconds to study their own map. Defenders see their spawn points and two randomly placed, fixed Pak 38s. The crew sees the route, with the opposing positions hidden. Defenders then have 15 seconds to take cover, set mines or man a gun. Only then does the three-minute race begin. Press **N** to see the route and your current position.
@@ -41,6 +43,8 @@ Passing bullets and shells can suppress exposed crew and infantry. Repeated fire
 Both sides play in first person with one life each. Every surviving crew member must reach the checkpoint, riding or on foot. Press **Y** to get out when the tank is stopped or barely moving. The driver and gunner carry pistols and the commander carries a Thompson. If the Sherman blows up, crew still aboard die. Survivors outside can keep going. Use **2**, **3** and **4** to board from beside the tank or change stations. Clearing a fallen crew member takes 5.4 seconds, including the change. Climbing into a vacant seat takes 1.8 seconds. Survivors have 30 seconds to walk around with **WASD** or press **M** for results. This last walk is local and the score stays locked. [Read the full infantry controls and match rules](Design/Ambush.md).
 
 ## Form a co-op crew
+
+Use the same Windows map version as your friends. The server keeps the original 0.7.1 road available for older groups. The wider 0.8.0 layout has different cover and collision, so those versions cannot join each other's rooms.
 
 1. Start the launcher on each Windows PC. The first player selects **Create online crew**.
 2. Choose **Copy room code** or press **C**. Send the eight characters privately. Anyone who knows the code can take an open seat.
@@ -129,6 +133,7 @@ python -m pip install -r Tools/requirements.txt
 .\Build.ps1 RoleCheck
 .\Build.ps1 AmbushPreview
 .\Build.ps1 SquadCheck
+.\Build.ps1 FigureCheck
 .\Build.ps1 StationPreview
 .\Build.ps1 Zip
 ```
@@ -144,6 +149,7 @@ python -m pip install -r Tools/requirements.txt
 * **RoleCheck** tests the offline scout and engineer using real inputs, including the MP 40, suppression, spotting, calling off a transmission, the strike, the crater and mine recovery.
 * **AmbushPreview** records a 20-second editor demonstration of the infantry controls, seat transition and .50 tracers with game audio. This optional step needs the Python packages listed above.
 * **SquadCheck** runs the packaged offline game on both sides. It checks the briefing, infantry orders, AI fire, post-round movement, all three playable Sherman stations, driver commands, marked shots, spectator views and climbing between stations.
+* **FigureCheck** stages Otto and the commander in an offline Ambush. It checks the cooked skeletons, changes of posture, the transition from binoculars to the .50, firing and clearing the hatch. Compare the 18 stills under `Saved/AmbushFigures/Saved/Screenshots` after changing a rig or pose.
 * **StationPreview** captures an 11-second video of a driver climbing to the gunner's seat, moving to the commander's station and leaving the Sherman. It uses the same Python packages as **AmbushPreview**.
 * **Zip** creates a portable Windows archive with the quick start and playtest terms. See the [launcher guide](Launcher/README.md) for publishing.
 * **Preview** optionally records 29 seconds of scripted gameplay in the renderer, including the game audio mix. Supply a Python environment with `imageio-ffmpeg` using `.\Build.ps1 Preview -Python path\to\python.exe`. The raw frames use about 2–3 GB under `Saved\PatrolFootage2`.
@@ -151,6 +157,8 @@ python -m pip install -r Tools/requirements.txt
 The repository includes the artwork generators and original sound clips. **Assets** creates the textures, materials and sounds in `Content/Patrol`. Pass `-Python path\to\python.exe` for an alternate Python environment. A first **Package** or **Play** also runs the generators if needed. The game contains its assets and works offline in solo mode.
 
 ## Implementation
+
+The [character meshes and textures](Design/Characters/README.md) are imported from GLB and PNG with the bundled editor Python. The game drives their joints directly from the existing simulation. Stance, aim, weapon selection, recoil, repairs and falls all use local or replicated match state. The alternate camera in FigureCheck is available only in the offline test.
 
 The simulation uses metres, radians and a fixed 10 ms step. `Simulation/Field` defines the terrain and scenery collision. `Sherman` handles suspension, tracks, turret and live rounds. `Battle` and `EnemyAI` implement the encounters. These are gameplay approximations. The Sherman has a road patrol cap of 6 m/s and a damped hull over twelve wheel probes. Armor values describe simplified zones. Damage, movement and reloads are tuned for play.
 

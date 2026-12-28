@@ -23,7 +23,7 @@ static Color Soil(double x, double y)
 {
     const double d = RoadDistance(x,y);
     const double grit = Noise(x,y,.45), clods = Noise(x,y,1.55), region = Noise(x,y,5.);
-    const double edge = d + .71*grit + 1.31*clods + .65*region;
+    const double edge = d - GroundTravel.shoulder + .71*grit + 1.31*clods + .65*region;
     const double grass = Smooth(2.,3.7,edge);
     const double tracks = 1.-Smooth(.073,.57,std::abs(d-1.185+clods*.32));
     const double mud = Clamp(.48+region+clods*.81+grit*.51);
@@ -229,7 +229,7 @@ void CoverPositions(std::vector<Vec>& grass, std::vector<Vec>& flowers, std::vec
     for (int n=0; n<74200; ++n)
     {
         const double x = rng.Range(MinX,MaxX), y = rng.Range(MinY,MaxY);
-        const double d = RoadDistance(x,y);
+        const double d = ShoulderDistance(x,y);
         if (d > 2.64+rng.Range(-.25,.72))
         {
             if (d > 9. && rng.Unit() < .56) continue;

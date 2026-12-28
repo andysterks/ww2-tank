@@ -130,7 +130,7 @@ test('one life Ambush over real private rooms', { timeout: 94000 }, async (t) =>
   await once(app.stdout, 'data', { signal: AbortSignal.timeout(7000) })
   const health = await fetch('http://127.0.0.1:' + port + '/healthz').then((r) => r.json())
   assert.equal(health.ambush, 3)
-  const open = async (code = '', legacy = false, reject = 0) => {
+  const open = async (code = '', legacy = false, reject = 0, layout = 4036440004) => {
     const socket = new WebSocket('ws://127.0.0.1:' + port + '/patrol', {
       headers: { 'X-Forest-Patrol': 'windows' },
     })
@@ -159,7 +159,7 @@ test('one life Ambush over real private rooms', { timeout: 94000 }, async (t) =>
     const hello = Buffer.alloc(legacy ? 6 : 7)
     hello[0] = 1
     hello[1] = health.windows
-    hello.writeUInt32LE(2307142139, 2)
+    hello.writeUInt32LE(layout, 2)
     if (!legacy) hello[6] = code ? 36 : 37
     socket.send(Buffer.concat([hello, Buffer.from(code)]))
     user.wait = async (check, timeout = 3500) => {
@@ -186,7 +186,14 @@ test('one life Ambush over real private rooms', { timeout: 94000 }, async (t) =>
     if (code) assert.equal(user.code, code)
     return user
   }
+  const previous = 2307142139
+  const older = await open('', false, 0, previous)
+  await open(older.code, false, 1)
+  const friend = await open(older.code, false, 0, previous)
+  await friend.quit()
+  await older.quit()
   const a = await open()
+  await open(a.code, false, 1, previous)
   a.act('start')
   const b = await open(a.code)
   assert.equal(b.latest.people[1].role, 3)

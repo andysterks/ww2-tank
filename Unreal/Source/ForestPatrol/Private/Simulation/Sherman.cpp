@@ -102,7 +102,7 @@ void Sherman::Move(Field& world, Driver input, Battle* battle)
     const double speed = std::abs(old);
     const double throttle = input.brake ? 0. : Clamp(input.throttle, -1., 1.);
     const double steer = input.brake ? 0. : Clamp(input.steer, -1., 1.);
-    const double dirt = Smooth(2.1, 5.4, RoadDistance(hull.position.x, hull.position.y));
+    const double dirt = Smooth(2.1, 5.4, ShoulderDistance(hull.position.x, hull.position.y));
     const double fraction = Clamp(speed / 6.);
     // Leave the rim traversable at bends. Ploughing through the centre
     // costs several seconds, but even a damaged tank can crawl out.

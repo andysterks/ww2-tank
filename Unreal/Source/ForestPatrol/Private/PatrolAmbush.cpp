@@ -314,10 +314,14 @@ void FPatrolRuntime::AmbushCamera(Vec& Eye,Vec& Facing,double& Field,double& Rol
     StanceEye+=(Body.EyeHeight()-StanceEye)*K;
     const double Aim=WatchingFinish() && Body.gun<0 ? 1.-Smooth(.65,1.37,DeathTime) : 1.;
     AimBlend+=(Smooth(0.,1.,Body.ads)*Aim-AimBlend)*(1.-std::exp(-Dt*32.));
-    Stride+=(Body.travel-Stride)*K;
+    // Integrate actual distance. Multiplying the entire trip by a new stride
+    // on every stance change used to snap both the camera and the weapon.
+    const double Advance=(Body.travel-Stride)*K;
+    Stride+=Advance;
+    if (Advance>0. && Advance<.5) GaitPhase=Wrap(GaitPhase+Advance*Pi/Body.StepLength());
     const double Speed=(Raid.Finished() && !Roam.Active) || Body.support==Support::Air?0.:Clamp(Body.velocity.Length()/3.1);
     const double Sway=1.-.94*AimBlend;
-    const double StepMotion=Stride*(Body.running?3.55:4.83);
+    const double StepMotion=GaitPhase;
     const double Kick=KickTime>0.?std::exp(-KickTime*10.)*std::sin(KickTime*32.):0.;
     const double Jolt=Raid.Finished()?0.:.017*Flinch*std::sin(Clock*38.);
     if (Body.gun>=0)

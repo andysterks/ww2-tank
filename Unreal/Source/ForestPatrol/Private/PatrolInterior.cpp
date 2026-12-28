@@ -159,7 +159,7 @@ void FPatrolRuntime::AmbushVisuals(double Dt)
     if (!Working) ToolBeat=0.;
     else if ((ToolBeat-=Dt)<=0.) { Sound.Rustle(); ToolBeat=.77; }
     Scenery.Hands(Hands,FTransform(Lens.Rotation,Lens.Location),
-        {AimBlend,Stride,TurnLag,LiftLag,KickTime,Clock});
+        {AimBlend,GaitPhase,TurnLag,LiftLag,KickTime,Clock});
     const bool InCabin=Shifting() || (Active && MovingSeat() && !Raid.Finished());
     const double Progress=InCabin?SeatProgress():0.;
     Scenery.EnterSeat(Tank,FromSeat(),InCabin?ToSeat():-1,Clearing(),Progress);
@@ -179,7 +179,7 @@ void FPatrolRuntime::AmbushVisuals(double Dt)
         const bool Local=Held && EyeMan()==I;
         const auto& Person=War.units[I];
         if (!Person.Up() || Body.gun>=0) continue;
-        const double Cadence=Body.running?.892:Body.stance==Ambush::Stance::Stand?.714:.513;
+        const double Cadence=Body.StepLength();
         double& Previous=Local?StepsAt:OtherSteps[I];
         if (Body.travel<Previous) Previous=Body.travel;
         if (Body.travel-Previous<Cadence) continue;

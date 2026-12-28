@@ -50,6 +50,7 @@ struct FPatrolRuntime
     void AmbushVisuals(double Dt);
     bool AmbushCheck(APlayerController& PC);
     bool AmbushStudy();
+    bool FigureCheck();
     void StartPractice(bool Repeat=false,bool NextRole=false,bool WithSquad=false,int Station=-1);
     void PracticeEvents();
     void PracticeFrame(double Dt);
@@ -57,7 +58,7 @@ struct FPatrolRuntime
     void AftermathInput(APlayerController& PC,double Dt);
     bool PracticeCheck(APlayerController& PC);
     bool SquadCheck(APlayerController& PC);
-    bool Studying() const { return AmbushChecking && TestRole==TEXT("Study"); }
+    bool Studying() const { return AmbushChecking && (TestRole==TEXT("Study") || TestRole==TEXT("Figures")); }
     const Patrol::Ambush::Player& Player() const { return Raid.people[Slot]; }
     const Patrol::Ambush::Foot& Soldier() const { return Raid.feet[Player().Man()]; }
     bool OnFoot() const { return Ambushing && Player().OnFoot(); }
@@ -124,7 +125,7 @@ struct FPatrolRuntime
     bool Ambushing=false, AmbushChecking=false, Exerted=false, Gripping=false;
     Patrol::Ambush::State Raid;
     Patrol::Ambush::Input FootInput;
-    double StanceEye=0., AimBlend=0., Stride=0., StepsAt=0., KickTime=0., LostTime=0., TurnLag=0., LiftLag=0.;
+    double StanceEye=0., AimBlend=0., Stride=0., GaitPhase=0., StepsAt=0., KickTime=0., LostTime=0., TurnLag=0., LiftLag=0.;
     double SeatStart=0., SeatOffset=0.;
     int ShiftFrom=-1;
     double ShiftLeft=0.;

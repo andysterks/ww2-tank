@@ -144,6 +144,8 @@ void Scene::Start(const Field& Land, const Sherman& Tank)
         ensureAlwaysMsgf(Materials[Id],TEXT("Missing Forest Patrol material %s. Run Build.ps1 Assets."),*Path);
         Owner.Resources.Add(Materials[Id]);
     }
+    Wardrobe[0].Load(Owner,false);
+    Wardrobe[1].Load(Owner,true);
     Sky();
     Art::Animate(Tank,Gear);
     for (int Id=0; Id<Art::PartCount; ++Id)
@@ -212,6 +214,10 @@ void Scene::Reset(const Field& Land)
     DrawMesh(Shards,{});
     BrokenSide=0;
     RoofRecoil=0.;
+    CrewTime=0.;
+    Station.Hide();
+    Mechanic.Hide();
+    for (auto& Row:Troops) for (auto& Man:Row) Man.Hide();
     Collapse=-1.;
     Afterblast=0.;
     FallStyle=0;
@@ -231,6 +237,7 @@ void Scene::Reset(const Field& Land)
         State.Leaking[0]=State.Leaking[1]=false;
     }
     for (auto& Side:Opponents) Side.Embers=0.;
+    for (auto& Person:FallenViews) Person.Hide();
     FallenCrew.Reset();
     for (auto& Row:FallenSlots) for (auto& Used:Row) Used=false;
     DrawMesh(FallenMesh,{});

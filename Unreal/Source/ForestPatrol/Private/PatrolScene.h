@@ -1,6 +1,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "PatrolFigures.h"
 #include "Art/Forest.h"
 #include "Art/Opposition.h"
 #include "Art/Fallen.h"
@@ -82,6 +83,9 @@ public:
     void Update(const Field& Land, const Sherman& Tank, Vec Camera, bool Overhead, double Delta);
     void Opposition(const Field& Land, const Battle& War, const Sherman& Tank, bool ObserverView, double Dt,
         int Operator=-1,int Gun=-1,const Ambush::State* Raid=nullptr);
+    bool HasUniforms() const { return Wardrobe[0].Mesh && Wardrobe[1].Mesh; }
+    bool ShowsLookout() const { return Station.Shown; }
+    bool ShowsSoldier(int Id,int Member=0) const { return Troops[Id][Member].Shown; }
     void Roadblock(const Ambush::State* State);
     void Hands(const Ambush::Foot* Body,const FTransform& Camera,const Art::Handling& Motion);
     void EnterSeat(const Sherman& Tank,int From,int To,bool Blocked,double Progress);
@@ -97,6 +101,10 @@ public:
 
 private:
     APatrolTank& Owner;
+    Uniform Wardrobe[2]{};
+    Figure Station,Mechanic,Troops[MaxEnemies][2];
+    double CrewTime=0.;
+    void Dress(Figure& Player,const Art::Human::Pose& Person,const FTransform& Base);
     UMaterialInterface* Materials[int(Art::SurfaceType::Count)]{};
     UInstancedStaticMeshComponent* Parts[Art::PartCount]{};
     UProceduralMeshComponent* WireMesh = nullptr;
@@ -139,6 +147,7 @@ private:
     bool Interior=false;
     int BrokenSide=0;
     TArray<Art::Fallen> FallenCrew;
+    TArray<Figure> FallenViews;
     bool FallenSlots[MaxEnemies][2]{};
     UInstancedStaticMeshComponent* Marks = nullptr;
     UInstancedStaticMeshComponent* Craters = nullptr;

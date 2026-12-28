@@ -75,6 +75,13 @@ struct Foot
     Vec anchor, reach, transmission;
     double vertical=0., jumpWait=0.;
     bool Riding() const { return support==Support::Deck || support==Support::Roof; }
+    // Distance per footfall, shared by the player view, audio and body rig.
+    static constexpr double WalkingStep=.725, RunningStep=1.20, CrouchingStep=.52, CrawlingStep=.34;
+    double StepLength() const
+    {
+        return stance==Stance::Prone ? CrawlingStep : stance==Stance::Crouch ? CrouchingStep :
+            running ? RunningStep : WalkingStep;
+    }
     double EyeHeight() const;
     double Duration() const;
     bool Busy() const { return task!=Task::None; }

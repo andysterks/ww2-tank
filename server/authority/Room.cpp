@@ -49,8 +49,11 @@ void roster(int previous)
 #define ROOM(NAME) extern "C" __attribute__((export_name(#NAME)))
 ROOM(version) int version() { return Snapshot::Version; }
 ROOM(address) uint8_t* address() { return packet.data(); }
-ROOM(init) uint32_t init(int mode,uint32_t seed)
+ROOM(init) uint32_t init(int mode,uint32_t seed,int previousLayout)
 {
+    // One simulation per room. The Store and launcher may update on
+    // different dates, so keep the older road and movement together.
+    GroundTravel=previousLayout ? TravelRules{0.,3.24,5.16,1.92,.87,14.,14.,14.} : TravelRules{};
     land.Generate();
     ambush=mode==1;
     if (ambush) match.Init(seed);

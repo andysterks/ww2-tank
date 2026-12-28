@@ -157,7 +157,7 @@ bool FPatrolRuntime::SquadCheck(APlayerController& PC)
         Capture(TEXT("Squad-Roles.png"));
     }
     press(47,EKeys::Enter);
-    if (T>48 && T<460 && (!Bots || !Drill || Online || Remote || !OnFoot()))
+    if (T>48 && T<480 && (!Bots || !Drill || Online || Remote || !OnFoot()))
     {
         TestReport(false,TEXT("offline squad failed to start"));
         return false;
@@ -230,32 +230,37 @@ bool FPatrolRuntime::SquadCheck(APlayerController& PC)
         FootInput.yaw=RouteHeading(78.);
         FootInput.pitch=0.;
     }
-    press(398,EKeys::W,52);
+    // At the current pace give the survivor 1.2 seconds to walk, and the
+    // dismounted operator a full second to back away with his equipment.
+    press(398,EKeys::W,72);
     press(412,EKeys::LeftMouseButton);
-    if (T==450)
+    if (T==470)
     {
         Expect(Roam.Active && (Roam.Walker.p-Lane(78.)).Length()>1.7 &&
             (War.units[0].p-Lane(78.)).Length()<.001 && Soldier().rockets==RocketCount && WatchingFinish(),
             TEXT("survivor walks without changing the result, firing or moving the authoritative soldier"));
         Capture(TEXT("Squad-Aftermath.png"));
     }
-    press(454,EKeys::M);
-    if (T==459) Expect(!WatchingFinish() && Raid.Finished(),TEXT("M skips the aftermath"));
-    if (T==461) { GoHome(PC); StartPractice(); Drill->seed=2; StartPractice(true); Submit(Action::UseGun); }
-    if (T==555)
+    press(474,EKeys::M);
+    if (T==479) Expect(!WatchingFinish() && Raid.Finished(),TEXT("M skips the aftermath"));
+    if (T==481) { GoHome(PC); StartPractice(); Drill->seed=2; StartPractice(true); Submit(Action::UseGun); }
+    if (T==575)
     {
         Expect(Soldier().gun==0,TEXT("mounted for end-of-round check"));
         Raid.result=Ambush::Result::Time;
         War.outcome=Outcome::Lost;
     }
-    press(559,EKeys::S,32);
-    if (T==595)
+    press(579,EKeys::S,60);
+    if (T==643)
     {
         Expect(Roam.Active && Soldier().gun==0 && Roam.Body.travel>.6,TEXT("field gun operator can walk away"));
         StartPractice(true,true);
         Raid.result=Ambush::Result::Reached;
         War.outcome=Outcome::Won;
     }
+    // Keep the remaining driver, seat and hatch sequence on its own clock.
+    if (T<643) return true;
+    T=595+(T-643);
     press(604,EKeys::W,44);
     if (T==649)
     {
@@ -340,20 +345,26 @@ bool FPatrolRuntime::SquadCheck(APlayerController& PC)
         Person.intent=Maneuver::Crouched;
         Person.prone=true;
         Person.rifle=false;
+        Raid.feet[1].kit=Kit::Launcher;
         const Vec At=Person.p-Direction(Person.aim)*.34+Direction(Person.aim).Right()*2.38;
         War.units[0].p=Surface(At.x,At.y);
         FootInput={0.,0.,Wrap(Person.aim-Pi*.5),-.464};
     }
-    if (T==1394) Capture(TEXT("Squad-OttoProne.png"));
-    if (T==1397) War.units[1].prone=false;
-    if (T==1406) Capture(TEXT("Squad-OttoKneeling.png"));
-    if (T==1408)
+    if (T==1388)
+    {
+        Expect(Scenery.HasUniforms() && Scenery.ShowsSoldier(1) && !Scenery.ShowsSoldier(0),
+            TEXT("Otto visible from the defender, own world body hidden"));
+        Capture(TEXT("Squad-OttoProne.png"));
+    }
+    if (T==1389) War.units[1].prone=false;
+    if (T==1416) Capture(TEXT("Squad-OttoKneeling.png"));
+    if (T==1420)
     {
         War.units[1].tanker=War.units[1].working=true;
         War.units[1].rifle=true;
     }
-    if (T==1416) Capture(TEXT("Squad-Mechanic.png"));
-    if (T==1419)
+    if (T==1433) Capture(TEXT("Squad-Mechanic.png"));
+    if (T==1436)
     {
         auto& Person=War.units[1];
         Person.CasualtyAt(0,Person.p,Direction(Person.aim),false);

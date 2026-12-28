@@ -13,7 +13,7 @@ void AddBarricades(Field& world)
         if (y>2.6 && y<89.4 && std::abs(prop.base.x-TrailX)<1.28+prop.radius &&
             (prop.Tree() || prop.kind==Kind::Rock || prop.kind==Kind::Bush)) prop.footpath=true;
         const double s=RoadAt(prop.base);
-        if (s>154. && s<218. && (prop.base-Route(s)).FlatSq()<Square(5.+prop.radius))
+        if (s>154. && s<218. && (prop.base-Route(s)).FlatSq()<Square(5.+GroundTravel.shoulder+prop.radius))
             prop.footpath=true;
         // Small roadside clearings give each random emplacement a usable
         // sight line without making its presence obvious on the crew map.
@@ -33,7 +33,7 @@ void AddBarricades(Field& world)
         const double s=sign<0.?FirstGate:SecondGate;
         const double across=RouteHeading(s)+Pi*.5;
         for (double d:{1.52,5.11,8.7,-7.45})
-            logs(Route(s)+Direction(across)*(d*sign),across,1.);
+            logs(Route(s)+Direction(across)*((d+std::copysign(GroundTravel.shoulder,d))*sign),across,1.);
     }
     // Stacks of freshly felled timber close the logging cut and the road
     // behind the start. The Sherman can still flank on either shoulder.
@@ -277,8 +277,8 @@ void Walk(const Field& world,const Battle& battle,const Sherman& tank,Enemy& man
     const bool steady=input.steady && body.ads>.95 && !body.winded;
     body.breath=Clamp(body.breath+dt*(body.running ? -.116 : steady ? -.24 : .134));
     if (body.breath==0.) body.winded=2.65;
-    double speed=body.stance==Stance::Prone ? .87 : body.stance==Stance::Crouch ? 1.92 :
-        body.running ? 5.16 : 3.24;
+    double speed=body.stance==Stance::Prone ? GroundTravel.crawl : body.stance==Stance::Crouch ? GroundTravel.crouch :
+        body.running ? GroundTravel.sprint : GroundTravel.walk;
     if (body.task==Task::Reload) speed*=.42;
     if (body.Riding()) speed=std::min(speed,1.69);
     if (body.kit==Kit::Launcher) speed*=.94;
@@ -287,7 +287,11 @@ void Walk(const Field& world,const Battle& battle,const Sherman& tank,Enemy& man
     if (input.forward<0.) speed*=.72;
     const Vec axes=f*input.forward+r*input.side;
     const Vec desired=axes*(speed/std::max(1.,axes.Length()));
-    body.velocity=forced ? Vec{} : body.velocity+(desired-body.velocity)*(1.-std::exp(-dt*14.));
+    // Build speed over the first few steps and brake more quickly than we
+    // accelerate. Turning in mid-air should not reverse a jump on the spot.
+    const bool slowing=body.velocity.Dot(desired)<body.velocity.FlatSq();
+    const double rate=body.support==Support::Air ? GroundTravel.air : slowing ? GroundTravel.brake : GroundTravel.accelerate;
+    body.velocity=forced ? Vec{} : body.velocity+(desired-body.velocity)*(1.-std::exp(-dt*rate));
     const double before=body.travel;
     const auto travel=[&](Vec step)
     {

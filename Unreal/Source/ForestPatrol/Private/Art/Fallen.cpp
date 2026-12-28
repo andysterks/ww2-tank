@@ -244,6 +244,12 @@ void Fallen::Draw(Mesh& m) const
         if (looseLeg==i) m.Ellipsoid(p(a),{.108,.101,.086},0x592619,7,4);
         if (looseArm==i) m.Ellipsoid(p(a+3),{.091,.089,.076},0x57261a,7,4);
     }
+    DrawGround(m);
+}
+
+void Fallen::DrawGround(Mesh& m) const
+{
+    auto p=[&](int i) { return points[i].p; };
     // Only leave a patch where a body has actually come to rest on soil.
     const auto stain=[&](int index,double r)
     {
@@ -260,5 +266,53 @@ void Fallen::Draw(Mesh& m) const
     stain(1,.39);
     if (looseLeg>=0) stain(6+looseLeg*6,.18);
     if (looseArm>=0) stain(9+looseArm*6,.132);
+}
+
+// Reuse the simulated joints, impulse and contact points for every LOD.
+// Only the pose changes here. The physical aftermath remains deterministic
+// for a late joiner and for someone who watched the original hit.
+Human::Pose Fallen::BodyPose() const
+{
+    using namespace Human;
+    Human::Pose result;
+    result.american=kit!=Layer::Count;
+    const auto p=[&](int i){ return points[i].p-points[0].p; };
+    const Vec shoulders=looseArm==0 ? p(15)-p(1) : looseArm==1 ? p(1)-p(9) : p(15)-p(9);
+    const Basis trunk=Upright(p(1),shattered ? Right : shoulders);
+    const Basis head=Upright(p(2)-p(1),trunk.y)*Turn(.19*Smooth(.04,.48,time),.144);
+    result.Torso({{},trunk},head,0.,1.,.105,-.023);
+    for (int i=0;i<2;++i)
+    {
+        const double s=i?1.:-1.;
+        const int a=6+i*6;
+        const Vec hip=shattered || looseLeg==i ? p(a) : trunk.y*(.096*s);
+        const Vec ankle=hip+Normal(p(a+2)-hip,trunk.z*(-1.))*std::min(.834,(p(a+2)-hip).Length());
+        const Basis boot=Upright(p(a+1)-ankle,trunk.y)*Turn(s*.21,.084);
+        result.Leg(i,hip,{ankle,boot},p(a+1)-hip+trunk.x*.019);
+        const Vec shoulder=result.spine.Point({.008,s*(result.american?.201:.193),.468});
+        const Vec offset=shattered || looseArm==i ? p(a+3)-shoulder : Vec{};
+        const Vec root=shoulder+offset;
+        const Vec axis=Normal(p(a+5)-p(a+4),trunk.x);
+        const Vec lateral=Normal(Human::Cross(trunk.z,axis),trunk.y);
+        const Basis palm{axis,lateral,Human::Cross(axis,lateral)};
+        const Vec reach=p(a+5)-root;
+        const Vec wrist=root+Normal(reach,trunk.x)*std::min(.571,reach.Length());
+        const Vec hand=wrist-palm.Apply({-.084,.024*s,-.019});
+        result.Arm(i,{hand,palm},p(a+4)-root+trunk.y*(s*.04),.76,0.,0.,offset);
+    }
+    result.FoldSkirt();
+    const Vec barrel=Normal(p(5)-p(4),Forward);
+    const Vec side=Normal(barrel.Right(),Forward);
+    const Basis gun{barrel,side,Human::Cross(barrel,side)};
+    result.launcher=tube;
+    if (tube) result.weapon={p(4)+barrel*.62,gun};
+    else
+    {
+        result.prop=kit==Layer::Mechanic ? Human::Prop::Spanner : kit==Layer::Captain ? Human::Prop::Thompson :
+            kit==Layer::Tanker ? Human::Prop::Pistol : Human::Prop::Rifle;
+        const double offset=kit==Layer::Mechanic?.28:kit==Layer::Tanker?-.441:.13;
+        result.weapon={p(4)+barrel*offset,gun*Turn(0.,0.,1.387)};
+    }
+    return result;
 }
 }

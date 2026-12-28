@@ -194,7 +194,7 @@ bool FPatrolRuntime::AmbushStudy()
 
 bool FPatrolRuntime::AmbushCheck(APlayerController& PC)
 {
-    if (Studying()) return AmbushStudy();
+    if (Studying()) return TestRole==TEXT("Figures") ? FigureCheck() : AmbushStudy();
     if (TestRole==TEXT("Practice")) return PracticeCheck(PC);
     if (TestRole==TEXT("Squad") || TestRole==TEXT("Roles")) return SquadCheck(PC);
     // The test only drives normal clients. It has no server-side commands,
@@ -568,8 +568,11 @@ bool FPatrolRuntime::PracticeCheck(APlayerController& PC)
         Capture(TEXT("Practice-Pistol.png"));
     }
     Press(875,EKeys::LeftMouseButton);
-    // Keep walking through the reload, which slows the last step off the deck.
-    Press(879,EKeys::A,64);
+    // Hold the movement key through the reload until the driver steps off
+    // the deck, then release it in the air. Give landing a fixed deadline.
+    if (T==879) TestKey(PC,EKeys::A,true);
+    if (T>879 && T<=989 && (Soldier().support!=Support::Deck || T==989) && PC.IsInputKeyDown(EKeys::A))
+        TestKey(PC,EKeys::A,false);
     Press(899,EKeys::R);
     if (T==918) Expect(Soldier().task==Task::Reload && Soldier().rounds==6,TEXT("R reloads pistol without restart"));
     if (T==1026) Expect(Soldier().support==Support::Ground && War.BesideTrack(Tank,War.units[Player().Man()].p),

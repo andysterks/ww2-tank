@@ -69,7 +69,7 @@ std::vector<Vec> RouteTo(const Match& m,Vec start,Vec end)
         if (remaining<left) { best=here; left=remaining; }
         if (remaining<1.1 && Segment(m,p,end)) break;
         // Prefer a forest approach to running down the middle of the road.
-        const double risk=RoadDistance(p.x,p.y)<2.8 ? .56 : 0.;
+        const double risk=ShoulderDistance(p.x,p.y)<2.8 ? .56 : 0.;
         for (int dx=-1;dx<=1;++dx) for (int dy=-1;dy<=1;++dy)
         {
             const int next=here+dx+dy*width;

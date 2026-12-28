@@ -10,7 +10,7 @@ namespace Patrol::Art
 Mesh Equipment(Ambush::Kit item);
 struct Handling
 {
-    double aim=0., stride=0., yaw=0., pitch=0., kick=0., time=0.;
+    double aim=0., phase=0., yaw=0., pitch=0., kick=0., time=0.;
 };
 Pose Carry(const Ambush::Foot& body,const Handling& motion);
 Mesh Operate(const Ambush::Foot& body,const Handling& motion,const Pose& gear);

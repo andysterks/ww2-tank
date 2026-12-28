@@ -54,9 +54,26 @@ struct Random
 };
 
 constexpr double MinX = -112, MaxX = 200, MinY = -40, MaxY = 152;
+// Metres per shoulder, metres/second on foot, then velocity response rates.
+// The server can still host 0.7.1 rooms while that build is in the Store.
+// Its WebAssembly instance is private to one room. Native clients always
+// use the current rules and cannot negotiate a different set mid-match.
+struct TravelRules
+{
+    double shoulder=.3048;
+    double walk=2.35, sprint=4.25, crouch=1.46, crawl=.64;
+    double accelerate=5.4, brake=9., air=1.55;
+};
+#if defined(__wasm__)
+inline TravelRules GroundTravel{};
+#else
+inline constexpr TravelRules GroundTravel{};
+#endif
 double Bend(double x);
 double Crossing(double y);
 double RoadDistance(double x, double y);
+// Keep wheel ruts and road navigation on their original centre lines.
+inline double ShoulderDistance(double x, double y) { return RoadDistance(x,y)-GroundTravel.shoulder; }
 double Height(double x, double y);
 inline Vec Surface(double x, double y) { return {x, y, Height(x, y)}; }
 

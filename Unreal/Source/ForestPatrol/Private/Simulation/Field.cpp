@@ -31,20 +31,20 @@ static double Ridges(double x, double y)
 double Height(double x, double y)
 {
     const double d = RoadDistance(x, y);
-    const double rough = Smooth(2.1, 7.8, d);
+    const double rough = Smooth(2.1, 7.8, d-GroundTravel.shoulder);
     double ridges = Ridges(x,y);
     // The road was graded across the hillside. Keep its climbs, crests and
     // ruts, but ease the sideways tilt between the tracks. Fade the cut into
     // the surrounding bank so either shoulder can be crossed at any angle.
-    if (d < 6.4)
+    if (d < 6.4+GroundTravel.shoulder)
     {
         const double cx = Clamp(x,-35.,123.);
         const double dx = x-cx, dy = y-Bend(x)-46.;
         const double r = std::sqrt(dx*dx+dy*dy);
         const double k = 46./std::max(1.,r);
         const double u = cx+dx*k;
-        const double blend = .73*(1.-Smooth(2.,6.4,std::abs(r-46.)));
-        const double cut = .62*(1.-Smooth(1.35,5.7,std::abs(x-Crossing(y))))*(1.-Smooth(40.,46.,std::abs(dy)));
+        const double blend = .73*(1.-Smooth(2.,6.4,std::abs(r-46.)-GroundTravel.shoulder));
+        const double cut = .62*(1.-Smooth(1.35,5.7,std::abs(x-Crossing(y))-GroundTravel.shoulder))*(1.-Smooth(40.,46.,std::abs(dy)));
         ridges += (Ridges(u,46.+dy*k+Bend(u))-ridges)*blend;
         ridges += (Ridges(Crossing(y),y)-ridges)*cut;
     }
@@ -148,6 +148,27 @@ void Field::Generate()
                 Add(kind, px, py, random.Range(0., 2. * Pi), scale);
             }
         }
+    }
+
+    // Shift the already generated verge, preserving the forest seed, prop
+    // order and the shooting range. Re-index collision after moving bases.
+    if (GroundTravel.shoulder<=0.) return;
+    for (auto& cell:cells) cell.clear();
+    for (int i=0; i<int(objects.size()); ++i)
+    {
+        auto& object=objects[i];
+        auto& p=object.base;
+        const double d=RoadDistance(p.x,p.y);
+        if (d<10. && object.kind!=Kind::Cottage && object.kind!=Kind::Target)
+        {
+            constexpr double h=.01;
+            const Vec normal{(RoadDistance(p.x+h,p.y)-RoadDistance(p.x-h,p.y))/(2.*h),
+                             (RoadDistance(p.x,p.y+h)-RoadDistance(p.x,p.y-h))/(2.*h)};
+            const double shift=GroundTravel.shoulder*(1.-Smooth(6.5,10.,d));
+            const Vec edge=p+normal*(shift/std::max(.5,normal.FlatSq()));
+            p=Surface(edge.x,edge.y);
+        }
+        cells[Row(p.y)*Cols+Col(p.x)].push_back(i);
     }
 }
 

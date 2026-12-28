@@ -98,7 +98,7 @@ void FPatrolRuntime::Reset()
     Scenery.Reset(Land);
     Order = {};
     FootInput={};
-    StanceEye=AimBlend=Stride=StepsAt=KickTime=LostTime=TurnLag=LiftLag=0.;
+    StanceEye=AimBlend=Stride=GaitPhase=StepsAt=KickTime=LostTime=TurnLag=LiftLag=0.;
     Footfalls=0;
     for (double& Distance:OtherSteps) Distance=0.;
     Exerted=Gripping=false;
@@ -877,7 +877,7 @@ void FPatrolRuntime::Frame(APlayerController& PC, float Seconds)
         else if (!War.Outside() || War.mg.Busy()) Zoom=1.;
     }
     if (War.Finished()) DeathTime+=Dt;
-    Camera(Dt);
+    if (!AmbushChecking || TestRole!=TEXT("Figures")) Camera(Dt);
     if (Page==EPanel::Game && !Roam.Active && !OnFoot() && !Servicing() && !MovingSeat() && !Shifting() && !Out()) TraceSight();
     const bool Infantry=ViewingFoot() && Page==EPanel::Game;
     Scenery.Opposition(Land,War,Tank,Mode==EPatrolView::Commander && !Servicing(),Dt,Infantry?EyeMan():Servicing()?-2:-1,

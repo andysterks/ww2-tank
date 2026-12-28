@@ -14,6 +14,7 @@
 /Content/Developers/
 # Bake.py regenerates these assets. Editor import data contains local paths.
 /Content/Patrol/*.uasset
+/Content/Patrol/Characters/
 /Content/__ExternalActors__/
 /Content/__ExternalObjects__/
 __pycache__/

@@ -23,7 +23,7 @@ Vec Nest(const Match& m,Vec center,Vec watch,double radius,Vec avoid)
         for (int g=FirstGun;g<FirstGun+GunCount;++g)
             if ((p-m.war.units[g].p).FlatSq()<Square(2.45)) nearGun=true;
         if (nearGun) continue;
-        const double shoulder=RoadDistance(p.x,p.y);
+        const double shoulder=ShoulderDistance(p.x,p.y);
         double cost=(p-center).Length()*.39+std::max(0.,4.5-shoulder)*1.9;
         if (m.land.Trace(p+eye,watch).hit) cost+=17.;
         for (double side:{-1.,1.})

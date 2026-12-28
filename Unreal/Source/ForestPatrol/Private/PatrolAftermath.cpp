@@ -97,7 +97,7 @@ void FPatrolRuntime::AftermathInput(APlayerController& PC,double Dt)
             Body.task=Task::None;
         Roam.Accumulated-=Step;
     }
-    if (Body.travel-StepsAt>(Body.running?.892:Body.stance==Stance::Stand?.714:.513))
+    if (Body.travel-StepsAt>Body.StepLength())
     {
         StepsAt=Body.travel;
         Sound.Walk(++Footfalls,Body.velocity.Length(),Man.p,0.);

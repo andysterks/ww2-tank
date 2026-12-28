@@ -86,39 +86,60 @@ void Scene::Opposition(const Field& Land, const Battle& War, const Sherman& Tank
     // The hinged door is mounted on the turret. Look through the glass
     // without drawing the observer's own face or visor in front of the lens.
     const FTransform Ring=Transform({{RingX,0,TurretBase},Tank.gun.bearing});
-    const double Swing=Smooth(0.,.68,War.hatch)*2.59;
+    const double Swing=Smooth(0.,.68,War.hatch)*3.018;
     const FTransform Hinge=Transform({{-.331,.749,CupolaHinge},0.,0.,Swing})*Ring;
     Lid->UpdateInstanceTransform(0,Hinge,false,true,true);
     Lid->SetVisibility(!ObserverView || War.Outside());
+    CrewTime+=Dt;
     const double Amount=War.mg.Raised();
     const double Traverse=Tank.gun.bearing+Amount*Wrap(War.mg.bearing-Tank.gun.bearing);
-    const Vec Mount=H.Inverse(War.mg.Pivot(Tank)-H.position);
     const double Pitch=Amount*War.mg.elevation;
-    const Vec Kick=Direction(Traverse,Pitch)*RoofRecoil;
-    Pedestal->UpdateInstanceTransform(0,Transform({Mount,Traverse}),false,true,true);
-    Receiver->UpdateInstanceTransform(0,Transform({Mount-Kick,Traverse,Pitch}),false,true,true);
-    // Keep the stowed gun out of the six protected vision blocks.
+    const Vec Centre=Vec{RingX,0.,CupolaHeight}+Direction(Tank.gun.bearing)*CupolaPivot.x+
+        Direction(Tank.gun.bearing).Right()*CupolaPivot.y;
+    const FTransform Seat=Transform({Centre,Traverse});
+    const Vec Mount=Art::Human::Cradle(Amount,Pitch,0.).p;
+    const Vec GunPosition=Art::Human::Cradle(Amount,Pitch,RoofRecoil).p;
+    Pedestal->UpdateInstanceTransform(0,Transform({Mount})*Seat,false,true,true);
+    Receiver->UpdateInstanceTransform(0,Transform({GunPosition,0.,Pitch})*Seat,false,true,true);
+    // The first-person station has its own protected view through the blocks.
     Receiver->SetVisibility(!ObserverView || War.Outside());
     Pedestal->SetVisibility(!ObserverView || War.Outside());
-    RoofRecoil=std::max(0.,RoofRecoil-Dt*.28);
-    const bool Up=War.commanderAlive && War.hatch>.47 && !ObserverView;
-    Lookout->SetVisibility(Up);
+    const bool Up=War.commanderAlive && War.hatch>.31 && !ObserverView;
     const bool Down=!War.commanderAlive && War.hatch>.57 && FallStyle!=RocketStrike;
-    if (Down)
+    const bool Skinned=HasUniforms();
+    if (Down) Collapse=std::max(0.,Collapse)+Dt;
+    else Collapse=-1.;
+    if (Skinned && (Up || (Down && !ObserverView)))
+        Dress(Station,Art::Human::Commander(War.hatch,Amount,Pitch,RoofRecoil,CrewTime,Collapse,FallStyle),Seat*Hull);
+    else Station.Hide();
+    RoofRecoil=std::max(0.,RoofRecoil-Dt*.28);
+    Lookout->SetVisibility(Up && !Skinned);
+    if (Up && !Skinned)
+    {
+        const Vec Eyes=H.Inverse(War.CommanderEye(Tank)-H.position);
+        Lookout->UpdateInstanceTransform(0,Transform({Eyes-Vec{0,0,.598},Traverse}),false,true,true);
+    }
+    if (Down && !Skinned)
     {
         if (!FallenLookout) FallenLookout=Procedural(Art::SurfaceType::Paint,false);
-        if (Collapse<1.04)
-        {
-            Collapse=std::max(0.,Collapse)+Dt;
-            DrawMesh(FallenLookout,Art::FallenObserver(Collapse,FallStyle));
-        }
+        if (Collapse<1.04+Dt) DrawMesh(FallenLookout,Art::FallenObserver(Collapse,FallStyle));
         const Vec Pivot{CupolaPivot.x,CupolaPivot.y,CupolaHeight-TurretBase-.028};
         FallenLookout->SetWorldTransform(Transform({Pivot})*Top);
     }
-    else Collapse=-1.;
-    if (FallenLookout) FallenLookout->SetVisibility(Down && !ObserverView);
+    if (FallenLookout) FallenLookout->SetVisibility(Down && !ObserverView && !Skinned);
     const bool Fix=War.mechanic && Operator!=-2;
-    if (Fix)
+    if (Fix && Skinned)
+    {
+        const double D=Smooth(0.,DoorSeconds,std::abs(War.door));
+        Enemy Man;
+        Man.kind=Unit::Rocket;
+        Man.working=Man.player=Man.tanker=true;
+        Man.p=War.servicePoint*(1.-D)+H.Point({1.62,-.56,1.56})*D+Vec{0.,0.,1.09*std::sin(D*Pi)};
+        Man.aim=H.yaw-War.mechanic*Pi*.5;
+        Mechanic.Motion.Advance(Man,nullptr,Man.p,0,Dt);
+        Dress(Mechanic,Art::Human::Infantry(Man,0,nullptr,Mechanic.Motion),Transform({Man.p,Man.aim}));
+    }
+    else if (Fix)
     {
         if (!Repairman)
         {
@@ -133,12 +154,8 @@ void Scene::Opposition(const Field& Land, const Battle& War, const Sherman& Tank
         Repairman->SetWorldTransform(Transform({Pos+Vec{0.,0.,.503+1.09*std::sin(D*Pi)},
             H.yaw-War.mechanic*Pi*.5,-.217+.075*std::sin(War.repair*8.16)}));
     }
-    if (Repairman) Repairman->SetVisibility(Fix);
-    if (Up)
-    {
-        const Vec Eyes=H.Inverse(War.CommanderEye(Tank)-H.position);
-        Lookout->UpdateInstanceTransform(0,Transform({Eyes-Vec{0,0,.598},Traverse}),false,true,true);
-    }
+    else Mechanic.Hide();
+    if (Repairman) Repairman->SetVisibility(Fix && !Skinned);
     if (Tank.gun.inFlight) Shots[0].Visit(Tank.gun.projectile);
     bool UpdateFallen=false;
     for (int Id=0; Id<MaxEnemies; ++Id)
@@ -158,6 +175,23 @@ void Scene::Opposition(const Field& Land, const Battle& War, const Sherman& Tank
         }
         const Vec Sight=Operator>=0 ? War.units[Operator].p : Tank.hull.position;
         const bool Visible=Id<War.count && Id!=Operator && Id!=Gun && (E.p-Sight).FlatSq()<Square(158.);
+        // Drive third-person poses from the same replicated actors as the
+        // local game. Clear a pooled figure when its seat or life changes.
+        if (Skinned) for (int I=0;I<2;++I)
+        {
+            auto& Soldier=Troops[Id][I];
+            const bool Present=E.kind==Unit::Rocket ? (E.members&(1<<I))!=0 :
+                FieldGun(E.kind) && E.members && E.fallen[I].cause==Fall::None;
+            if (!Visible || !E.Up() || !Present)
+            {
+                Soldier.Hide();
+                continue;
+            }
+            const auto* Foot=Raid && E.player && Id<Ambush::Capacity ? &Raid->feet[Id] : nullptr;
+            const Vec Base=E.Soldier(I);
+            Soldier.Motion.Advance(E,Foot,Base,Id*2+I,Dt);
+            Dress(Soldier,Art::Human::Infantry(E,I,Foot,Soldier.Motion),Transform({Base,E.aim}));
+        }
         // A single world can now run both mission sets. The same index can
         // refer to a Panzer, a soldier or a field gun in the next match.
         if (D.Built && D.Last.kind!=E.kind && Id<War.count)
@@ -177,7 +211,7 @@ void Scene::Opposition(const Field& Land, const Battle& War, const Sherman& Tank
         }
         if (!D.Built)
         {
-            for (int I=0; I<Art::EnemyParts; ++I)
+            if (!Skinned || E.kind!=Unit::Rocket) for (int I=0; I<Art::EnemyParts; ++I)
                 D.Pieces[I]=Batch(Art::EnemyShape(E.kind,Art::Layer(I)),Art::SurfaceType::Paint,false,164.);
             D.Built=true;
         }
@@ -209,10 +243,10 @@ void Scene::Opposition(const Field& Land, const Battle& War, const Sherman& Tank
             Last.rifle!=E.rifle || Last.prone!=E.prone || Last.lean!=E.lean || Last.working!=E.working;
         if (Changed)
         {
-            Art::Assemble(E,D.Rig);
+            Art::Assemble(E,D.Rig,!Skinned);
             D.Held=Held;
             const bool Glasses=Held==Ambush::Kit::Glasses;
-            if (Glasses || Held==Ambush::Kit::MP40)
+            if (!Skinned && (Glasses || Held==Ambush::Kit::MP40))
             {
                 using L=Art::Layer;
                 D.Rig[int(L::Loader)].swap(D.Rig[int(Glasses?L::Binoculars:L::Scout)]);
@@ -245,11 +279,26 @@ void Scene::Opposition(const Field& Land, const Battle& War, const Sherman& Tank
         D.Last=E;
         D.Visible=true;
     }
-    for (auto& Person:FallenCrew) UpdateFallen|=Person.Advance(Dt);
+    for (int32 I=0;I<FallenCrew.Num();++I)
+    {
+        auto& Person=FallenCrew[I];
+        const bool Changed=Person.Advance(Dt);
+        UpdateFallen|=Changed;
+        if (Skinned)
+        {
+            if (I>=FallenViews.Num()) FallenViews.AddDefaulted();
+            if (Changed || !FallenViews[I].Shown)
+                Dress(FallenViews[I],Person.BodyPose(),FTransform(Cm(Person.Location())));
+        }
+    }
     if (UpdateFallen)
     {
         Art::Mesh Remains;
-        for (const auto& Person:FallenCrew) Person.Draw(Remains);
+        for (const auto& Person:FallenCrew)
+        {
+            if (Skinned) Person.DrawGround(Remains);
+            else Person.Draw(Remains);
+        }
         DrawMesh(FallenMesh,Remains);
     }
 }

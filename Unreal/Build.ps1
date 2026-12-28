@@ -1,5 +1,5 @@
 param(
-    [ValidateSet("Editor", "Assets", "Play", "Package", "Test", "Check", "Verify", "Preview", "AmbushPreview", "StationPreview", "BattleCheck", "CrewCheck", "HostedCheck", "AmbushCheck", "SquadCheck", "RoleCheck", "Zip")]
+    [ValidateSet("Editor", "Assets", "Play", "Package", "Test", "Check", "Verify", "Preview", "AmbushPreview", "StationPreview", "BattleCheck", "CrewCheck", "HostedCheck", "AmbushCheck", "SquadCheck", "RoleCheck", "FigureCheck", "Zip")]
     [string] $Task = "Editor",
     [string] $EngineRoot = $env:UE_59_ROOT,
     [string] $Python = "python",
@@ -52,8 +52,13 @@ if ($Task -eq "HostedCheck") {
     & (Join-Path $PSScriptRoot "Tests\Hosted.ps1") -Archive $Archive
     return
 }
-if ($Task -in "AmbushCheck","SquadCheck","RoleCheck") {
-    $Role = if ($Task -eq "SquadCheck") { "Squad" } elseif ($Task -eq "RoleCheck") { "Roles" } else { "Practice" }
+if ($Task -in "AmbushCheck","SquadCheck","RoleCheck","FigureCheck") {
+    $Role = switch ($Task) {
+        "SquadCheck" { "Squad" }
+        "RoleCheck" { "Roles" }
+        "FigureCheck" { "Figures" }
+        default { "Practice" }
+    }
     $Executable = Join-Path $Archive "Windows\ForestPatrol\Binaries\Win64\ForestPatrol-Win64-Shipping.exe"
     $CheckHome = Join-Path $PSScriptRoot "Saved\Ambush$Role"
     $Report = Join-Path $CheckHome "Saved\PatrolAmbushCheck.txt"
@@ -143,6 +148,28 @@ if ($Task -eq "Assets" -or ($RequiredAssets | Where-Object {
         if (-not (Test-Path -LiteralPath "$PSScriptRoot\Content\Patrol\$RequiredAsset.uasset")) {
             throw "Asset import is missing $RequiredAsset."
         }
+    }
+}
+$CharacterFolder = Join-Path $PSScriptRoot "Content\Patrol\Characters"
+$CharacterAssets = @("SK_Otto", "SK_Commander") | ForEach-Object {
+    "$_\SkeletalMeshes\$_.uasset"
+    "$_\SkeletalMeshes\$($_)_Skeleton.uasset"
+}
+$CharacterAssets += @('T_Grain', 'T_Weft', 'T_Jack', 'T_Otto', 'M_Cloth', 'M_Duck', 'M_Hide', 'M_Iron',
+    'M_Coat', 'M_Brass', 'M_Glass', 'M_Eye', 'M_Jack', 'M_Otto', 'M_Rubber', 'M_Stitch') |
+    ForEach-Object { "$_.uasset" }
+$CharacterSource = @(Get-ChildItem -LiteralPath "$PSScriptRoot\Design\Characters" -File |
+    Where-Object { $_.Extension -in '.png','.glb' })
+$CharacterSource += Get-Item -LiteralPath "$PSScriptRoot\Tools\BakeCharacters.py"
+$NewestSource = ($CharacterSource | Sort-Object LastWriteTimeUtc -Descending | Select-Object -First 1).LastWriteTimeUtc
+if ($Task -eq "Assets" -or ($CharacterAssets | Where-Object {
+    $Asset = Get-Item -LiteralPath (Join-Path $CharacterFolder $_) -ErrorAction SilentlyContinue
+    -not $Asset -or $Asset.LastWriteTimeUtc -lt $NewestSource
+})) {
+    & "$Bin\UnrealEditor-Cmd.exe" $Project -run=pythonscript "-script=$PSScriptRoot\Tools\BakeCharacters.py" -unattended -nop4 -nosplash -nullrhi -corelimit=4 -nosound -stdout -FullStdOutLogOutput
+    Confirm-PatrolCommand "Character meshes"
+    foreach ($Name in $CharacterAssets) {
+        if (-not (Test-Path -LiteralPath (Join-Path $CharacterFolder $Name))) { throw "Missing character asset $Name." }
     }
 }
 if ($Task -eq "Check") {

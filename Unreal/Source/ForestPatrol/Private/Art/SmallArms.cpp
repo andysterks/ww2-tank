@@ -332,7 +332,7 @@ Pose Carry(const Ambush::Foot& b,const Handling& h)
     const double motion=Clamp(b.velocity.Length()/3.2);
     const double lower=b.running ? motion : 0.;
     const double blend=1.-h.aim;
-    const double phase=h.stride*(b.running?3.55:4.83);
+    const double phase=h.phase;
     const double t=b.Busy()?Clamp(1.-b.remaining/b.Duration()):0.;
     const double lowering=b.task==Task::Equip ? 1.-Smooth(.05,.97,t) :
         b.task==Task::Leave ? 1.-Smooth(.15,1.,t) : b.task==Task::Mount ? Smooth(.03,.75,t) : 0.;

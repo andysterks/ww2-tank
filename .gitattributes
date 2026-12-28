@@ -3,6 +3,7 @@
 *.cjs text eol=lf
 *.conf text eol=lf
 *.uasset binary
+*.glb binary
 *.ico binary
 *.wav binary
 *.pub text eol=lf

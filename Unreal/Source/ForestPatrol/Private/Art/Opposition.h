@@ -12,5 +12,5 @@ constexpr int EnemyParts=int(Layer::Count);
 using Formation=std::array<std::vector<Pose>,EnemyParts>;
 Mesh EnemyShape(Patrol::Unit kind, Layer piece);
 Mesh TankerPart(Layer piece);
-void Assemble(const Enemy& unit, Formation& parts);
+void Assemble(const Enemy& unit, Formation& parts,bool includePeople=true);
 }

@@ -186,11 +186,12 @@ void March()
     r.game.Command(1,s.revision,Action::Posture,{0});
     auto& man=r.war.units[0];
     man.p=Route(31.);
+    const double before=f.travel;
     Input cmd;
     cmd.sprint=true;
     cmd.forward=1.;
     for (int n=0;n<28;++n) { r.game.Move(1,s.revision,cmd); r.Tick(4); }
-    CHECK(f.running && f.travel>3.8 && f.breath<1. && (man.p-p).FlatSq()>1.);
+    CHECK(f.running && f.travel-before>3.65 && f.travel-before<4.06 && f.breath<1. && (man.p-p).FlatSq()>1.);
     r.Tick(150);
     CHECK(!f.running && f.velocity.Length()<.01);
     r.game.Command(1,s.revision,Action::Posture,{2});
@@ -332,6 +333,43 @@ void Strikes()
     r.Tick(1);
     CHECK(s.result==Result::Destroyed && !s.Count(false,true) && s.people[2].next<0);
     r.SnapshotTest(2);
+}
+
+void FootPace()
+{
+    using namespace Patrol::Ambush;
+    Field world;
+    Battle battle;
+    Sherman tank;
+    tank.Place(Route(-24.));
+    const auto measure=[&](Stance stance,Input motion,int ticks=200)
+    {
+        Enemy man;
+        man.p=Route(0.);
+        Foot foot;
+        foot.stance=stance;
+        foot.kit=Kit::Rifle;
+        for (int i=0;i<ticks;++i) Walk(world,battle,tank,man,foot,motion,Step);
+        return foot;
+    };
+    Input go{1.};
+    CHECK(std::abs(measure(Stance::Stand,go).velocity.Length()-2.35)<.01);
+    CHECK(std::abs(measure(Stance::Crouch,go).velocity.Length()-1.46)<.01);
+    CHECK(std::abs(measure(Stance::Prone,go).velocity.Length()-.64)<.01);
+    go.sprint=true;
+    const auto runner=measure(Stance::Stand,go);
+    const auto early=measure(Stance::Stand,go,10);
+    CHECK(early.velocity.x>1.6 && early.velocity.x<2. && early.travel<.13);
+    CHECK(std::abs(runner.velocity.x-4.25)<.01);
+    go.side=1.;
+    CHECK(std::abs(measure(Stance::Stand,go).travel-runner.travel)<.001);
+    auto stop=runner;
+    Enemy man;
+    man.p=Route(9.);
+    for (int i=0;i<70;++i) Walk(world,battle,tank,man,stop,{},Step);
+    CHECK(stop.travel-runner.travel>.40 && stop.travel-runner.travel<.51 && stop.velocity.Length()<.01);
+    std::printf("Infantry: %.2f m/s sprint, %.2f m first 2 s, %.2f m braking.\n",
+        runner.velocity.x,runner.travel,stop.travel-runner.travel);
 }
 
 void CrouchSprint()
@@ -557,11 +595,13 @@ void RouteTest()
         int next=int(StartRoad),hits=0;
         const bool mined=seed==731;
         if (mined) {s.used=1;s.mines[0]={Route(22.,1.2),true,0.};}
-        int brakes=0;
+        int brakes=0,gateStart=-1,gateEnd=-1;
         while (!s.Finished())
         {
             auto& h=r.tank.hull;
             const Vec p=h.position;
+            if (gateStart<0 && RoadAt(p)>=TrailX) gateStart=s.ticks;
+            if (gateEnd<0 && RoadAt(p)>=246.+46.*Pi-TrailX) gateEnd=s.ticks;
             while (next<int(FinishRoad) && (Lane(next)-p).FlatSq()<Square(5.)) ++next;
             const Vec v=Lane(next)-p;
             const double steering=Clamp((Wrap(std::atan2(v.y,v.x)-h.yaw)-.14*h.yawRate)*4.7,-1.,1.);
@@ -586,6 +626,26 @@ void RouteTest()
         std::printf("Ambush route %d: %.2f s, %d impacts, %.1f m, repair %.2f s. Guns at %.0f and %.0f m.\n",
             seed,s.ticks*Step,hits,r.tank.hull.distance,brakes*Step,road,r.war.units[FirstGun+1].road);
         CHECK(s.result==Result::Reached && !hits && s.Seconds()>15);
+        // The footpath is narrow but continuous. A defender who starts as
+        // the Sherman passes the entrance should beat it to the far side.
+        if (seed==1104)
+        {
+            Enemy walker;
+            walker.p=Route(TrailX);
+            Foot foot;
+            foot.kit=Kit::Launcher;
+            Input run{1.,0.,Pi*.5};
+            run.sprint=true;
+            int ticks=0;
+            while (walker.p.y<Route(TrailX).y+92. && ticks<4500)
+            {
+                Walk(r.world,r.war,r.tank,walker,foot,run,Step);
+                ++ticks;
+            }
+            CHECK(ticks<4500 && foot.travel>=92. && gateStart>=0 && gateEnd>gateStart+ticks);
+            std::printf("Forest shortcut: launcher %.2f s, Sherman loop %.2f s.\n",
+                ticks*Step,(gateEnd-gateStart)*Step);
+        }
         // This route gets a mechanic in place during the five-second
         // quiet period, then spends five seconds working on the track.
         CHECK(!mined || (brakes>=999 && brakes<=1001));
@@ -658,6 +718,7 @@ void All()
     Strikes();
     Bailout();
     DirectRocket();
+    FootPace();
     CrouchSprint();
     Mantle();
     LightGun();

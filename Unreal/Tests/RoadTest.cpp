@@ -7,6 +7,7 @@
 #include "Art/Fallen.h"
 #include "Art/Impact.h"
 #include "Art/AmbushArt.h"
+#include "Art/CharacterPose.h"
 #include <cstdio>
 
 using namespace Patrol;
@@ -17,6 +18,99 @@ static int failed = 0;
 static void Run(Field& field, Sherman& tank, int ticks, Driver input, Gunner gun = {})
 {
     for (int i = 0; i < ticks; ++i) tank.Tick(field, {input, gun});
+}
+
+static void CharacterChecks()
+{
+    using namespace Patrol::Art::Human;
+    using namespace Patrol::Ambush;
+    const auto unit=[](const Basis& b)
+    {
+        return std::abs(b.x.Length()-1.)<1.e-6 && std::abs(b.y.Length()-1.)<1.e-6 &&
+            std::abs(b.z.Length()-1.)<1.e-6 && Cross(b.x,b.y).Dot(b.z)>.99999;
+    };
+    const auto connected=[&](const Patrol::Art::Human::Pose& p)
+    {
+        if (!unit(p.spine.r) || !unit(p.head.r) || !unit(p.neck.r)) return false;
+        for (int i=0;i<2;++i)
+        {
+            const auto& l=p.limb[i];
+            const Vec wrist=l.hand.Point({-.084,i?.024:-.024,-.019});
+            if (std::abs((l.arm.p-l.elbow.p).Length()-.306)>.0001 ||
+                std::abs((l.elbow.p-wrist).Length()-.271)>.004 ||
+                std::abs((l.knee.p-l.boot.p).Length()-.421)>.004) return false;
+            if (!unit(l.elbow.r) || !unit(l.knee.r) || !unit(l.boot.r) || !unit(l.hand.r)) return false;
+            if (p.american) for (const auto& finger:l.fingers) if (!unit(finger.r)) return false;
+        }
+        return true;
+    };
+    Sherman tank;
+    tank.Place();
+    RoofGun mg;
+    mg.state=MountState::Manned;
+    tank.gun.bearing=.613;
+    const Vec axis=Direction(tank.gun.bearing);
+    const Vec center=Vec{RingX,0.,CupolaHeight}+axis*CupolaPivot.x+axis.Right()*CupolaPivot.y;
+    bool latch=true,alignment=true,anatomy=true;
+    for (int a=0;a<=30;++a)
+    {
+        mg.elevation=MGDepression+(MGElevation-MGDepression)*(a/30.);
+        mg.bearing=-Pi+a*.31;
+        const auto standing=Commander(1.,1.,mg.elevation,0.,a*.071,-1.,0);
+        const auto sight=Turn(mg.bearing);
+        const auto mount=Cradle(1.,mg.elevation,0.);
+        const auto world=[&](Vec v){ return tank.hull.Point(center+sight.Apply(v)); };
+        alignment&=(world(standing.Eyes())-mg.Eye(tank)).Length()<.0001;
+        alignment&=(world(mount.Point({1.222,0.,0.}))-mg.Muzzle(tank)).Length()<.0001;
+        for (double recoil:{0.,.013})
+        {
+            const auto operatorPose=Commander(1.,1.,mg.elevation,recoil,a*.08,-1.,0);
+            const auto receiver=Cradle(1.,mg.elevation,recoil);
+            for (int i=0;i<2;++i)
+            {
+                const Vec hand=receiver.Point({-.356,i?.091:-.091,-.028});
+                latch&=(operatorPose.limb[i].hand.p-hand).Length()<.0001;
+            }
+            anatomy&=connected(operatorPose);
+        }
+    }
+    CHECK(latch && alignment && anatomy);
+    bool collar=true,travel=true;
+    for (int n=0;n<=144;++n)
+    {
+        const double amt=Smooth(.02,.95,n/144.);
+        const auto p=Commander(1.,amt,.11*amt,0.,n/60.,-1.,0);
+        collar&=std::abs((p.head.p-p.spine.Point({.004,0.,.544})).Length()-.124)<.0001;
+        travel&=connected(p) && Cradle(amt,0.,0.).p.FlatSq()>Square(.59);
+    }
+    CHECK(collar && travel);
+    Enemy man;
+    man.kind=Unit::Rocket;
+    man.player=true;
+    man.members=man.hp=1;
+    Foot foot;
+    foot.ads=1.;
+    bool grip=true,stance=true;
+    for (int k=0;k<=int(Kit::Glasses);++k)
+    {
+        foot.kit=Kit(k);
+        man.tanker=foot.kit==Kit::Pistol || foot.kit==Kit::Thompson;
+        man.rifle=foot.kit!=Kit::Launcher;
+        Motion motion;
+        for (int n=0;n<200;++n)
+        {
+            man.prone=n>=80 && n<140;
+            man.intent=n>=30 && n<150 ? Maneuver::Crouched : Maneuver::Hold;
+            motion.Advance(man,&foot,man.p,1,1./60.);
+            const auto p=Infantry(man,0,&foot,motion);
+            grip&=connected(p) && (p.launcher==(foot.kit==Kit::Launcher));
+            if (n==20) stance&=std::abs(p.Eyes().z-EyeStand)<.088;
+            if (n==73) stance&=std::abs(p.Eyes().z-EyeCrouch)<.088;
+            if (n==129) stance&=std::abs(p.Eyes().z-EyeProne)<.07 && p.limb[0].knee.p.z>0.;
+            if (n==199) stance&=motion.low==0. && motion.crawl==0.;
+        }
+    }
+    CHECK(grip && stance);
 }
 
 static void Drive()
@@ -129,7 +223,7 @@ static void Gunnery()
     std::printf("Range: %zu objects, %zu targets. First shot at %.0f m, miss %.3f m.\n",
         field.objects.size(), field.targets.size(), center.x, (tank.gun.projectile - center).Length());
     std::printf("Shared forest ID %u\n",field.LayoutId());
-    CHECK(field.LayoutId()==2307142139u);
+    CHECK(field.LayoutId()==4036440004u);
     CHECK(tank.gun.hits == 1 && field.objects[first].broken);
     CHECK(tank.gun.shots == 1 && tank.gun.recoil > .31 && tank.hull.pitch.value > pitch);
     Run(field, tank, 460, {}, aim);
@@ -210,6 +304,35 @@ static void Landmarks()
         if (!model.hard.vertices.empty()) CHECK(Valid(model.hard));
         if (!model.foliage.vertices.empty()) CHECK(Valid(model.foliage));
     }
+    // Both sides gained exactly one foot. The planted verge, graded dirt,
+    // physics index and painted road must stay aligned with the same curve.
+    CHECK(std::abs(GroundTravel.shoulder-.3048)<1.e-8);
+    for (double side : {-1.,1.})
+    {
+        const auto centre=Route(12.);
+        CHECK(std::abs(ShoulderDistance(centre.x,centre.y+side*2.4048)-2.1)<1.e-6);
+        const auto bend=Route(170.,side*2.4048);
+        CHECK(std::abs(ShoulderDistance(bend.x,bend.y)-2.1)<1.e-6);
+    }
+    std::vector<Vec> grass,flowers,stones;
+    Art::CoverPositions(grass,flowers,stones);
+    const auto clear=[](Vec p){return RoadDistance(p.x,p.y)>2.39+.3048;};
+    CHECK(!grass.empty() && std::all_of(grass.begin(),grass.end(),clear));
+    CHECK(!flowers.empty() && std::all_of(flowers.begin(),flowers.end(),clear));
+    bool indexed=true;
+    int fences=0;
+    for (int i=0;i<int(field.objects.size());++i)
+    {
+        const auto& prop=field.objects[i];
+        const Vec pos=prop.base;
+        bool found=false;
+        field.Nearby(pos,.001,[&](int id,const Prop&){found|=id==i;});
+        indexed&=found;
+        if (prop.kind!=Kind::Fence) continue;
+        ++fences;
+        CHECK(std::abs(RoadDistance(pos.x,pos.y)-(pos.y>Bend(pos.x)?3.88:4.15)-.3048)<.01);
+    }
+    CHECK(indexed && fences>10);
     CHECK(Valid(Art::Wires(field)));
     CHECK(Valid(Art::GrassTuft(2)));
     CHECK(Valid(Art::Pebbles(1)));
@@ -1347,6 +1470,7 @@ int main()
             CHECK(std::abs(mount.Move(10.,0.,1./hz,true,vertical,true)-1.344)<1.e-8);
         }
     }
+    CharacterChecks();
     RoofGunChecks();
     ArmorArt();
     CrewProtection();

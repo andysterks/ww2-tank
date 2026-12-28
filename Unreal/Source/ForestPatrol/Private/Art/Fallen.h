@@ -1,5 +1,6 @@
 #pragma once
 #include "Art/Opposition.h"
+#include "Art/CharacterPose.h"
 
 namespace Patrol::Art
 {
@@ -11,6 +12,8 @@ public:
     void Start(const Casualty& loss, uint32_t seed, const Field* land=nullptr,Layer clothing=Layer::Count);
     bool Advance(double seconds);
     void Draw(Mesh& mesh) const;
+    void DrawGround(Mesh& mesh) const;
+    Human::Pose BodyPose() const;
     bool Resting() const { return time+1.e-9>=Casualty::Duration; }
     Vec Location() const { return points[0].p; }
 private:

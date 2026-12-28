@@ -221,7 +221,7 @@ Mesh TankerPart(Layer piece)
 
 void Wheels(const Enemy& e, Formation& rig, Pose root);
 
-void Assemble(const Enemy& e, Formation& rig)
+void Assemble(const Enemy& e, Formation& rig,bool includePeople)
 {
     for (auto& part:rig) part.clear();
     auto add=[&](Layer id,Pose p) { rig[int(id)].push_back(p); };
@@ -244,7 +244,7 @@ void Assemble(const Enemy& e, Formation& rig)
         add(Layer::Barrel,{socket-Vec{0,0,wreck?.345:0.},e.aim,wreck ? -.261 : e.elevation});
         if (!gun) return;
     }
-    if (wreck) return;
+    if (wreck || !includePeople) return;
     if (gun && !e.members) return;
     for (int i=0;i<2;++i)
     {
