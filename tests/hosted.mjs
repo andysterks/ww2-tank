@@ -52,7 +52,7 @@ function state(message) {
     requests: [...b.subarray(9, 12)].map((n) => n - 1),
     revision: b.readUInt16LE(12),
     round: b.readUInt16LE(14),
-    mission: b[16],
+    mission: b[16] + 1, // Snapshot::Number(c.mission, 1, 2) encodes the offset from Contact.
     view: b[17],
     underway: b[18],
     distance: b.readFloatLE(43),
@@ -78,7 +78,7 @@ function state(message) {
 }
 
 test(
-  'Windows hosted server and browser game coexist in the deployment bundle',
+  'Windows co-op rooms and the download page work together in the standalone deployment bundle',
   { timeout: 55000 },
   async (t) => {
     const reserve = createServer().listen(0, '127.0.0.1')
@@ -104,7 +104,9 @@ test(
     })
     await once(child.stdout, 'data', { signal: AbortSignal.timeout(10000) })
     const health = await fetch('http://127.0.0.1:' + port + '/healthz').then((r) => r.json())
+    assert.equal(health.platform, 'windows')
     assert.equal(health.windows, version)
+    assert.equal(health.protocol, undefined)
     const native = { headers: { 'X-Forest-Patrol': 'windows' } }
     async function open() {
       const ws = new WebSocket(base + '/patrol', native)
@@ -165,6 +167,7 @@ test(
       for (const [path, options] of [
         ['/patrol', { origin }],
         ['/ws', native],
+        ['/ws', { origin }],
         ['/ws', { origin: 'https://other.invalid' }],
       ]) {
         const ws = new WebSocket(base + path, options)
@@ -214,8 +217,12 @@ test(
         a.send(command(v, 0, 1))
         const traded = await c.frame((s) => s.seats[0] === 1)
         assert.deepEqual(traded.seats, [1, 0, 2])
+        assert.equal(traded.mission, 2)
+        // Older clients can still send the former First Contact toggle.
         a.send(command(traded.revision, 2))
-        const patrol = await a.frame((s) => s.mission === 1)
+        const patrol = await a.frame((s) => s.serial > traded.serial + 1)
+        assert.equal(patrol.mission, 2)
+        assert.equal(patrol.revision, traded.revision)
         a.send(command(patrol.revision, 3))
         const over = await a.frame((s) => s.view === 1)
         a.send(command(over.revision, 4))
@@ -288,16 +295,14 @@ test(
       await b.leave()
       await a.leave()
     })
-    await t.test('room cap, browser health during capacity, invalid values and slot cleanup', async () => {
+    await t.test('room cap, downloads at capacity, invalid values and slot cleanup', async () => {
       const privateRooms = []
       for (let i = 0; i < 4; i++) privateRooms.push(await enter())
       assert.equal(new Set(privateRooms.map((c) => c.code)).size, 4)
       await denied(hello(), 4)
-      const ws = new WebSocket(base + '/ws', { origin })
-      await once(ws, 'open')
-      ws.send(JSON.stringify({ version: health.protocol, type: 'create', tank: 'sherman' }))
-      assert.equal(JSON.parse((await once(ws, 'message'))[0]).type, 'welcome')
-      ws.close()
+      const response = await fetch('http://127.0.0.1:' + port + '/')
+      assert.equal(response.status, 200)
+      assert.match(await response.text(), /Download for Windows/)
       const [a, ...rest] = privateRooms
       const finished = once(a.ws, 'close')
       a.send(motion(a.initial.revision, Number.NaN))

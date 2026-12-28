@@ -195,7 +195,7 @@ bool FPatrolRuntime::AmbushStudy()
 bool FPatrolRuntime::AmbushCheck(APlayerController& PC)
 {
     if (Studying()) return TestRole==TEXT("Figures") ? FigureCheck() : AmbushStudy();
-    if (TestRole==TEXT("Practice")) return PracticeCheck(PC);
+    if (TestRole==TEXT("Modes") || (AdminBuild && TestRole==TEXT("Practice"))) return PracticeCheck(PC);
     if (TestRole==TEXT("Squad") || TestRole==TEXT("Roles")) return SquadCheck(PC);
     // The test only drives normal clients. It has no server-side commands,
     // coordinate overrides or privileged API, even on the loopback server.
@@ -220,7 +220,7 @@ bool FPatrolRuntime::AmbushCheck(APlayerController& PC)
     if (!TestStep)
     {
         if (++TestTicks<16) return true;
-        if (!Index) Activate(PC,3);
+        if (!Index) { Activate(PC,0); Activate(PC,1); }
         else
         {
             FParse::Value(FCommandLine::Get(),TEXT("PatrolInvite="),JoinText);
@@ -345,7 +345,7 @@ bool FPatrolRuntime::AmbushCheck(APlayerController& PC)
             Image(1024,true,TEXT("Ambush-Takeover.png"));
             Tap(EKeys::F,2048,T>12.35);
         }
-        if (T>15.8 && Raid.Count(false)==1)
+        if (T>15.8 && Raid.Count(false)==1 && (Tank.gun.shots>=(Duo?1:2) || T>20.))
         {
             Expect((TestFlags&3564)==3564 && Tank.gun.shots>=(Duo?1:2),
                 TEXT("survivor takes over the 75 mm and fires"));
@@ -472,7 +472,81 @@ bool FPatrolRuntime::PracticeCheck(APlayerController& PC)
     {
         if (T==At || T==At+Frames) TestKey(PC,Key,T==At);
     };
-    Press(18,EKeys::Enter);
+    if (T==12)
+    {
+        const auto Home=Buttons();
+        Expect(Page==EPanel::Home && Home.Num()==(AdminBuild?5:4) &&
+            Home[0].Label==TEXT("Ambush") && Home[1].Label==TEXT("Forest Patrol") &&
+            Home[2].Label==TEXT("Join crew") && Home.Last().Label==TEXT("Exit game") &&
+            (!AdminBuild || Home[3].Label==TEXT("Training")),TEXT("home choices match the distribution"));
+        Capture(AdminBuild?TEXT("Admin-Home.png"):TEXT("Desktop-Home.png"));
+    }
+    if (!AdminBuild)
+    {
+        if (T==17)
+        {
+            Play(Mission::Range);
+            Play(Mission::Contact);
+            StartPractice();
+            Expect(Page==EPanel::Home && !Drill,TEXT("cannot enter a training mission in public play"));
+        }
+        Press(20,EKeys::Down);
+        Press(24,EKeys::Enter);
+        if (T==29)
+        {
+            Expect(Page==EPanel::PatrolMenu && Buttons().Num()==4,TEXT("solo, online and LAN patrol"));
+            Capture(TEXT("Desktop-Patrol.png"));
+        }
+        Press(33,EKeys::Enter);
+        if (T==39)
+        {
+            Expect(Page==EPanel::Game && Mission==Mission::Patrol && War.count==7 && !Drill,TEXT("full patrol from home"));
+            GoHome(PC);
+        }
+        Press(45,EKeys::Enter);
+        if (T==50)
+        {
+            Expect(Page==EPanel::AmbushMenu && Buttons().Num()==3,TEXT("computer and online ambush"));
+            Capture(TEXT("Desktop-Ambush.png"));
+        }
+        Press(55,EKeys::Enter);
+        Press(60,EKeys::Enter);
+        Press(65,EKeys::F7);
+        if (T==70)
+        {
+            Expect(Page==EPanel::Game && Mission==Mission::Ambush && Bots && Raid.Briefing() &&
+                Player().Defender(),TEXT("F7 cannot leave the computer match for a drill"));
+            GoHome(PC);
+            Activate(PC,2);
+            Expect(Page==EPanel::Join,TEXT("one join screen for both game modes"));
+            Capture(TEXT("Desktop-Join.png"));
+        }
+        Press(76,EKeys::Escape);
+        if (T==80)
+        {
+            Expect(Page==EPanel::Home && Menu==2,TEXT("escape focuses Join crew again"));
+            TestReport(true,TEXT("public desktop modes complete"));
+            return false;
+        }
+        return true;
+    }
+    if (T==18)
+    {
+        Activate(PC,3);
+        Expect(Page==EPanel::Training && Buttons().Num()==5,TEXT("local testing menu"));
+        Activate(PC,0);
+        Expect(Page==EPanel::Game && Mission==Mission::Contact && War.count==1,TEXT("First Contact"));
+        GoHome(PC);
+        Activate(PC,3);
+        Activate(PC,1);
+        Expect(Page==EPanel::Game && Mission==Mission::Range && !War.Active(),TEXT("practice range"));
+        GoHome(PC);
+        Activate(PC,3);
+        Activate(PC,3);
+        Expect(Drill && !Bots && Drill->crewRole==0 && War.damage,TEXT("direct track repair drill"));
+        GoHome(PC);
+        Activate(PC,3);
+    }
     Press(25,EKeys::Down);
     Press(30,EKeys::Down);
     if (T==36) Capture(TEXT("Practice-Menu.png"));

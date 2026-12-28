@@ -28,11 +28,12 @@ void FPatrolRuntime::Start()
     Sound.Start(Owner);
     auto* GI=Owner.GetGameInstance<UPatrolInstance>();
     Muted=GI->Silent;
-    Checking = FParse::Param(FCommandLine::Get(),TEXT("PatrolCheck"));
-    CombatChecking=FParse::Param(FCommandLine::Get(),TEXT("PatrolBattleCheck"));
-    FParse::Value(FCommandLine::Get(),TEXT("PatrolCrewCheck="),TestRole);
-    if (FParse::Param(FCommandLine::Get(),TEXT("unattended")) &&
-        FString(FCommandLine::Get()).Contains(TEXT("-MULTIHOME=127.0.0.1")))
+    const bool Automated=FParse::Param(FCommandLine::Get(),TEXT("unattended")) &&
+        FParse::Param(FCommandLine::Get(),TEXT("RenderOffscreen"));
+    Checking=(AdminBuild || Automated) && FParse::Param(FCommandLine::Get(),TEXT("PatrolCheck"));
+    CombatChecking=(AdminBuild || Automated) && FParse::Param(FCommandLine::Get(),TEXT("PatrolBattleCheck"));
+    if (Automated) FParse::Value(FCommandLine::Get(),TEXT("PatrolCrewCheck="),TestRole);
+    if (Automated && FString(FCommandLine::Get()).Contains(TEXT("-MULTIHOME=127.0.0.1")))
     {
         int32 Requested=0;
         if (FParse::Value(FCommandLine::Get(),TEXT("PatrolLocalPort="),Requested) && Requested>=1024 && Requested<=65535)
@@ -836,7 +837,7 @@ void FPatrolRuntime::Frame(APlayerController& PC, float Seconds)
     }
     else
 #endif
-    if (Drill && !Bots && PC.WasInputKeyJustPressed(EKeys::F7)) StartPractice(true,true);
+    if (AdminBuild && Drill && !Bots && PC.WasInputKeyJustPressed(EKeys::F7)) StartPractice(true,true);
     else if (Drill && (PC.WasInputKeyJustPressed(EKeys::F5) || PC.WasInputKeyJustPressed(EKeys::F6) ||
                   (!Bots && Out() && !Paused && PC.WasInputKeyJustPressed(EKeys::Enter))))
         StartPractice(!PC.WasInputKeyJustPressed(EKeys::F6));

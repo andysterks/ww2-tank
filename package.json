@@ -1,18 +1,15 @@
 {
   "name": "ardennes",
   "version": "0.1.0",
-  "description": "Ardennes Forest Patrol. A 3D tank skirmish with solo play, platoon co-op and shared Sherman crews.",
+  "description": "Forest Patrol for Windows. Private Ambush and Forest Patrol rooms and the desktop download page.",
   "scripts": {
     "test": "node --test tests/*.test.mjs",
-    "build": "tsc && vite build && node tools/build-server.mjs",
+    "build": "tsc && node tools/build-server.mjs",
     "start": "node dist/server.cjs",
-    "dev": "vite",
-    "test:browser": "node tests/browser.mjs",
-    "test:coop": "node tests/coop-browser.mjs",
-    "test:crew": "node tests/crew-browser.mjs",
+    "dev": "npm run build && npm start",
     "test:hosted": "node --test tests/hosted.mjs tests/ambush.mjs",
-    "test:infantry": "node tests/infantry-browser.mjs",
-    "format": "prettier --write src server tests vite.config.ts index.html"
+    "test:release": "node tests/release.mjs",
+    "format": "prettier --write server tests tools/*.mjs"
   },
   "keywords": [],
   "author": "",
@@ -20,24 +17,14 @@
   "dependencies": {
     "@fontsource/barlow-condensed": "^5.3.1",
     "@fontsource/ibm-plex-mono": "^5.3.2",
-    "three": "^0.188.0",
     "ws": "^8.23.4"
   },
   "devDependencies": {
     "@types/node": "^24.19.5",
-    "@types/qrcode": "^1.5.6",
-    "@types/three": "^0.188.0",
     "@types/ws": "^8.18.2",
     "esbuild": "^0.28.2",
-    "jsqr": "^1.4.0",
-    "playwright-core": "^1.66.1",
-    "pngjs": "^7.0.0",
     "prettier": "^3.10.3",
-    "qrcode": "^1.5.4",
-    "qrcode-terminal": "^0.12.0",
-    "typescript": "^7.1.2",
-    "vite": "^8.4.6",
-    "vite-plugin-singlefile": "^2.3.4"
+    "typescript": "^7.1.2"
   },
   "private": true
 }

@@ -1,6 +1,6 @@
 # Ardennes · Forest Patrol
 
-This Windows 64-bit Unreal Engine 5.9 playtest includes solo tank missions, offline infantry and crew practice, online co-op and first-person Ambush for two to six players. Regular co-op also supports direct LAN sessions. The browser game has separate rooms.
+This Windows 64-bit Unreal Engine 5.9 game has two modes. Play **Ambush** on either side with computer teammates or against friends. In **Forest Patrol**, clear seven enemy positions solo or share a Sherman online or over LAN.
 
 The [Microsoft Store packaging guide](Store/README.md) covers the separate Windows Store build and its update path.
 
@@ -8,15 +8,14 @@ The [Microsoft Store packaging guide](Store/README.md) covers the separate Windo
 
 [Get the launcher](https://github.com/andysterks/ww2-tank/releases/latest/download/ForestPatrol-Launcher.exe), review the [playtest terms](Playtest.txt) and select **Install and play**. Open the launcher every time you play. It checks for a newer signed game package on GitHub, installs a new version when available and keeps a previous build. Updates download the full Windows ZIP. A failed check offers the installed copy. Launching a portable ZIP directly skips updates. Unreal Editor is only needed for development. The launcher and game executables do not have a Windows publisher certificate.
 
-* **First Contact** starts on the road with one Panzer IV. In solo play press **3** to try the gun sight. Moving, shooting, marking a target or opening the hatch starts combat. The gun begins loaded with AP and pointed at the Panzer. Adjust your second shot for its movement. Impacts are loud inside the Sherman, so start at low volume.
-* **Forest Patrol** has seven positions on a loop with a logging road across the middle. Expect a Panzer IV, a Luchs, a Panther, a Tiger, two Panzerschreck teams and an 88 mm PaK 43. Follow the road past disabled vehicles. The brass diamond gives a rough direction to the next engagement or an active mark. The map shows known contacts and wrecks.
-* **Practice range** keeps the original six striped boards and HE practice ammunition. There is no opposition. The original standalone Phase 1 build, when available, is under `Builds\Phase1\Windows`.
+* **Ambush** pits one Sherman against infantry. Pick **Ambush vs computer** to play solo or **Create Ambush** for a private first-person match.
+* **Forest Patrol → Play solo** starts on the road facing a Panzer IV. Press **3** for the gun sight. Adjust the second shot for the enemy’s movement. There are seven positions on a loop with a logging road across the middle. Expect a Panzer IV, a Luchs, a Panther, a Tiger, two Panzerschreck teams and an 88 mm PaK 43. Follow the road past disabled vehicles. The brass diamond gives a rough direction to the next engagement or an active mark. The map shows known contacts and wrecks.
 
 The default window is 1600 × 900. **Alt + Enter** switches fullscreen. The renderer uses FXAA and extra samples at lower resolutions. Motion blur is disabled.
 
 ## Ambush
 
-**Solo mission → Ambush vs computer** puts you in a 3 vs 3 offline match. Choose a defender or a Sherman station. Two computer teammates fill the other jobs. Press **Enter** to skip the briefing. Defenders still have 15 seconds to deploy before the three-minute race. **F5** and **F6** keep your starting role when you retry or get a fresh layout.
+**Ambush → Ambush vs computer** puts you in a 3 vs 3 offline match. Choose a defender or a Sherman station. Two computer teammates fill the other jobs. Press **Enter** to skip the briefing. Defenders still have 15 seconds to deploy before the three-minute race. **F5** and **F6** keep your starting role when you retry or get a fresh layout.
 
 | Defender | Equipment and controls |
 | --- | --- |
@@ -36,25 +35,23 @@ Passing bullets and shells can suppress exposed crew and infantry. Repeated fire
 
 **On foot** you move at 2.35 m/s standing, 1.46 m/s crouching and 0.64 m/s prone before equipment and aiming penalties. Sprinting with a rifle tops out at 4.25 m/s. Acceleration takes a few steps and jumping carries your momentum. The road has an extra foot of usable space along either edge, including the gaps between log stacks. Infantry can still use the marked path across the switchback.
 
-**Play on your own** by choosing **Solo mission → Ambush practice**. Try the launcher, rifle, mines and nearby 50 mm Pak 38 against a moving Sherman. Press **V** to park or release it, **F5** to retry the same encounter and **F6** for a fresh layout. The tank opens its hatch and can run you over. It does not shoot back in practice. Press **F7** to switch to a driver or commander recovery drill. Try repairing a broken track or finishing on foot.
-
-**Play with friends** by choosing **Create Ambush**. Press **C** to copy the code. Everyone else chooses **Join crew** and pastes it with **Ctrl + V**. In the online lobby choose **1–3** for the Sherman, **4** for anti-tank, **5** for engineer or **6** for scout. With at least one player per side, select **Start Ambush**. Both sides get 30 seconds to study their own map. Defenders see their spawn points and two randomly placed, fixed Pak 38s. The crew sees the route, with the opposing positions hidden. Defenders then have 15 seconds to take cover, set mines or man a gun. Only then does the three-minute race begin. Press **N** to see the route and your current position.
+**Play with friends** by choosing **Ambush → Create Ambush**. Press **C** to copy the code. Everyone else chooses **Join crew** and pastes it with **Ctrl + V**. In the online lobby choose **1–3** for the Sherman, **4** for anti-tank, **5** for engineer or **6** for scout. With at least one player per side, select **Start Ambush**. Both sides get 30 seconds to study their own map. Defenders see their spawn points and two randomly placed, fixed Pak 38s. The crew sees the route, with the opposing positions hidden. Defenders then have 15 seconds to take cover, set mines or man a gun. Only then does the three-minute race begin. Press **N** to see the route and your current position.
 
 Both sides play in first person with one life each. Every surviving crew member must reach the checkpoint, riding or on foot. Press **Y** to get out when the tank is stopped or barely moving. The driver and gunner carry pistols and the commander carries a Thompson. If the Sherman blows up, crew still aboard die. Survivors outside can keep going. Use **2**, **3** and **4** to board from beside the tank or change stations. Clearing a fallen crew member takes 5.4 seconds, including the change. Climbing into a vacant seat takes 1.8 seconds. Survivors have 30 seconds to walk around with **WASD** or press **M** for results. This last walk is local and the score stays locked. [Read the full infantry controls and match rules](Design/Ambush.md).
 
 ## Form a co-op crew
 
-Use the same Windows map version as your friends. The server keeps the original 0.7.1 road available for older groups. The wider 0.8.0 layout has different cover and collision, so those versions cannot join each other's rooms.
+The Windows 0.8.0 and 0.9.0 releases share a map. The server keeps the original 0.7.1 road available for older groups. Groups on different roads cannot join each other. Online co-op rooms always use the seven-position patrol.
 
-1. Start the launcher on each Windows PC. The first player selects **Create online crew**.
+1. Start the launcher on each Windows PC. The first player selects **Forest Patrol → Create online crew**.
 2. Choose **Copy room code** or press **C**. Send the eight characters privately. Anyone who knows the code can take an open seat.
 3. Each teammate chooses **Join crew**, pastes with **Ctrl + V** and presses **Enter**.
 4. Click a seat or press **1**, **2** or **3**. Request a swap by selecting an occupied seat. The other player accepts with **Y** or by selecting the requesting player's seat. **N** declines or cancels.
-5. The host picks the mission and crew view. **Station views** gives each player their own optics and lets the commander open the hatch. **Overhead** puts everyone above the shared tank with independent orbits. Click **Start mission**.
+5. The host picks the crew view. **Station views** gives each player their own optics and lets the commander open the hatch. **Overhead** puts everyone above the shared tank with independent orbits. Click **Start mission**.
 
 The default order is driver, gunner, commander. When the commander is absent the gunner can mark. Only the host can restart or return the crew to the lobby. If the online host leaves, another player takes over. The server expires unattended rooms after ten minutes and closes an empty room immediately. The game uses a secure WebSocket on tanks.sterkowitz.com. No port forwarding is required.
 
-For a **LAN** session, use **Host LAN game** and **Copy invite**. **A** cycles local addresses. Teammates on the same network paste the entire invite under **Join crew**. The host computer runs the game on UDP port 7777 and must remain connected.
+For a **LAN** session, use **Forest Patrol → Host LAN game** and **Copy invite**. **A** cycles local addresses. Teammates on the same network paste the entire invite under **Join crew**. The host computer runs the game on UDP port 7777 and must remain connected.
 
 ## Controls
 
@@ -111,6 +108,18 @@ AP needs to strike an infantryman directly. HE fragmentation reaches around shru
 
 A broken track stops the tank in every Windows mode. Wait five seconds after the hit. Press **Y** to get out and hold **T** beside the damaged track for 5 uninterrupted seconds. Regular solo and co-op place the driver beside the damaged track. In Ambush any crew member can do the work. Releasing the tool, moving away or taking a hit interrupts repairs. Press **2** to board as driver. Engine damage limits power and a traverse fault slows the turret. The driver can fix these from inside while stopped by holding **T** for 14 seconds per module. Repairs never restore hull points.
 
+## Local admin build
+
+Run these commands from the Unreal directory. The Development build opens with an **ADMIN BUILD** label and a **Training** menu. Choose First Contact for a single Panzer, Practice range for stationary targets, Ambush practice for a non-firing opponent or Repair practice for a disabled Sherman. [Drill controls](Design/Ambush.md#local-admin-drills) include F7 to cycle roles.
+
+```powershell
+.\Build.ps1 Package -Admin
+.\Build.ps1 AmbushCheck -Admin
+.\Builds\Admin\Windows\ForestPatrol.exe
+```
+
+The admin build has no special online permissions. Its training missions stay local. The editor also includes these missions. The public Shipping game has no training menu or interactive training switch. Its unattended offscreen tests still run controlled scenarios. The zip and update signing steps reject Development builds.
+
 ## Build and check
 
 Install the Windows version of Unreal Engine 5.9, Visual Studio 2022 Build Tools with MSVC 14.44 for x64 and Windows SDK 10.0.22621.0 or a compatible newer SDK. Set `UE_59_ROOT` to the engine installation folder for a nonstandard location. Run these in PowerShell from this folder.
@@ -143,9 +152,9 @@ python -m pip install -r Tools/requirements.txt
 * **Check** tests the original driving range with controller events in the rendered editor build.
 * **Package** creates a Shipping build in `Builds\Phase4\Windows`. Use `-Archive` for a different parent directory and pass the same directory to package checks and **Zip**.
 * **Verify** checks the packaged range, including driving frame times. **BattleCheck** checks menus, camera controls, hatch risk, infantry casualties, tracer flight, armor damage, victory and defeat. Reports and screenshots are under `Saved\PackageCheck` and `Saved\BattleCheck`. The UHD runs use separate directories with a `4K` suffix.
-* **CrewCheck** runs separate packaged game processes on the same PC using loopback only. It checks a declined code, two-person overhead play, three independent stations, shared tank and infantry damage, hatch state, mission outcomes, reset and disconnect recovery. It does not validate a particular router or internet connection. Reports and screenshots are under `Saved\CrewCheck`. Run `.\Tests\Crew.ps1 -Archive .\Builds\Phase4 -Group Trio` to check that group alone.
+* **CrewCheck** runs separate packaged game processes on the same PC using loopback only. It checks a declined code, two-person overhead play, three independent stations, shared tank and infantry damage, hatch state, first position cleared, reset and disconnect recovery. It does not validate a particular router or internet connection. Reports and screenshots are under `Saved\CrewCheck`. Run `.\Tests\Crew.ps1 -Archive .\Builds\Phase4 -Group Trio` to check that group alone.
 * **HostedCheck** starts the standalone server and three packaged game processes. From the repository root run **npm ci**, **npm run build** and **npm run test:hosted** before this check. The build verifies and caches wasi-sdk 35 for x64 Linux or Windows. Set WASI_SDK_PATH for a local SDK. The public smoke test uses the real service and a fresh private code via **.\Tests\Hosted.ps1 -Archive .\Builds\Phase4 -Live**.
-* **AmbushCheck** tests the offline menu and practice controls, then opens private two- and six-client Ambush matches against the standalone server. It checks infantry controls, ordnance, seat changes, shared damage, host migration and lobby recovery. To run a private online check use `./Tests/Hosted.ps1 -Archive ./Builds/Phase4 -Live -AmbushPlayers 2` or replace `2` with `6`.
+* **AmbushCheck** tests the two public modes and blocked training entry points, then opens private two- and six-client Ambush matches against the standalone server. It checks infantry controls, ordnance, seat changes, shared damage, host migration and lobby recovery. To run a private online check use `./Tests/Hosted.ps1 -Archive ./Builds/Phase4 -Live -AmbushPlayers 2` or replace `2` with `6`.
 * **RoleCheck** tests the offline scout and engineer using real inputs, including the MP 40, suppression, spotting, calling off a transmission, the strike, the crater and mine recovery.
 * **AmbushPreview** records a 20-second editor demonstration of the infantry controls, seat transition and .50 tracers with game audio. This optional step needs the Python packages listed above.
 * **SquadCheck** runs the packaged offline game on both sides. It checks the briefing, infantry orders, AI fire, post-round movement, all three playable Sherman stations, driver commands, marked shots, spectator views and climbing between stations.

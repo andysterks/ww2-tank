@@ -11,7 +11,7 @@ class APlayerController;
 class IWebSocket;
 
 enum class EPatrolView : uint8 { Overhead, Driver, Gunner, Commander, Foot, Interior };
-enum class EPanel : uint8 { Home, Solo, AmbushRole, Join, Pending, Lobby, Game };
+enum class EPanel : uint8 { Home, AmbushMenu, PatrolMenu, Training, AmbushRole, Join, Pending, Lobby, Game };
 struct FPatrolButton
 {
     double X, Y, W, H;
@@ -22,6 +22,8 @@ struct FPatrolButton
 
 struct FPatrolRuntime
 {
+    // Training is local to editor and development builds. There is no shipping unlock.
+    static constexpr bool AdminBuild = !UE_BUILD_SHIPPING;
     explicit FPatrolRuntime(APatrolTank& InOwner) : Owner(InOwner), Scenery(InOwner) {}
     void Start();
     void Reset();

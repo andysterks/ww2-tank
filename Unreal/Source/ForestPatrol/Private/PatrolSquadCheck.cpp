@@ -37,7 +37,7 @@ bool FPatrolRuntime::SquadCheck(APlayerController& PC)
         {
             if (T>15) GoHome(PC);
             Activate(PC,0);
-            Activate(PC,3);
+            Activate(PC,0);
         }
         if (T==21) Capture(TEXT("Roles-Menu.png"));
         press(25,EKeys::Six);
@@ -146,9 +146,6 @@ bool FPatrolRuntime::SquadCheck(APlayerController& PC)
     }
     if (T==14) Capture(TEXT("Squad-Home.png"));
     press(18,EKeys::Enter);
-    press(25,EKeys::Down);
-    press(30,EKeys::Down);
-    press(35,EKeys::Down);
     if (T==39) Capture(TEXT("Squad-Menu.png"));
     press(43,EKeys::Enter);
     if (T==46)
@@ -375,10 +372,10 @@ bool FPatrolRuntime::SquadCheck(APlayerController& PC)
     {
         GoHome(PC);
         Activate(PC,0);
-        Activate(PC,3);
+        Activate(PC,0);
     }
     press(1499,EKeys::Escape);
-    if (T==1503) Expect(Page==EPanel::Solo && Menu==3,TEXT("back returns to Ambush vs computer"));
+    if (T==1503) Expect(Page==EPanel::AmbushMenu && Menu==0,TEXT("back returns to Ambush vs computer"));
     press(1504,EKeys::Enter);
     press(1509,EKeys::Two);
     press(1715,EKeys::Three);

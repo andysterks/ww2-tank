@@ -40,7 +40,7 @@ bool FPatrolRuntime::CrewCheck(APlayerController& PC)
         if (!GI->TestTravel)
         {
             GI->TestTravel=true;
-            if (LocalHost) HostRoom(PC);
+            if (LocalHost) { Activate(PC,1); Activate(PC,2); }
             else
             {
                 FString Copy;
@@ -195,15 +195,16 @@ bool FPatrolRuntime::CrewCheck(APlayerController& PC)
             Capture(TEXT("Crew-Combat.png"));
         }
     }
-    if (TestStep==2 && War.Finished())
+    if (TestStep==2 && War.count==7 && !War.units[0].Up())
     {
-        Expect(War.outcome==Outcome::Won,TEXT("shared win"));
+        Expect(War.mission==Mission::Patrol && War.Remaining()==6 && !War.Finished(),
+            TEXT("first position cleared on every machine with six left"));
         Expect(Tank.hull.position.x>.13 && Tank.hull.position.x<3.4,TEXT("driver moved and stopped, other pedals ignored"));
         Expect(Tank.gun.shots==2 && Tank.gun.hits==2,TEXT("two gunner shots and two hits"));
         Expect((TestFlags&32)!=0,TEXT("received designation"));
         if (!Duo) Expect((TestFlags&16384) && !War.Exposed() && War.commanderAlive,
             TEXT("commander opened hatch and returned to safety on all machines"));
-        Capture(TEXT("Crew-Debrief.png"));
+        Capture(TEXT("Crew-FirstPosition.png"));
         TestStamp=Now;
         TestStep=3;
     }
@@ -219,7 +220,6 @@ bool FPatrolRuntime::CrewCheck(APlayerController& PC)
         const double Delay=Now-TestStamp;
         if (Host && Delay>.6 && !(TestFlags&256))
         {
-            Submit(Action::ToggleMission);
             Submit(Action::ToggleView);
             Submit(Action::Choose,{1.});
             TestFlags|=256;

@@ -56,6 +56,7 @@ bool FPatrolRuntime::CheckCombat(APlayerController& PC)
     auto Tap=[&](int Frame,FKey Key) {
         if (TestTicks==Frame || TestTicks==Frame+1) TestKey(PC,Key,TestTicks==Frame);
     };
+    Tap(27,EKeys::Down);
     Tap(33,EKeys::Enter);
     Tap(46,EKeys::Enter);
     Tap(81,EKeys::Four);
@@ -72,8 +73,8 @@ bool FPatrolRuntime::CheckCombat(APlayerController& PC)
     Tap(464,EKeys::F);
     Tap(548,EKeys::R); // A stray reload key must leave the debrief intact.
     Tap(554,EKeys::Escape);
+    Tap(559,EKeys::Down);
     Tap(562,EKeys::Enter);
-    Tap(568,EKeys::Down);
     Tap(574,EKeys::Enter);
     Tap(585,EKeys::B);
     Tap(601,EKeys::N);
@@ -155,7 +156,12 @@ bool FPatrolRuntime::CheckCombat(APlayerController& PC)
             Expect(Page==EPanel::Home,TEXT("main menu"));
             Capture(TEXT("10-Title.png")); break;
         case 41:
-            Expect(Page==EPanel::Solo,TEXT("mission selection"));
+            Expect(Page==EPanel::PatrolMenu,TEXT("patrol selection"));
+            break;
+        case 50:
+            Expect(War.count==7 && War.mission==Mission::Patrol,TEXT("public solo patrol starts with all seven positions"));
+            // Isolated combat fixture checks victory and defeat at the first position.
+            Play(Mission::Contact);
             Capture(TEXT("11-Missions.png")); break;
         case 74:
             Expect(Page==EPanel::Game && War.count==1 && IsHit,TEXT("first enemy in the sights"));

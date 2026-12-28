@@ -1,7 +1,7 @@
 param(
     [ValidateSet("InitKey","Build","Test","Sign","CheckPublished")][string]$Task = "Build",
     [string]$Archive = (Join-Path $PSScriptRoot "..\Builds\Phase4"),
-    [string]$Version = "0.8.0"
+    [string]$Version = "0.9.0"
 )
 $ErrorActionPreference = 'Stop'
 $Public = Join-Path $PSScriptRoot "Release.pub"
@@ -40,9 +40,24 @@ if ($Task -eq "InitKey") {
 
 [void][IO.Directory]::CreateDirectory($Archive)
 $Archive = (Resolve-Path -LiteralPath $Archive).Path
+$GameZip = Join-Path $Archive 'ForestPatrol-Windows.zip'
+if ($Task -eq 'Sign' -or ($Task -eq 'Test' -and (Test-Path -LiteralPath $GameZip))) {
+    # Run the same distribution check before local signing and in the release workflow.
+    Add-Type -AssemblyName System.IO.Compression.FileSystem
+    $Package = [System.IO.Compression.ZipFile]::OpenRead($GameZip)
+    try {
+        $Binary = "Windows/ForestPatrol/Binaries/Win64/"
+        if (-not $Package.GetEntry($Binary + "ForestPatrol-Win64-Shipping.exe") -or
+            ($Binary + "ForestPatrol.exe") -in $Package.Entries.FullName) {
+            throw "Only the public Shipping build can be released. Check for a Development executable."
+        }
+    } finally {
+        $Package.Dispose()
+    }
+}
 if ($Task -eq "Sign") {
     if ($Version -cnotmatch '^(0|[1-9][0-9]{0,5})\.(0|[1-9][0-9]{0,5})\.(0|[1-9][0-9]{0,5})$') { throw "Use a three-part version." }
-    $Zip = Get-Item -LiteralPath "$Archive\ForestPatrol-Windows.zip"
+    $Zip = Get-Item -LiteralPath $GameZip
     if ($Zip.Length -lt 1MB -or $Zip.Length -gt 1GB) { throw "Unexpected game package size." }
     $Digest = (Get-FileHash -LiteralPath $Zip.FullName -Algorithm SHA256).Hash
     $Signer = New-PatrolSigner

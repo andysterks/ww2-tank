@@ -1041,7 +1041,14 @@ static void CrewTest()
     CHECK(team.LobbyAction(1,Action::Choose,0) && team.seats[0]==1 && team.seats[1]==0);
     CHECK(team.Valid() && !team.LobbyAction(1,Action::Start));
     CHECK(!team.LobbyAction(2,Action::ToggleMission) && !team.LobbyAction(2,Action::ToggleView));
-    CHECK(team.LobbyAction(0,Action::ToggleMission) && team.mission==Mission::Patrol);
+    const uint16_t beforeChoice=team.revision;
+    CHECK(!team.LobbyAction(0,Action::ToggleMission) && team.mission==Mission::Patrol);
+    CHECK(team.revision==beforeChoice);
+    Crew legacy=team;
+    legacy.mission=Mission::Contact;
+    CHECK(!legacy.Valid());
+    legacy.mission=Mission::Range;
+    CHECK(!legacy.Valid());
     CHECK(team.LobbyAction(0,Action::ToggleView) && team.view==TeamView::Overhead);
     const uint16_t stale=team.revision;
     CHECK(team.LobbyAction(0,Action::Start));
@@ -1072,6 +1079,10 @@ static void CrewTest()
     CHECK(copy.Decode(bytes,slot) && slot==2 && copy.serial==555);
     CHECK(copy.battle.units[4].kind==Unit::Panther && copy.battle.mark.id==5);
     CHECK(copy.Encode(slot)==bytes);
+    auto training=bytes;
+    training[16]=0; // First Contact on the old LAN wire.
+    CHECK(!copy.Decode(training,slot));
+    CHECK(copy.team.mission==Mission::Patrol && copy.Encode(slot)==bytes);
     // All rounds and all armor marks can be present in one baseline.
     frame.gun.inFlight=true;
     frame.battle.hatchOpen=true;

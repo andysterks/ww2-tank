@@ -28,20 +28,12 @@ jobs:
           cache: npm
       - name: Install pinned dependencies
         run: npm ci
-      - name: Test simulation, rooms and transport
+      - name: Test download page and Windows connection rules
         run: npm test
-      - name: Compile shared C++ battle simulation, browser game and Node server
+      - name: Build the desktop simulation, download page and multiplayer server
         run: npm run build
       - name: Test hosted Windows crews and game rules
         run: npm run test:hosted
-      - name: Exercise desktop and touch controls
-        run: npm run test:browser
-      - name: Verify AP accuracy and HE effects on desktop and touch
-        run: npm run test:infantry
-      - name: Verify invites and two-browser co-op
-        run: npm run test:coop
-      - name: Verify three crew stations in first person and overhead
-        run: npm run test:crew
       - name: Validate release package and bootstrap scripts
         run: |
           set -euo pipefail
@@ -51,7 +43,7 @@ jobs:
           tar -cf release.tar -C dist index.html index.html.gz server.cjs
           python3 tests/release.py
           node tests/release.mjs
-      - name: Save tested game
+      - name: Save tested desktop service
         if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

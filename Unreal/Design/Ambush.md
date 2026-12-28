@@ -2,7 +2,7 @@
 
 ## Play against the computer
 
-Choose **Solo mission → Ambush vs computer** in the Windows game. Both teams have three people with one life each. Your two computer teammates take the other positions. This mode runs offline.
+Choose **Ambush → Ambush vs computer** in the Windows game. Both teams have three people with one life each. Your two computer teammates take the other positions. This mode runs offline.
 
 ## Crew the Sherman
 
@@ -52,9 +52,9 @@ If the Sherman spots you, break sight and change position. Its crew checks the l
 
 If you die, the squad keeps fighting. Press **V** to follow another surviving teammate in first person. **Space** switches between normal speed and silent 4× playback. After both teammates fall you can watch the Sherman finish the run. You can still use **F5** or **F6** to start over.
 
-## Try it on your own
+## Local admin drills
 
-Choose **Solo mission → Ambush practice** in the [Windows game](https://tanks.sterkowitz.com/download). Start beside a 50 mm Pak 38 with a Sherman already on the approach. Its commander opens the hatch. The tank can crush you, stop for an exposed track repair and lose crew members. It will not shoot back. Use the same weapons, sights, stances, cover and damage rules as in a private match.
+Use the [admin build](../README.md#local-admin-build) and choose **Training → Ambush practice**. Start beside a 50 mm Pak 38 with a Sherman already on the approach. Its commander opens the hatch. The tank can crush you, stop for an exposed track repair and lose crew members. It will not shoot back. Use the same weapons, sights, stances, cover and damage rules as in a private match.
 
 | Practice key | What it does |
 | --- | --- |
@@ -67,11 +67,11 @@ Choose **Solo mission → Ambush practice** in the [Windows game](https://tanks.
 
 For a quick trial, park the Sherman, hold right click to shoulder the launcher and fire. Press **F5** and **F** to try the nearby Pak 38. Next try **2** for the rifle, lean out from cover and look for the commander above the hatch. To try a mine, stop the tank, get ahead of it on foot, switch to **3**, crouch and plant in the path of a track. Move clear before releasing the tank.
 
-To try a crew drill, press **F7**. You start near the finish with a broken track. Press **Y** to climb out, hold **T** by the damaged track, then press **2** to drive. You can also try the last stretch on foot. Press **F7** again to try the commander and the Thompson.
+To try a crew drill, press **F7** or select **Training → Repair practice** at home. You start near the finish with a broken track. Press **Y** to climb out, hold **T** by the damaged track, then press **2** to drive. You can also try the last stretch on foot. Press **F7** again to try the commander and the Thompson.
 
 ## Play against a friend
 
-1. Choose **Create Ambush**. Press **C** to copy the private room code. Friends choose **Join crew**, paste it with **Ctrl + V** and press **Enter**.
+1. Choose **Ambush → Create Ambush**. Press **C** to copy the private room code. Friends choose **Join crew**, paste it with **Ctrl + V** and press **Enter**.
 2. In the lobby, click a position or choose **1–3** for the Sherman and **4–6** for infantry. One to three people may join each side. The first two arrivals are assigned to opposite teams.
 3. The host selects **Start Ambush**. Both teams have 30 seconds to read separate maps. Defenders see their spawns and two randomly placed guns, which stay fixed throughout the round. The crew sees the route to the flags. Neither team sees the other side's starting positions.
 4. Defenders get 15 seconds to move, man a gun or plant mines while the crew waits. Weapons unlock when the full three-minute race starts. Follow the yellow road signs and slow down at the log barriers. Defenders can take the forest path to cut across the bend. Press **N** for the map.

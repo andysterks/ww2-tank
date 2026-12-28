@@ -106,13 +106,7 @@ bool Crew::LobbyAction(int slot, Action action, int option)
         return true;
     }
     if (underway) return false;
-    if (action==Action::ToggleMission && !slot)
-    {
-        mission=mission==Mission::Contact ? Mission::Patrol : Mission::Contact;
-        ++round;
-        Changed();
-        return true;
-    }
+    // Keep the old mission command number reserved. Network crews always patrol.
     if (action==Action::ToggleView && !slot)
     {
         view=view==TeamView::Stations ? TeamView::Overhead : TeamView::Stations;
@@ -140,7 +134,7 @@ bool Crew::LobbyAction(int slot, Action action, int option)
 
 bool Crew::Valid() const
 {
-    if (seats[0]<0 || (mission!=Mission::Contact && mission!=Mission::Patrol) || view>TeamView::Overhead) return false;
+    if (seats[0]<0 || mission!=Mission::Patrol || view>TeamView::Overhead) return false;
     for (int i=0;i<3;++i)
     {
         if (seats[i]<-1 || seats[i]>2 || requests[i]<-1 || requests[i]>2 || requests[i]==i) return false;

@@ -7,9 +7,10 @@ void FPatrolRuntime::StartPractice(bool Repeat,bool NextRole,bool WithSquad,int 
 {
     if (Online || Remote) return;
     const bool TeamGame=WithSquad || Bots.IsValid();
+    if (!TeamGame && !AdminBuild && !(AmbushChecking && TestRole==TEXT("Squad"))) return;
     const uint32 Seed=Repeat && Drill ? Drill->seed : FPlatformTime::Cycles();
     const int PreviousRole=Drill?Drill->crewRole:-1;
-    const int Role=WithSquad?Station:NextRole?(PreviousRole<0?0:PreviousRole==0?2:-1):PreviousRole;
+    const int Role=WithSquad?Station:NextRole?(PreviousRole<0?0:PreviousRole==0?2:-1):(Drill?PreviousRole:Station);
     Bots.Reset();
     Drill.Reset();
     Ambushing=true;

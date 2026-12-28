@@ -1,4 +1,4 @@
-"""Generate original surface masks and extract the project's existing sound effects.
+"""Generate original surface masks and stage the desktop sound effects.
 
 Run in ordinary Python with NumPy and Pillow. The resulting files are source
 for Bake.py, which runs inside Unreal. Neither script runs during play.
@@ -6,8 +6,6 @@ for Bake.py, which runs inside Unreal. Neither script runs during play.
 from pathlib import Path
 import math
 import random
-import re
-import wave
 
 import numpy as np
 from PIL import Image, ImageDraw
@@ -21,19 +19,8 @@ noise = np.random.default_rng(19441219)
 
 
 def sounds():
-    table = (PROJECT.parent / "src/cues.ts").read_text()
-    with wave.open(str(PROJECT.parent / "assets/soundbank.wav"), "rb") as bank:
-        hz = bank.getframerate()
-        for name in ("medium", "tracks", "servo", "case", "reload", "birds", "wind", "wood", "explosion", "bounce"):
-            entry = re.search(rf"\b{name}:\s*\[([\d.]+),\s*([\d.]+)", table)
-            start, duration = (float(x) for x in entry.groups())
-            bank.setpos(round(start * hz))
-            with wave.open(str(OUT / f"S_{name}.wav"), "wb") as clip:
-                clip.setparams(bank.getparams())
-                clip.writeframes(bank.readframes(round(duration * hz)))
-    for name in ("gun", "impact"):
-        (OUT / f"S_{name}.wav").write_bytes((PROJECT.parent / "assets" / f"{name}.wav").read_bytes())
-    for name in ("crash", "ring", "pull", "step1", "step2", "step3", "bolt", "report", "vault", "mp40", "siren",
+    for name in ("medium", "tracks", "servo", "case", "reload", "birds", "wind", "wood", "explosion", "bounce",
+                 "gun", "impact", "crash", "ring", "pull", "step1", "step2", "step3", "bolt", "report", "vault", "mp40", "siren",
                  "m2a", "m2b", "dirt1", "dirt2", "dirt3", "he",
                  "m1919a", "m1919b", "m1919c", "m1919d"):
         path = PROJECT / "Tools" / "Audio" / f"S_{name}.wav"

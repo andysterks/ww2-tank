@@ -61,10 +61,10 @@ void FOverlay::Buttons() const
             const bool Two=!B.Detail.IsEmpty();
             Label(B.Label,U,V-(Two?10.:0.),Two ? 19 : 16,Text);
             if (Two) Label(B.Detail,U,V+14,12,Sub);
-            if (Sim.Page==EPanel::Home && I==3)
+            if (Sim.Page==EPanel::Home && I<2)
             {
                 Rect(B.X,B.Y,4,B.H,Highlight?Dark:Gold);
-                Label(TEXT("P V P"),B.X+B.W-68,V-9,11,Highlight?Text:Gold,true,true);
+                Label(I==0?TEXT("3 MIN"):TEXT("CO-OP"),B.X+B.W-82,V-9,11,Highlight?Text:Gold,true,true);
             }
             if (Highlight)
             {
@@ -92,16 +92,21 @@ void FOverlay::Front() const
     }
     const double U=80.;
     const double Top=Y-304.;
-    Ring(U+21,Top,19.,Gold,1.46);
-    for (int I=0;I<5;++I)
-    {
-        const double A=Pi*(.5+.8*I), B=A+.8*Pi;
-        Line(U+21+15*std::cos(A),Top-15*std::sin(A),U+21+15*std::cos(B),Top-15*std::sin(B),Gold,1.8);
-    }
+    // The unit insignia is a small side profile of the Sherman.
+    Rect(U+2,Top-2,34,6,Gold);
+    Rect(U+10,Top-9,16,7,Gold);
+    Rect(U+21,Top-7,21,2,Gold);
+    Rect(U+15,Top-12,8,3,Gold);
+    Line(U+3,Top+5,U+7,Top+10,Gold,2.);
+    Line(U+7,Top+10,U+31,Top+10,Gold,2.);
+    Line(U+31,Top+10,U+35,Top+5,Gold,2.);
+    for (int I=0;I<4;++I) Rect(U+8+I*6.,Top+5,4,3,Gold);
     const bool Raid=Lobby && Sim.Ambushing;
-    Label(Raid?TEXT("PRIVATE MATCH    /    FIRST PERSON"):Lobby?TEXT("CREW ROSTER     /     CO-OP"):TEXT("BELGIUM     /     DECEMBER 1944"),U+60,Top,12,Gold,false,true);
+    Label(Raid?TEXT("PRIVATE MATCH    /    FIRST PERSON"):Lobby?TEXT("CREW ROSTER     /     CO-OP"):
+        Sim.AdminBuild?TEXT("ADMIN BUILD    /    LOCAL TESTING"):TEXT("BELGIUM     /     DECEMBER 1944"),U+60,Top,12,Gold,false,true);
     const TCHAR* PageTitle=Title?TEXT("ARDENNES"):Raid?TEXT("AMBUSH"):Lobby?TEXT("CREW LOBBY"):
-        Sim.Page==EPanel::Solo?TEXT("SOLO MISSION"):Sim.Page==EPanel::AmbushRole?TEXT("CHOOSE YOUR ROLE"):
+        Sim.Page==EPanel::AmbushMenu?TEXT("AMBUSH"):Sim.Page==EPanel::PatrolMenu?TEXT("FOREST PATROL"):
+        Sim.Page==EPanel::Training?TEXT("TRAINING"):Sim.Page==EPanel::AmbushRole?TEXT("CHOOSE YOUR ROLE"):
         Sim.Page==EPanel::Pending?TEXT("CONNECTING"):TEXT("JOIN CREW");
     Label(PageTitle,U-3,Y-(Title?225.:244.),Title?57:39,Ivory);
     if (Title)
@@ -111,10 +116,20 @@ void FOverlay::Front() const
         Label(Version,U+394,Y-160,15,Pale,true,true);
         Line(U,Y-114,U+438,Y-114,Color(.32f,.363f,.242f,.83f),1.);
     }
-    else if (Sim.Page==EPanel::Solo)
+    else if (Sim.Page==EPanel::AmbushMenu)
     {
-        Label(TEXT("Command a Sherman or defend the road on foot."),U,Y-176,13,Ivory);
-        Label(TEXT("Play offline. Press H for controls."),U,Y-148,13,Pale);
+        Label(TEXT("Reach the flags in three minutes or stop the Sherman."),U,Y-176,14,Ivory);
+        Label(TEXT("First person   /   One life per soldier"),U,Y-148,13,Pale);
+    }
+    else if (Sim.Page==EPanel::PatrolMenu)
+    {
+        Label(TEXT("Clear seven enemy positions in the Ardennes."),U,Y-176,14,Ivory);
+        Label(TEXT("Station views and overhead   /   Up to three crew"),U,Y-148,13,Pale);
+    }
+    else if (Sim.AdminBuild && Sim.Page==EPanel::Training)
+    {
+        Label(TEXT("Local scenarios for testing equipment and controls."),U,Y-176,14,Ivory);
+        Label(TEXT("F7 changes roles during Ambush and repair drills."),U,Y-148,13,Pale);
     }
     else if (Sim.Page==EPanel::AmbushRole)
     {
@@ -192,7 +207,7 @@ void FOverlay::Result() const
     Rect(0,0,W,H,Color(.002f,.006f,.005f,.52f));
     Rect(X-317,Y-209,634,418,Panel);
     Rect(X-317,Y-209,634,4,Win?Gold:Red);
-    Label(Sim.Mission==Patrol::Mission::Contact ? TEXT("01    /    FIRST CONTACT") : TEXT("02    /    FOREST PATROL"),X,Y-161,12,Gold,true,true);
+    Label(Sim.Mission==Patrol::Mission::Contact ? TEXT("FIRST CONTACT") : TEXT("FOREST PATROL"),X,Y-161,12,Gold,true,true);
     Label(Win?TEXT("MISSION COMPLETE"):TEXT("SHERMAN LOST"),X,Y-101,33,Ivory,true);
     const int32 Seconds=FMath::FloorToInt(Sim.War.elapsed);
     const FString Stats[]={FString::Printf(TEXT("%d / %d"),Sim.War.count-Sim.War.Remaining(),Sim.War.count),

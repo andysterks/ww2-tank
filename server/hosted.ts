@@ -11,8 +11,7 @@ export interface Hosted {
 }
 
 // The worker is the same standalone server bundle, with no additional files.
-// Bound the player count, per-socket rate, queues and worker memory separately
-// from the browser game so neither mode can occupy the other's seats.
+// Limit connections, per-socket rates, queued messages and worker memory on the shared host.
 export async function startHosted(file: string): Promise<Hosted> {
   const sockets = new Map<number, WebSocket>()
   const worker = new Worker(file, {
@@ -39,7 +38,7 @@ export async function startHosted(file: string): Promise<Hosted> {
     for (const ws of sockets.values()) ws.terminate()
     if (!closed) {
       closed = true
-      // Keep HTTP and existing browser games available on a worker failure.
+      // Keep downloads and the privacy page available on a worker failure.
       console.error('Windows co-op is unavailable.')
     }
   })

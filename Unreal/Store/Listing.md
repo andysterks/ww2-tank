@@ -12,7 +12,7 @@ Drive through a narrow viewport, line up the main gun or open the commander’s 
 
 On defense, choose an anti-tank rifleman, an engineer with mines or a scout with an MP 40, binoculars and one airstrike. Watch the road carefully. The bomb takes 22 seconds to arrive.
 
-Play Ambush on either side with computer teammates, rehearse on your own or bring two to six players into a private online match. For a different pace, take the Sherman on a forest patrol or practice on the firing range. Regular patrols offer overhead and first-person views.
+Play Ambush on either side with computer teammates or bring two to six players into a private online match. In Forest Patrol, clear seven enemy positions alone or with friends. Switch between individual crew stations and an overhead view in solo play, or choose a shared camera style in co-op.
 
 This Windows playtest uses a keyboard and mouse. Solo missions work offline. Online play requires an internet connection and compatible Windows game versions. The game includes wartime violence, blood, dismemberment and loud gunfire.
 
@@ -22,7 +22,6 @@ This Windows playtest uses a keyboard and mouse. Solo missions work offline. Onl
 - First-person Ambush for two to six players
 - Solo Ambush with two computer teammates on either side
 - Tank patrols in first-person and overhead views
-- Practice range and solo Ambush drills
 - Private online rooms with invite codes
 
 ## Search terms

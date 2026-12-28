@@ -54,14 +54,16 @@ try {
   assert.equal(status.revision, process.env.GITHUB_SHA || 'development')
   const web = await fetch(base + '/', { signal })
   assert.equal(web.headers.get('content-encoding'), 'gzip')
-  assert.match(await web.text(), /Forest Patrol/)
+  assert.equal(await web.text(), page)
+  assert.equal(status.platform, 'windows')
+  assert.equal(status.protocol, undefined)
+  assert.doesNotMatch(page, /browser game|<canvas|<script/i)
+  for (const path of ['/index.html', '/download/', '/?room=OLD']) {
+    assert.equal(await (await fetch(base + path, { signal })).text(), page)
+  }
   const ws = new WebSocket(base.replace('http', 'ws') + '/ws', { origin })
-  await once(ws, 'open', { signal })
-  ws.send(JSON.stringify({ type: 'create', tank: 'sherman', version: status.protocol }))
-  const [message] = await once(ws, 'message', { signal })
-  assert.equal(JSON.parse(message).type, 'welcome')
-  ws.close()
-  await once(ws, 'close', { signal })
+  const [error] = await once(ws, 'error', { signal })
+  assert.match(error.message, /403/)
   console.log('Standalone release passed HTTP and WebSocket checks.')
 } finally {
   if (child && child.exitCode === null) {

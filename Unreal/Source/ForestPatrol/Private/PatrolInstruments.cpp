@@ -261,7 +261,7 @@ void FOverlay::MissionHUD() const
     Compass();
     Rect(28,24,268,77,Ink);
     Rect(28,24,3,77,Gold);
-    Label(War.mission==Mission::Contact?TEXT("01   /   FIRST CONTACT"):TEXT("02   /   FOREST PATROL"),46,47,12,Gold,false,true);
+    Label(War.mission==Mission::Contact?TEXT("FIRST CONTACT"):TEXT("FOREST PATROL"),46,47,12,Gold,false,true);
     Label(FString::Printf(TEXT("%d / %d   DESTROYED"),War.count-War.Remaining(),War.count),46,78,18,Ivory);
     Rect(W-272,24,244,77,Ink);
     const TCHAR* Stations[]={TEXT("OVERHEAD"),TEXT("DRIVER"),TEXT("GUNNER"),TEXT("COMMANDER")};

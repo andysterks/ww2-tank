@@ -30,7 +30,7 @@ bool FPatrolRuntime::HostedCheck(APlayerController& PC)
     {
         if (++TestTicks==12) Capture(TEXT("Online-Menu.png"));
         if (TestTicks<20) return true;
-        if (Founder) Activate(PC,1);
+        if (Founder) { Activate(PC,1); Activate(PC,1); }
         else
         {
             FParse::Value(FCommandLine::Get(),TEXT("PatrolInvite="),JoinText);
@@ -59,7 +59,8 @@ bool FPatrolRuntime::HostedCheck(APlayerController& PC)
         }
         if (Page==EPanel::Game)
         {
-            Expect(Team.underway && Team.view==TeamView::Stations && int(Mode)==Slot+1,
+            Expect(Team.underway && Team.mission==Mission::Patrol && War.count==7 &&
+                Team.view==TeamView::Stations && int(Mode)==Slot+1,
                 TEXT("captain launched three first-person stations"));
             StepTo(3);
         }
@@ -146,7 +147,6 @@ bool FPatrolRuntime::HostedCheck(APlayerController& PC)
         if (Founder && Age>.55)
         {
             if (Team.view!=TeamView::Overhead) Activate(PC,2);
-            else if (Team.mission!=Mission::Patrol) Activate(PC,1);
             else Activate(PC,0);
             TestStamp=Now;
         }

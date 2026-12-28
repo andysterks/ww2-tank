@@ -4,10 +4,22 @@ param(
     [string] $EngineRoot = $env:UE_59_ROOT,
     [string] $Python = "python",
     [string] $Archive = (Join-Path $PSScriptRoot "Builds\Phase4"),
+    [switch] $Admin,
     [switch] $UHD
 )
 $ErrorActionPreference = "Stop"
 $Project = Join-Path $PSScriptRoot "ForestPatrol.uproject"
+
+if ($Admin -and -not $PSBoundParameters.ContainsKey("Archive")) {
+    $Archive = Join-Path $PSScriptRoot "Builds\Admin"
+}
+$BinaryPath = Join-Path $Archive "Windows\ForestPatrol\Binaries\Win64"
+$PublicExe = Join-Path $BinaryPath "ForestPatrol-Win64-Shipping.exe"
+$LocalExe = Join-Path $BinaryPath "ForestPatrol.exe"
+if ($Task -eq "Package" -and (($Admin -and (Test-Path -LiteralPath $PublicExe)) -or
+    (-not $Admin -and (Test-Path -LiteralPath $LocalExe)))) {
+    throw "Use separate archive directories for the public game and the local admin build."
+}
 
 function Confirm-PatrolCommand([string] $Name) {
     if ($LASTEXITCODE -ne 0) { throw "$Name exited with code $LASTEXITCODE" }
@@ -20,6 +32,9 @@ if ($Task -eq "Test") {
 }
 
 if ($Task -eq "Zip") {
+    if ($Admin -or (Test-Path -LiteralPath $LocalExe) -or -not (Test-Path -LiteralPath $PublicExe)) {
+        throw "Only a public Shipping build can be packaged for the updater."
+    }
     $GameFolder = Join-Path $Archive "Windows"
     if (-not (Test-Path -LiteralPath "$GameFolder\ForestPatrol.exe")) { throw "Create the Windows package first." }
     Copy-Item -LiteralPath "$PSScriptRoot\QuickStart.txt" -Destination "$GameFolder\Read me.txt" -Force
@@ -57,9 +72,9 @@ if ($Task -in "AmbushCheck","SquadCheck","RoleCheck","FigureCheck") {
         "SquadCheck" { "Squad" }
         "RoleCheck" { "Roles" }
         "FigureCheck" { "Figures" }
-        default { "Practice" }
+        default { if ($Admin) { "Practice" } else { "Modes" } }
     }
-    $Executable = Join-Path $Archive "Windows\ForestPatrol\Binaries\Win64\ForestPatrol-Win64-Shipping.exe"
+    $Executable = if ($Admin) { $LocalExe } else { $PublicExe }
     $CheckHome = Join-Path $PSScriptRoot "Saved\Ambush$Role"
     $Report = Join-Path $CheckHome "Saved\PatrolAmbushCheck.txt"
     $Options = '-PatrolAmbushCheck={1} -MULTIHOME=127.0.0.1 -UserDir="{0}" -RenderOffscreen -d3d11 -unattended -nop4 -nosplash -nosound -windowed -ResX=1440 -ResY=810 -ForceRes -NoVSync -corelimit=4 -UseFixedTimeStep -FPS=60' -f $CheckHome,$Role
@@ -75,7 +90,7 @@ if ($Task -in "AmbushCheck","SquadCheck","RoleCheck","FigureCheck") {
         -not (Select-String -LiteralPath $Report -Pattern '^PatrolAmbushCheck PASS' -Quiet)) {
         throw "Ambush $Role failed (exit $($Game.ExitCode)). Inspect $CheckHome."
     }
-    if ($Task -ne "AmbushCheck") { return }
+    if ($Admin -or $Task -ne "AmbushCheck") { return }
     foreach ($Count in 2,6) {
         & (Join-Path $PSScriptRoot "Tests\Hosted.ps1") -Archive $Archive -AmbushPlayers $Count
     }
@@ -228,8 +243,9 @@ if ($Task -eq "Play") {
     & "$Bin\UnrealEditor.exe" $Project -game -windowed -ResX=1600 -ResY=900 -nosplash
 }
 if ($Task -eq "Package") {
+    $Client = if ($Admin) { "Development" } else { "Shipping" }
     $Dependencies = Join-Path $EngineRoot 'Engine\Binaries\ThirdParty\AppLocalDependencies'
-    & "$Batch\RunUAT.bat" BuildCookRun "-project=$Project" -platform=Win64 -clientconfig=Shipping -noP4 -unattended -skipbuildeditor '-AdditionalCookerOptions=-corelimit=4' -utf8output -build -cook -stage -pak -iostore -compressed -package -archive "-archivedirectory=$Archive" "-applocaldirectory=$Dependencies" -nodebuginfo '-ubtargs=-NoUBA -MaxParallelActions=3'
+    & "$Batch\RunUAT.bat" BuildCookRun "-project=$Project" -platform=Win64 "-clientconfig=$Client" -noP4 -unattended -skipbuildeditor '-AdditionalCookerOptions=-corelimit=4' -utf8output -build -cook -stage -pak -iostore -compressed -package -archive "-archivedirectory=$Archive" "-applocaldirectory=$Dependencies" -nodebuginfo '-ubtargs=-NoUBA -MaxParallelActions=3'
     Confirm-PatrolCommand "Packaging"
     if (-not (Test-Path -LiteralPath "$Archive\Windows\ForestPatrol.exe")) { throw "The Windows package was not created." }
     foreach ($Runtime in 'vcruntime140.dll','vcruntime140_1.dll','msvcp140.dll') {
@@ -237,5 +253,7 @@ if ($Task -eq "Package") {
             throw "The Windows package needs the local C++ runtime file $Runtime."
         }
     }
+    $Expected = if ($Admin) { $LocalExe } else { $PublicExe }
+    if (-not (Test-Path -LiteralPath $Expected)) { throw "Missing $Client binary at $Expected" }
     Write-Output "Launch $Archive\Windows\ForestPatrol.exe"
 }

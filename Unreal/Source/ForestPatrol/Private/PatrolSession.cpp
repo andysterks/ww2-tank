@@ -27,6 +27,7 @@ void FPatrolRuntime::Open(EPanel NewPage)
 
 void FPatrolRuntime::Play(Patrol::Mission Choice)
 {
+    if (Choice!=Mission::Patrol && Choice!=Mission::Ambush && !AdminBuild && !Checking && !CombatChecking) return;
     Mission=Choice;
     Open(EPanel::Game);
     Reset();
@@ -254,15 +255,18 @@ void FPatrolRuntime::ReceiveState(const TArray<uint8>& Packet, const TArray<uint
     if (!Online || LocalAuthority() || Packet.Num()>1000 || (!Broken && !HasFrame)) return;
     Snapshot Next;
     int Who=0;
-    if (Broken && !Packet.IsEmpty() && Packet[0]!=Snapshot::Version)
+    // Legacy LAN hosts could send First Contact. Only valid patrol rosters
+    // can enter the co-op lobby. Discard incomplete motion updates quietly.
+    const bool Decoded=Next.Decode({Packet.GetData(),size_t(Packet.Num())},Who);
+    if (Broken && !Decoded)
     {
         GoHome(*CastChecked<APatrolController>(Owner.GetController()));
         auto* GI=Owner.GetGameInstance<UPatrolInstance>();
-        GI->Failure=TEXT("Both computers need the same game build.");
+        GI->Failure=TEXT("Incompatible crew. Update both games and host Forest Patrol.");
         GI->FailureAt=FPlatformTime::Seconds();
         return;
     }
-    if (!Next.Decode({Packet.GetData(),size_t(Packet.Num())},Who) || (Who<1 && !Remote)) return;
+    if (!Decoded || (Who<1 && !Remote)) return;
     // Unreliable states may overtake the reliable roster. A fresh baseline
     // always establishes the new round before motion or FX can be applied.
     if (!Broken && (Next.team.round!=Team.round || Next.team.revision!=Team.revision)) return;

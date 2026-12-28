@@ -1,16 +1,16 @@
 # Forest Patrol deployment
 
-[Deploy to DigitalOcean](../.github/workflows/deploy.yml) builds and tests every push to `main`. The same workflow accepts a manual run on `main`. Pull requests only run checks. The runner installs locked dependencies on Node 24, builds the game, tests the client and server, and packages exactly three files.
+[Deploy to DigitalOcean](../.github/workflows/deploy.yml) builds and tests every push to `main`. The same workflow accepts a manual run on `main`. Pull requests only run checks. The runner installs locked dependencies on Node 24, builds the Windows multiplayer service and download page, tests both, and packages exactly three files.
 
 The deployment job consumes that tested archive. It has no checkout and uses the `production` GitHub environment restricted to the `main` branch. Configure `SSH_HOST`, `SSH_USER`, `SSH_PRIVATE_KEY` and `SSH_KNOWN_HOSTS` in that environment. The known-hosts entry must match the SSH server's verified Ed25519 public key. Never put private credentials in a release or this repository.
 
 ## Hosted Windows games
 
-The existing HTTPS virtual host forwards `/patrol` upgrades to the same process as `/ws`. Windows rooms run in a separate worker inside the server bundle. CI compiles the game rules to WebAssembly with a checksum-pinned wasi-sdk download. The host needs no Unreal installation, new ports or compiler. `npm run test:hosted` starts its own loopback service and checks the real compiled binary protocol.
+The existing HTTPS virtual host forwards `/patrol` upgrades to the game server. The retired `/ws` endpoint refuses connections. Windows rooms run in a separate worker inside the server bundle. CI compiles the game rules to WebAssembly with a checksum-pinned wasi-sdk download. The host needs no Unreal installation, new ports or compiler. `npm run test:hosted` starts its own loopback service and checks the real compiled binary protocol.
 
-Check `/healthz` for the deployed revision, Windows protocol 5 and Ambush capability 2. The service supports two to six players in a private Ambush room. Windows clients need 0.5.0 for the new repair and player state in both online modes. Restarting the service ends active sessions. Games and room codes are held only in memory.
+Check `/healthz` for the deployed revision, platform `windows`, Windows protocol 7 and Ambush capability 3. The service supports two to six players in a private Ambush room and up to three on Forest Patrol. Restarting the service ends active sessions. Games and room codes are held only in memory.
 
-The Windows [download page](https://tanks.sterkowitz.com/download) and screenshot ship inside `server.cjs`. The button follows the latest public GitHub Release. Use the [Windows release instructions](../Unreal/Launcher/README.md) to publish the matching Windows build after a successful deployment. No executable is stored on the web server.
+The Windows [download page](https://tanks.sterkowitz.com/download) ships as `index.html` and `index.html.gz`. Both `/` and `/download` serve it. The screenshot and privacy page ship inside `server.cjs`. The button follows the latest public GitHub Release. Use the [Windows release instructions](../Unreal/Launcher/README.md) to publish the matching Windows build after a successful deployment. No executable is stored on the web server.
 
 ## One-time host files
 
@@ -37,5 +37,5 @@ The first activation checks the loopback port and saves the PM2 process list aft
 ## Verification
 
 - Check the revision at [the health endpoint](https://tanks.sterkowitz.com/healthz) against the workflow commit.
-- Run the built-in two-browser check against the public site with `COOP_ORIGIN=https://tanks.sterkowitz.com npm run test:coop` from a POSIX shell. It creates a temporary private room, verifies shared combat and reconnect, then leaves.
+- Run `npm run test:release` to verify the standalone package. For live private matches, use the Windows [hosted checks](../Unreal/README.md#build-and-check).
 - Confirm the existing applications and proxy hosts retain their previous status after any server setup.

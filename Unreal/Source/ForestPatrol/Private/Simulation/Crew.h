@@ -19,7 +19,7 @@ struct Crew
 {
     std::array<int,3> seats{0,-1,-1};
     std::array<int,3> requests{-1,-1,-1};
-    Mission mission=Mission::Contact;
+    Mission mission=Mission::Patrol;
     TeamView view=TeamView::Stations;
     bool underway=false;
     uint16_t revision=1, round=1;
