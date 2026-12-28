@@ -106,7 +106,11 @@ Mines arm in two seconds. Stay clear of the start and checkpoint, and leave at l
 
 ## In the Sherman
 
-Use **2** for the driver, **3** for the gunner and **4** for the commander during the round. These keys differ from the lobby numbers. Close the hatch before switching from the commander. An empty seat takes 1.8 seconds to reach. If someone died there, the survivor must pull the body clear first. That change takes 5.4 seconds in total. Neither station can be operated during the move. A casualty stays out for the rest of the round.
+Use **2** for the driver, **3** for the gunner and **4** for the commander during the round. These keys differ from the lobby numbers. Close the hatch before switching from the commander. An empty seat takes 1.8 seconds to reach. If a body blocks the seat, the survivor must pull it clear first. That change takes 5.4 seconds in total. Neither station can be operated during the move. A casualty stays out for the rest of the round.
+
+An exposed commander can be struck directly by a rocket or caught by a detonation within 35 cm of their exposed body above the turret roof. In either case the hatch stays open and the seat is clear. A flyby won't trigger this effect. Hits lower on the tank use the usual armor and penetration rules. A rifle kill can still leave the commander slumped in the hatch.
+
+A hit on the exposed commander leaves blood spatter on the cupola and turret roof. The marks travel with the rotating turret. On foot, spray follows the direction of a hit and leaves separate marks where the drops land. The larger pool forms as the body settles. The ground marks follow the slope, including when a later airstrike opens a crater.
 
 Slow to a crawl and press **Y** to climb out. Dismount the roof gun first if necessary. The driver emerges through the front hatch onto the hull. The gunner uses the left turret hatch and the commander uses the cupola. You land crouched on top. Use **WASD** to step down. The driver and gunner carry a seven-round pistol. The commander carries a 30-round Thompson. Your weapon stays with you when you change stations. Use **2**, **3** or **4** at the Sherman to reboard.
 

@@ -41,7 +41,7 @@ Both sides play in first person with one life each. Every surviving crew member 
 
 ## Form a co-op crew
 
-The Windows 0.8.0 and 0.9.0 releases share a map. The server keeps the original 0.7.1 road available for older groups. Groups on different roads cannot join each other. Online co-op rooms always use the seven-position patrol.
+The Windows 0.8.0 and 0.9.x releases share a map. The server keeps the original 0.7.1 road available for older groups. Groups on different roads cannot join each other. Online co-op rooms always use the seven-position patrol.
 
 1. Start the launcher on each Windows PC. The first player selects **Forest Patrol → Create online crew**.
 2. Choose **Copy room code** or press **C**. Send the eight characters privately. Anyone who knows the code can take an open seat.
@@ -158,7 +158,7 @@ python -m pip install -r Tools/requirements.txt
 * **RoleCheck** tests the offline scout and engineer using real inputs, including the MP 40, suppression, spotting, calling off a transmission, the strike, the crater and mine recovery.
 * **AmbushPreview** records a 20-second editor demonstration of the infantry controls, seat transition and .50 tracers with game audio. This optional step needs the Python packages listed above.
 * **SquadCheck** runs the packaged offline game on both sides. It checks the briefing, infantry orders, AI fire, post-round movement, all three playable Sherman stations, driver commands, marked shots, spectator views and climbing between stations.
-* **FigureCheck** stages Otto and the commander in an offline Ambush. It checks the cooked skeletons, changes of posture, the transition from binoculars to the .50, firing and clearing the hatch. Compare the 18 stills under `Saved/AmbushFigures/Saved/Screenshots` after changing a rig or pose.
+* **FigureCheck** stages Otto and the commander in an offline Ambush. It checks the cooked skeletons, changes of posture, the transition from binoculars to the .50, firing, rifle and rocket hits at the hatch, a fall on a crater wall and the placement and cleanup of blood spatter. Compare the 22 stills under `Saved/AmbushFigures/Saved/Screenshots` after changing a rig or pose.
 * **StationPreview** captures an 11-second video of a driver climbing to the gunner's seat, moving to the commander's station and leaving the Sherman. It uses the same Python packages as **AmbushPreview**.
 * **Zip** creates a portable Windows archive with the quick start and playtest terms. See the [launcher guide](Launcher/README.md) for publishing.
 * **Preview** optionally records 29 seconds of scripted gameplay in the renderer, including the game audio mix. Supply a Python environment with `imageio-ffmpeg` using `.\Build.ps1 Preview -Python path\to\python.exe`. The raw frames use about 2–3 GB under `Saved\PatrolFootage2`.

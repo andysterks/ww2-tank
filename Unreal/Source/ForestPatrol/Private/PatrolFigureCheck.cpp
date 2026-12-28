@@ -51,6 +51,81 @@ bool FPatrolRuntime::FigureCheck()
     const double Yaw=RouteHeading(346.5);
     const Vec F=Direction(Yaw),R=F.Right(),Z{0.,0.,1.};
     const auto At=[&](double X,double Y,double Elevation) { return P+F*X+R*Y+Z*Elevation; };
+    if (T>=1115)
+    {
+        if (T==1115)
+        {
+            Expect(!Scenery.ShowsLookout() && !Scenery.ShowsSoldier(1),TEXT("pooled views hidden when vacant"));
+            Scenery.Reset(Land);
+            Expect(!Scenery.HasStains(true) && !Scenery.HasStains(false),TEXT("next match starts clean"));
+            War.hatch=1.;
+            War.hatchOpen=War.commanderAlive=true;
+        }
+        if (T==1130)
+        {
+            Enemy& Rocket=War.units[0];
+            Rocket.inFlight=true;
+            Rocket.flight=.08;
+            const Vec Axis=Tank.hull.Local(Direction(.49));
+            Rocket.velocity=Axis*(-98.);
+            Rocket.projectile=War.CommanderEye(Tank)+Axis*.74;
+            Tank.events.clear();
+            War.Advance(Land,Tank);
+            for (const auto& Event:Tank.events) ProcessEvent(Event);
+            Expect(!War.commanderAlive && !Rocket.inFlight,TEXT("rocket intercepts exposed commander"));
+        }
+        if (T==1136) Expect(!Scenery.ShowsLookout() && Scenery.HasStains(true),
+            TEXT("rocket leaves the hatch empty with spatter on the steel"));
+        if (T==1200)
+        {
+            Scenery.Reset(Land);
+            // Put a tanker on the crater wall beside the tracks.
+            Land.crater={P,true};
+            Tank.Place(At(-2.43,2.24,0.),Yaw);
+            for (int I=0;I<150;++I) Tank.Tick(Land,{});
+            Man.tanker=Man.player=Man.rifle=true;
+            Man.hp=13;
+            Man.members=1;
+            Foot={};
+            Foot.kit=Kit::Pistol;
+            Man.intent=Maneuver::Hold;
+            Man.aim=Yaw;
+            Man.p=Land.Ground(At(-3.73,0.,0.));
+        }
+        if (T==1250)
+        {
+            Tank.events.clear();
+            War.RifleShot(Land,Tank,0,Man.p-F*1.5+Z*1.32,F);
+            for (const auto& Event:Tank.events) ProcessEvent(Event);
+            Expect(Man.fallen[0].cause==Fall::Shot && !Man.Up(),TEXT("rifle casualty on crater wall"));
+        }
+        Camera(1./60.);
+        if (T==1437) Expect(Scenery.HasStains(false),TEXT("rifle droplets settle on the crater"));
+        const double Fall=Smooth(1254.,1326.,T);
+        const double Bank=Smooth(1438.,1498.,T);
+        const Vec Target=T<1200 ? Tank.hull.Point(Vec{RingX,0.,.58}+CupolaPivot) :
+            (Man.p+Z*.84)*(1.-Fall)+(Land.Ground(At(-2.19,0.,0.))+Z*.19)*Fall;
+        const Vec Eye=T<1200 ? Target+Tank.hull.Local({3.26,-6.5,1.77}) :
+            Target-R*(5.26-1.39*Fall-1.56*Bank)+F*(.46+1.25*Bank)+Z*(1.06+.69*Fall+.74*Bank);
+        Lens.Location=Patrol::View::Cm(Eye);
+        Lens.Rotation=Patrol::View::Axis(Target-Eye).Rotation();
+        Lens.FOV=Lens.DesiredFOV=T<1200?57.f:43.f;
+#if WITH_EDITOR
+        if (T%2==0 && T<1520 && FParse::Param(FCommandLine::Get(),TEXT("AftermathSequence")))
+            Capture(*FString::Printf(TEXT("Aftermath/Frame-%04d.png"),(T-1116)/2));
+        else
+#endif
+        if (T==1141) Capture(TEXT("Characters-HatchBlast.png"));
+        if (T==1195) Capture(TEXT("Characters-HatchClear.png"));
+        if (T==1437) Capture(TEXT("Characters-CraterSide.png"));
+        if (T==1511) Capture(TEXT("Characters-CraterBank.png"));
+        if (T==1522)
+        {
+            TestReport(true,TEXT("on foot, cupola, rocket and crater"));
+            return false;
+        }
+        return true;
+    }
     Man.kind=Unit::Rocket;
     Man.hp=13;
     Man.members=1;
@@ -110,12 +185,6 @@ bool FPatrolRuntime::FigureCheck()
         for (const auto& Event:Tank.events) ProcessEvent(Event);
     }
     if (T==1110) { War.hatch=0.; War.hatchOpen=false; }
-    if (T==1115)
-    {
-        Expect(!Scenery.ShowsLookout() && !Scenery.ShowsSoldier(1),TEXT("pooled views hidden when vacant"));
-        TestReport(true,TEXT("on foot and cupola"));
-        return false;
-    }
     if (T==65) Expect(Scenery.ShowsSoldier(1),TEXT("Otto carries launcher"));
     if (T==134) Expect(Scenery.ShowsSoldier(1),TEXT("Otto kneels"));
     if (T==211) Expect(Scenery.ShowsSoldier(1),TEXT("Otto goes prone"));
@@ -124,7 +193,8 @@ bool FPatrolRuntime::FigureCheck()
     if (T==780) Expect(War.mg.Manned() && War.mg.rounds<RoofGun::BeltSize && Scenery.ShowsLookout(),
         TEXT("commander mounted and firing"));
     if (T==1006) Expect(!War.mg.Busy() && Scenery.ShowsLookout(),TEXT("commander back at binoculars"));
-    if (T==1090) Expect(!War.commanderAlive && Scenery.ShowsLookout(),TEXT("fallen commander stays at the hatch"));
+    if (T==1090) Expect(!War.commanderAlive && Scenery.ShowsLookout() && Scenery.HasStains(true),
+        TEXT("rifle hit leaves a fallen commander and spatter at the hatch"));
 
     Camera(1./60.);
     Vec Eye,Target;
@@ -155,6 +225,11 @@ bool FPatrolRuntime::FigureCheck()
     Lens.Rotation=Patrol::View::Axis(Target-Eye).Rotation();
     Lens.FOV=Lens.DesiredFOV=float(FOV);
 #if WITH_EDITOR
+    if (T>=996 && T<1110 && T%2==0 && FParse::Param(FCommandLine::Get(),TEXT("AftermathSequence")))
+    {
+        Capture(*FString::Printf(TEXT("Cupola/Frame-%04d.png"),(T-996)/2));
+        return true;
+    }
     // Record a real-time 30 fps movement review using the same 60 Hz run.
     if (FParse::Param(FCommandLine::Get(),TEXT("FigureSequence")))
     {

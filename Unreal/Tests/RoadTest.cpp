@@ -5,6 +5,7 @@
 #include "Art/Forest.h"
 #include "Art/Opposition.h"
 #include "Art/Fallen.h"
+#include "Art/Spatter.h"
 #include "Art/Impact.h"
 #include "Art/AmbushArt.h"
 #include "Art/CharacterPose.h"
@@ -916,6 +917,162 @@ static void ImpactLocations()
     CHECK(war.units[0].wear.count==0 && !war.wear.Pierced());
 }
 
+static void GroundAftermath()
+{
+    Field land;
+    const Vec center=Ambush::Lane(346.5),uphill=Direction(RouteHeading(346.5));
+    land.crater={center,true};
+    const int col=int((center.x-MinX)/Art::TileWidth),row=int((center.y-MinY)/Art::TileWidth);
+    const auto ground=Art::Terrain(col,row,land.crater);
+    // Measure against the triangles actually sent to the renderer, including
+    // the interiors of the pool triangles rather than just their vertices.
+    const auto clearance=[&](Vec p) {
+        constexpr int n=Art::TerrainSteps*Art::TileWidth;
+        const double u=(p.x-MinX-col*Art::TileWidth)*Art::TerrainSteps;
+        const double v=(p.y-MinY-row*Art::TileWidth)*Art::TerrainSteps;
+        if (!(u>=0. && u<n && v>=0. && v<n)) return -1.;
+        const int cell=int(v)*n+int(u);
+        const auto* triangle=&ground.indices[cell*6+(u-int(u)>=v-int(v) ? 0 : 3)];
+        const Vec a=ground.vertices[triangle[0]].Point();
+        const Vec b=ground.vertices[triangle[1]].Point();
+        const Vec c=ground.vertices[triangle[2]].Point();
+        const Vec normal=Art::Cross(b-a,c-a);
+        return (p-a).Dot(normal)/normal.z;
+    };
+    const auto checkMarks=[&](const Art::Mesh& pool,double lift) {
+        double lo=1.e6,hi=-1.e6,error=0.;
+        for (size_t i=0;i<pool.indices.size();i+=3)
+        {
+            const Vec a=pool.vertices[pool.indices[i]].Point();
+            const Vec b=pool.vertices[pool.indices[i+1]].Point();
+            const Vec c=pool.vertices[pool.indices[i+2]].Point();
+            for (Vec p:{a,b,c,(a+b)*.5,(a+c)*.5,(b+c)*.5,(a+b+c)*(1./3.)})
+            {
+                lo=std::min(lo,p.z);
+                hi=std::max(hi,p.z);
+                error=std::max(error,std::abs(clearance(p)-lift));
+            }
+        }
+        CHECK(!pool.indices.empty() && error<.0001);
+        return hi-lo;
+    };
+    const auto checkPool=[&](const Art::Fallen& body) {
+        Art::Mesh pool;
+        body.DrawGround(pool);
+        return checkMarks(pool,.004);
+    };
+    // Flying drops have no ground mark until they land. A new pit must move
+    // earlier marks onto the new triangles, without replaying the spray.
+    Art::Spatter spray;
+    const Vec at=center+uphill*2.16;
+    spray.Spray(Surface(at.x,at.y)+Vec{0.,0.,1.24},RouteHeading(346.5),false,747u);
+    CHECK(!spray.Advance(.09,{}) && spray.Ground().indices.empty());
+    Art::Mesh inFlight,settled;
+    spray.DrawAir(inFlight,at+Vec{2.,2.,1.});
+    CHECK(!inFlight.indices.empty());
+    for (int t=0;t<135;++t) spray.Advance(1./60.,{});
+    spray.DrawAir(settled,at+Vec{2.,2.,1.});
+    CHECK(settled.indices.empty() && !spray.Ground().indices.empty());
+    CHECK(!spray.Advance(.05,{}) && spray.Advance(.05,land.crater));
+    CHECK(checkMarks(spray.Ground(),.005)>.32);
+    CHECK(!spray.Advance(.1,land.crater));
+    const auto rifle=Art::HatchSpatter(.58,false),rocket=Art::HatchSpatter(-2.65,true);
+    CHECK(!rifle.indices.empty() && rocket.indices.size()>rifle.indices.size());
+    for (const auto* steel:{&rifle,&rocket})
+    {
+        bool rim=false,deck=false,above=false;
+        for (const auto& v:steel->vertices)
+        {
+            above|=v.z>CupolaHinge+.06;
+            rim|=v.z>CupolaHeight-TurretBase+.04 && (v.Point()-CupolaPivot).FlatSq()<Square(.42);
+            deck|=v.z<1. && v.z>.79;
+        }
+        CHECK(rim && deck && !above);
+    }
+    spray.Spray(at+Vec{0.,0.,1.2},0.,true,509u);
+    spray.Advance(.31,land.crater);
+    Art::Mesh explosive;
+    spray.DrawAir(explosive,at+Vec{2.,2.,1.});
+    CHECK(explosive.indices.size()>inFlight.indices.size());
+    Enemy man;
+    man.kind=Unit::Rocket;
+    man.player=man.tanker=man.rifle=true;
+    man.p=land.Ground(center+uphill*3.73);
+    man.aim=Wrap(RouteHeading(346.5)+Pi);
+    man.CasualtyAt(0,man.p,Direction(man.aim),false);
+    auto loss=man.fallen[0];
+    Art::Fallen body,late;
+    body.Start(loss,408,&land,Art::Layer::Tanker);
+    CHECK(std::abs(body.Location().z-land.Elevation(loss.p)-.875)<.001);
+    Art::Mesh air;
+    body.Advance(.28);
+    body.DrawGround(air);
+    CHECK(air.indices.empty());
+    for (int t=0;t<221;++t) body.Advance(1./60.,land.crater);
+    const auto pose=body.BodyPose();
+    const Vec hip=body.Location(),head=hip+pose.head.p,boot=hip+pose.limb[0].boot.p;
+    CHECK(body.Resting() && (hip-center).FlatSq()<(loss.p-center).FlatSq());
+    CHECK(head.z+.34<boot.z && clearance(head)>.06 && clearance(head)<.27);
+    CHECK(clearance(hip)>.12 && clearance(hip)<.23 && clearance(boot)>.04 && clearance(boot)<.18);
+    for (const auto& limb:pose.limb)
+    {
+        CHECK(clearance(hip+limb.knee.p)>.062 && clearance(hip+limb.elbow.p)>.046);
+        CHECK((limb.boot.p-limb.thigh.p).Length()>.48);
+    }
+    const double span=checkPool(body);
+    CHECK(span>.19);
+    loss.age=Casualty::Duration;
+    late.Start(loss,408,&land,Art::Layer::Tanker);
+    CHECK(!late.Advance(.1,land.crater) && (late.Location()-hip).Length()<.00001);
+    CHECK(std::abs(checkPool(late)-span)<.00001);
+
+    // The opposite slope previously folded a boot under the ribcage.
+    man.p=land.Ground(center-uphill*3.73);
+    man.aim=RouteHeading(346.5);
+    man.CasualtyAt(0,man.p,uphill,false);
+    Art::Fallen reverse;
+    reverse.Start(man.fallen[0],408,&land,Art::Layer::Tanker);
+    reverse.Advance(3.5);
+    const Vec settling=reverse.Location();
+    reverse.Advance(.1);
+    CHECK((reverse.Location()-settling).Length()<.008);
+    CHECK(checkPool(reverse)>.18);
+    const auto other=reverse.BodyPose();
+    CHECK((other.limb[0].boot.p-other.limb[1].boot.p).Length()>.175);
+    for (int i=0;i<2;++i)
+    {
+        const auto& limb=other.limb[i];
+        CHECK(clearance(reverse.Location()+limb.knee.p)>.062);
+        CHECK((limb.boot.p-limb.thigh.p).Length()>.48);
+        const Vec outward=other.spine.r.y*(i?1.:-1.);
+        CHECK(limb.elbow.p.Dot(outward)>.18 && limb.hand.p.Dot(outward)>.14);
+    }
+
+    // A strike can also remove the ground under a body that already stopped
+    // moving. Wake only nearby bodies, without replaying the original shot.
+    const Crater pit=land.crater;
+    land.crater={};
+    Art::Fallen old,far;
+    old.Start({center,0.,0.,Fall::Shot,Casualty::Duration},38,&land);
+    far.Start({Surface(-48.,-12.),0.,0.,Fall::Shot,Casualty::Duration},65,&land);
+    const Vec before=old.Location();
+    CHECK(old.Resting() && !far.Advance(.1,pit));
+    CHECK(old.Advance(.1,pit) && old.Location().z<before.z && (old.Location()-before).FlatSq()<.001);
+    old.DrawGround(air);
+    CHECK(air.indices.empty());
+    old.Advance(4.,pit);
+    CHECK(old.Resting() && old.Location().z<before.z-1.15 && clearance(old.Location())>.11);
+    checkPool(old);
+    CHECK(!old.Advance(.5,pit));
+    land.crater=pit;
+    Art::Fallen above;
+    loss.p.z+=2.1;
+    loss.age=0.;
+    above.Start(loss,17,&land,Art::Layer::Captain,Art::Fallen::Origin::Elevated);
+    CHECK(std::abs(above.Location().z-loss.p.z-.875)<.001);
+    std::printf("Crater wall: head to boot %.2f m, pool height change %.2f m.\n",boot.z-head.z,span);
+}
+
 static void FireAndMove()
 {
     Field land;
@@ -1492,6 +1649,7 @@ int main()
     CrewTest();
     FirstBattle();
     DamageModel();
+    GroundAftermath();
     FireAndMove();
     Circuit();
     RangeLanes();

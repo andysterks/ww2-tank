@@ -91,7 +91,7 @@ Vec Route(double distance, double offset = 0.);
 double RouteHeading(double distance);
 
 enum class Fall : uint8_t { None, Shot, Thrown, Blast, Crushed };
-// CommanderLost uses 0..2 for intact falls and 3 for direct rocket impact.
+// CommanderLost uses 0..2 for intact falls and 3 for a direct or point-blank rocket blast.
 constexpr int RocketStrike=3;
 struct Casualty
 {

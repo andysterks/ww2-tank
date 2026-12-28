@@ -5,6 +5,7 @@
 #include "Art/Forest.h"
 #include "Art/Opposition.h"
 #include "Art/Fallen.h"
+#include "Art/Spatter.h"
 #include "Art/Impact.h"
 #include "Art/AmbushArt.h"
 
@@ -92,6 +93,7 @@ public:
     void OnEvent(const Field& Land, const Sherman& Tank, const Battle& War, const Event& What);
     bool HasTrace() const { return Shots[0].tail>0.; }
     int GroundHits() const { return GroundCursor; }
+    bool HasStains(bool Hatch) const;
     bool HasBeltTrace() const
     {
         for (const auto& Trace:Belt) if (Trace.Showing()) return true;
@@ -112,6 +114,9 @@ private:
     UProceduralMeshComponent* Flashes = nullptr;
     UProceduralMeshComponent* FallenMesh = nullptr;
     UProceduralMeshComponent* Shards = nullptr;
+    UProceduralMeshComponent* SoilStains = nullptr;
+    UProceduralMeshComponent* HatchStains = nullptr;
+    Art::Spatter Blood;
     UProceduralMeshComponent* Equipment[int(Ambush::Kit::Glasses)]{};
     UProceduralMeshComponent* Sleeves=nullptr;
     UProceduralMeshComponent* Bulkhead=nullptr;

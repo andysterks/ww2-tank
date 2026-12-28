@@ -586,7 +586,9 @@ void FPatrolRuntime::ProcessEvent(const Event& Event)
             break;
         case EventType::CommanderLost:
             Linger=0.;
-            Notice(Ambushing ? TEXT("Commander lost   /   4 to clear station") : TEXT("Commander killed   /   Spotting lost"),4.f);
+            Notice(!Ambushing ? TEXT("Commander killed   /   Spotting lost") :
+                Event.amount==RocketStrike ? TEXT("Commander lost   /   4 to take station") :
+                TEXT("Commander lost   /   4 to clear station"),4.f);
             break;
         case EventType::Glance: Notice(TEXT("Ricochet   /   Try the turret or flank")); break;
         case EventType::GlancingHE: Notice(TEXT("Armor held   /   B to load AP")); break;

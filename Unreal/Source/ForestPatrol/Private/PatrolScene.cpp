@@ -168,6 +168,8 @@ void Scene::Start(const Field& Land, const Sherman& Tank)
     Lookout->AddInstance(FTransform::Identity);
     Lookout->SetVisibility(false);
     Shards=Procedural(SurfaceType::Paint,false);
+    SoilStains=Procedural(SurfaceType::Paint,false);
+    HatchStains=Procedural(SurfaceType::Paint,false);
     FallenMesh = Procedural(SurfaceType::Paint);
     Flashes = Procedural(SurfaceType::Flash,false);
     Flashes->SetTranslucentSortPriority(1);
@@ -197,6 +199,11 @@ void Scene::Start(const Field& Land, const Sherman& Tank)
     Holes->SetCastShadow(false);
 }
 
+bool Scene::HasStains(bool Hatch) const
+{
+    return (Hatch?HatchStains:SoilStains)->GetNumSections()>0;
+}
+
 void Scene::Reset(const Field& Land)
 {
     for (int32 I=0; I<Objects.Num(); ++I)
@@ -212,6 +219,9 @@ void Scene::Reset(const Field& Land)
     Clouds.Reset();
     Flecks.Reset();
     DrawMesh(Shards,{});
+    Blood={};
+    DrawMesh(SoilStains,{});
+    DrawMesh(HatchStains,{});
     BrokenSide=0;
     RoofRecoil=0.;
     CrewTime=0.;

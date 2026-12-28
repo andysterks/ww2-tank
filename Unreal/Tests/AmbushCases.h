@@ -423,6 +423,97 @@ void DirectRocket()
     r.SnapshotTest(1);
 }
 
+void RocketContacts()
+{
+    // A shot that passes the observer, one on the near edge of the hatch,
+    // or a penetrating strike on another plate must give distinct results.
+    enum class Aim { Lip, Roof, Shut, Turret, Hull, Pass, Mounted };
+    for (Aim aim:{Aim::Lip,Aim::Roof,Aim::Shut,Aim::Turret,Aim::Hull,Aim::Pass,Aim::Mounted})
+    {
+        Run r(6);
+        r.Start();
+        auto& w=r.war;
+        auto& tank=r.tank;
+        tank.Place();
+        if (aim!=Aim::Shut)
+        {
+            r.game.Command(4,r.s.revision,Action::Hatch);
+            r.Tick(80);
+        }
+        if (aim==Aim::Mounted)
+        {
+            w.ToggleMount(tank);
+            r.Tick(250);
+            CHECK(w.mg.Manned());
+        }
+        auto& shot=w.units[0];
+        shot.inFlight=true;
+        shot.flight=.2;
+        const auto& h=tank.hull;
+        const Vec eye=w.CommanderEye(tank);
+        const Vec forward=Direction(tank.gun.bearing);
+        const Vec ring=Vec{RingX,0.,CupolaHeight}+forward*CupolaPivot.x+forward.Right()*CupolaPivot.y;
+        shot.velocity=h.Local({0.,0.,-98.});
+        shot.projectile=h.Point(ring+forward*(aim==Aim::Roof?.72:.395)+Vec{0.,0.,.49});
+        if (aim==Aim::Turret || aim==Aim::Hull)
+        {
+            shot.velocity=h.Right()*-98.;
+            shot.projectile=h.Point({RingX,1.71,aim==Aim::Hull?1.31:2.45});
+        }
+        if (aim==Aim::Pass || aim==Aim::Mounted)
+        {
+            shot.velocity=h.Forward()*-98.;
+            shot.projectile=eye+h.Forward()*.54+h.Right()*(aim==Aim::Pass?.285:0.);
+        }
+        r.Tick(1);
+        int ordinary=0,rockets=0;
+        for (const auto& e:tank.events) if (e.type==EventType::CommanderLost)
+        {
+            if (e.amount==RocketStrike) ++rockets;
+            else ++ordinary;
+        }
+        const bool fatal=aim==Aim::Lip || aim==Aim::Mounted;
+        CHECK(ordinary==0 && rockets==int(fatal) && shot.inFlight==(aim==Aim::Pass));
+        CHECK(w.commanderAlive!=fatal && r.s.people[4].dead==fatal && !r.s.Blocked(2));
+        if (fatal) CHECK(w.hatchOpen && !w.mg.Busy());
+        if (aim!=Aim::Mounted && aim!=Aim::Pass) CHECK(w.wear.count==1);
+        r.SnapshotTest(1);
+    }
+
+    for (Stance stance:{Stance::Stand,Stance::Crouch,Stance::Prone})
+    {
+        Run r(6);
+        r.Start();
+        r.game.Command(0,r.s.revision,Action::Dismount);
+        r.Tick(165);
+        const int id=r.s.people[0].Man();
+        auto& target=r.war.units[id];
+        target.p=r.world.Ground(r.tank.hull.position+r.tank.hull.Right()*2.36);
+        target.aim=0.;
+        target.intent=stance==Stance::Stand?Maneuver::Hold:Maneuver::Crouched;
+        target.prone=stance==Stance::Prone;
+        r.s.feet[id].stance=stance;
+        r.s.feet[id].support=Support::Ground;
+        auto& shot=r.war.units[0];
+        shot.inFlight=true;
+        shot.flight=.15;
+        shot.velocity={0.,-98.,0.};
+        shot.projectile=target.p+Vec{0.,.65,stance==Stance::Prone?.24:stance==Stance::Crouch?.75:1.35};
+        r.Tick(1);
+        CHECK(!shot.inFlight && r.s.people[0].dead && target.fallen[0].cause==Fall::Blast);
+        CHECK(r.war.health==MaxHealth && r.war.commanderAlive);
+        Frame copy;
+        int slot=-1;
+        CHECK(copy.Decode(r.SnapshotTest(1),slot) && copy.scene.battle.units[id].fallen[0].cause==Fall::Blast);
+        Art::Fallen body;
+        body.Start(copy.scene.battle.units[id].fallen[0],682,&r.world,Art::Layer::Tanker);
+        body.Advance(.35);
+        auto pose=body.BodyPose();
+        for (const auto& side:pose.limb)
+            CHECK(side.thigh.p.Length()>.84 && side.arm.p.Length()>.84);
+    }
+}
+
 void Bailout()
 {
     Run r(6);
@@ -718,6 +809,7 @@ void All()
     Strikes();
     Bailout();
     DirectRocket();
+    RocketContacts();
     FootPace();
     CrouchSprint();
     Mantle();

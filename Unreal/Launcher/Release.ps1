@@ -1,7 +1,7 @@
 param(
     [ValidateSet("InitKey","Build","Test","Sign","CheckPublished")][string]$Task = "Build",
     [string]$Archive = (Join-Path $PSScriptRoot "..\Builds\Phase4"),
-    [string]$Version = "0.9.0"
+    [string]$Version = "0.9.1"
 )
 $ErrorActionPreference = 'Stop'
 $Public = Join-Path $PSScriptRoot "Release.pub"

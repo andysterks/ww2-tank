@@ -187,6 +187,9 @@ void Scene::OnEvent(const Field& Land, const Sherman& Tank, const Battle& War, c
         if (Commander)
         {
             FallStyle=What.amount;
+            const bool Blast=FallStyle==RocketStrike;
+            Blood.Spray(What.point,What.direction,Blast,509u,Tank.hull.Forward()*Tank.hull.speed);
+            DrawMesh(HatchStains,Art::HatchSpatter(What.direction-Tank.hull.yaw-Tank.gun.bearing,Blast));
             if (FallStyle==RocketStrike)
             {
                 Casualty Loss;
@@ -194,9 +197,15 @@ void Scene::OnEvent(const Field& Land, const Sherman& Tank, const Battle& War, c
                 Loss.heading=Tank.hull.yaw+Tank.gun.bearing;
                 Loss.impulse=What.direction;
                 Loss.cause=Fall::Blast;
-                FallenCrew.AddDefaulted_GetRef().Start(Loss,509u,&Land,Art::Layer::Captain);
+                // The roof gun stays on its mount. Only hand-held optics
+                // should come loose from a lookout above the cupola.
+                const auto HatchKit=Station.Held==Art::Human::Prop::Glasses ? Art::Layer::Binoculars : Art::Layer::Commander;
+                FallenCrew.AddDefaulted_GetRef().Start(Loss,509u,&Land,HatchKit,Art::Fallen::Origin::Elevated);
             }
         }
+        // A nonfatal rifle wound has no fall record. A fatal one will
+        // spawn its spray exactly once from the casualty in Opposition.
+        else if (What.amount==1) Blood.Spray(What.point,What.direction,false,431u);
         const Vec Axis=Direction(What.direction);
         for (int I=0; I<(Commander?26:7); ++I)
         {
@@ -422,6 +431,7 @@ void Scene::Effects(Vec Camera, double Delta)
     }
     Tracers(Flames,Camera,Delta);
     DrawMesh(Flashes,Flames);
+    Blood.DrawAir(Mist,Camera);
     DrawMesh(Smoke,Mist);
 }
 }

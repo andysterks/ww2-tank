@@ -39,14 +39,14 @@ Mesh Terrain(int col, int row,const Crater& crater)
 {
     // Include a one-vertex apron when sampling normals, so neighbouring
     // blocks agree exactly at the edges even on banked corners.
-    constexpr int N = TileWidth*3;
+    constexpr int N = TileWidth*TerrainSteps;
     constexpr int S = N+3;
     const int x0 = int(MinX) + col*TileWidth;
     const int y0 = int(MinY) + row*TileWidth;
     std::array<double,S*S> heights;
     for (int j=-1; j<=N+1; ++j)
         for (int i=-1; i<=N+1; ++i)
-            heights[(j+1)*S+i+1] = Height(x0+i/3.,y0+j/3.)+crater.Offset({x0+i/3.,y0+j/3.});
+            heights[(j+1)*S+i+1] = TerrainVertex(x0*TerrainSteps+i,y0*TerrainSteps+j,crater).z;
     Mesh mesh;
     mesh.vertices.reserve((N+1)*(N+1));
     mesh.indices.reserve(N*N*6);
@@ -55,8 +55,8 @@ Mesh Terrain(int col, int row,const Crater& crater)
         for (int i=0; i<=N; ++i)
         {
             const int k = (j+1)*S+i+1;
-            const Vec n = Unit({heights[k-1]-heights[k+1],heights[k-S]-heights[k+S],2./3.});
-            const double x = x0+i/3., y = y0+j/3.;
+            const Vec n = Unit({heights[k-1]-heights[k+1],heights[k-S]-heights[k+S],2./TerrainSteps});
+            const double x = x0+i/double(TerrainSteps), y = y0+j/double(TerrainSteps);
             Color soil=Soil(x,y);
             if (crater.active)
             {

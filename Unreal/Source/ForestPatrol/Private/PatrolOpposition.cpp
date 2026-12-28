@@ -88,6 +88,7 @@ void Scene::Opposition(const Field& Land, const Battle& War, const Sherman& Tank
     const FTransform Ring=Transform({{RingX,0,TurretBase},Tank.gun.bearing});
     const double Swing=Smooth(0.,.68,War.hatch)*3.018;
     const FTransform Hinge=Transform({{-.331,.749,CupolaHinge},0.,0.,Swing})*Ring;
+    HatchStains->SetWorldTransform(Top);
     Lid->UpdateInstanceTransform(0,Hinge,false,true,true);
     Lid->SetVisibility(!ObserverView || War.Outside());
     CrewTime+=Dt;
@@ -165,12 +166,26 @@ void Scene::Opposition(const Field& Land, const Battle& War, const Sherman& Tank
         if (E.inFlight) Shots[Id+1].Visit(E.projectile);
         if (Id<War.count && !E.Tank()) for (int I=0;I<2;++I)
         {
-            const auto& Loss=E.fallen[I];
+            auto Loss=E.fallen[I];
             if (Loss.cause==Fall::None || FallenSlots[Id][I]) continue;
             FallenSlots[Id][I]=true;
             const auto Kit=!E.tanker?Art::Layer::Count:(E.working || (D.Last.tanker && D.Last.working))?
                 Art::Layer::Mechanic:E.captain?Art::Layer::Captain:Art::Layer::Tanker;
-            FallenCrew.AddDefaulted_GetRef().Start(Loss,uint32(Id*137+I+271),&Land,Kit);
+            // The actor still records deck/jump height. The compact fall
+            // record only stores horizontal coordinates.
+            const bool Elevated=Raid && E.player && Id<Ambush::Capacity &&
+                Raid->feet[Id].support!=Ambush::Support::Ground;
+            if (Elevated) Loss.p.z=E.p.z;
+            // Replicated falls also cover the machine guns and shell blasts.
+            // Don't replay an old burst when joining a match in progress.
+            if (Loss.age<.35 && Loss.cause!=Fall::Crushed)
+            {
+                const Vec Base=Elevated?Loss.p:Land.Ground(Loss.p);
+                const double HeightAtHit=E.prone?.31:Loss.crouching?.76:1.24;
+                Blood.Spray(Base+Vec{0.,0.,HeightAtHit},Loss.impulse,Loss.cause==Fall::Blast,uint32(Id*137+I*26+747));
+            }
+            FallenCrew.AddDefaulted_GetRef().Start(Loss,uint32(Id*137+I+271),&Land,Kit,
+                Elevated?Art::Fallen::Origin::Elevated:Art::Fallen::Origin::Ground);
             UpdateFallen=true;
         }
         const Vec Sight=Operator>=0 ? War.units[Operator].p : Tank.hull.position;
@@ -282,7 +297,7 @@ void Scene::Opposition(const Field& Land, const Battle& War, const Sherman& Tank
     for (int32 I=0;I<FallenCrew.Num();++I)
     {
         auto& Person=FallenCrew[I];
-        const bool Changed=Person.Advance(Dt);
+        const bool Changed=Person.Advance(Dt,Land.crater);
         UpdateFallen|=Changed;
         if (Skinned)
         {
@@ -291,6 +306,7 @@ void Scene::Opposition(const Field& Land, const Battle& War, const Sherman& Tank
                 Dress(FallenViews[I],Person.BodyPose(),FTransform(Cm(Person.Location())));
         }
     }
+    if (Blood.Advance(Dt,Land.crater)) DrawMesh(SoilStains,Blood.Ground());
     if (UpdateFallen)
     {
         Art::Mesh Remains;

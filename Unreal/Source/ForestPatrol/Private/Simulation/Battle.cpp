@@ -559,6 +559,34 @@ Burst Battle::Impact(const Field& world, Sherman& tank, const Contact& hit)
     return response;
 }
 
+// Body above the cupola, in hull space. Both the direct sweep and a nearby
+// detonation use the same volume while the commander moves onto the .50.
+struct HatchTarget
+{
+    static constexpr double Length=.205, Width=.245, Top=.16;
+    Vec eye;
+    double yaw,bottom;
+    HatchTarget(const Battle& war,const Sherman& tank)
+    {
+        eye=tank.hull.Inverse(war.CommanderEye(tank)-tank.hull.position);
+        yaw=tank.gun.bearing+war.mg.Raised()*Wrap(war.mg.bearing-tank.gun.bearing);
+        bottom=std::max(-.43,CupolaHeight+.13-eye.z);
+    }
+    bool Hit(Vec start,Vec ray,double& nearest) const
+    {
+        return CutBox(start,ray,eye,yaw,Length,Width,bottom,Top,nearest);
+    }
+    bool InBlast(Vec point) const
+    {
+        if (point.z<Stats(Unit::Sherman).height-1.e-6) return false;
+        const Vec d=point-eye,axis=Direction(yaw);
+        const double dx=std::max(0.,std::abs(d.Dot(axis))-Length);
+        const double dy=std::max(0.,std::abs(d.Dot(axis.Right()))-Width);
+        const double dz=d.z-Clamp(d.z,bottom,Top);
+        return dx*dx+dy*dy+dz*dz<=Square(.35);
+    }
+};
+
 Burst Battle::Incoming(Sherman& tank, const Enemy& source, Vec hit, Vec velocity)
 {
     const auto spec=StrengthAt(source.kind,source.shotDistance);
@@ -570,8 +598,15 @@ Burst Battle::Incoming(Sherman& tank, const Enemy& source, Vec hit, Vec velocity
     const auto plate=ArmorTest(Unit::Sherman,turret?tank.gun.bearing:0.,h.Inverse(velocity),turret,spec.penetration,point);
     const bool low=OnTrack(Unit::Sherman,local);
     wear.Record(point,low ? ScarType::Track : plate.through ? ScarType::Breach : ScarType::Spall,turret);
-    if (source.kind!=Unit::Pak38 && Exposed() && turret && (hit-CommanderEye(tank)).Length()<(plate.through ? 1.88 : .94))
-        LoseCommander(tank,hit);
+    if (Exposed() && turret)
+    {
+        if (source.kind==Unit::Rocket)
+        {
+            if (HatchTarget(*this,tank).InBlast(local)) LoseCommander(tank,hit,true);
+        }
+        else if (source.kind!=Unit::Pak38 && (hit-CommanderEye(tank)).Length()<(plate.through ? 1.88 : .94))
+            LoseCommander(tank,hit);
+    }
     const double yaw=std::atan2(-velocity.y,-velocity.x);
     // The track guard and upper edge can catch a grazing rocket. Break
     // the links only on a square, penetrating strike into the running gear.
@@ -600,6 +635,8 @@ Burst Battle::Incoming(Sherman& tank, const Enemy& source, Vec hit, Vec velocity
             // A fresh crew gets a chance to react to the first light-gun hit.
             // A direct hit on someone above the hatch is resolved separately.
             if (source.kind==Unit::Pak38 && health==MaxHealth) return;
+            // The exposed commander's upper body has moved out of the seat.
+            if (seat==2 && source.kind==Unit::Rocket && Exposed()) return;
             const Vec delta=center-local;
             const Vec miss=delta-ray*Clamp(delta.Dot(ray),0.,2.05);
             if (miss.Dot(miss)<Square(radius)) struckSeats|=1<<seat;
@@ -650,9 +687,7 @@ void Battle::Fly(Field& world, Sherman& tank, Enemy& bot)
     hit |= CutBox(local,ray,{RingX,0.,0.},tank.gun.bearing,1.27,1.10,1.77,2.78,nearest);
     // The upper body is an extra target only while it protrudes above the
     // rim. Compare against the existing sweep so cover and armor win first.
-    const Vec eye=h.Inverse(CommanderEye(tank)-h.position);
-    const bool person=Exposed() && CutBox(local,ray,eye,tank.gun.bearing,.205,.245,
-        std::max(-.43,CupolaHeight+.13-eye.z),.16,nearest);
+    const bool person=Exposed() && HatchTarget(*this,tank).Hit(local,ray,nearest);
     Enemy* walker=nullptr;
     if (mission==Mission::Ambush) for (int i=0;i<count;++i)
     {
@@ -670,15 +705,15 @@ void Battle::Fly(Field& world, Sherman& tank, Enemy& bot)
         bot.shotDistance=std::max(0.,bot.shotDistance-(bot.projectile-p).Length());
         const double angle=std::atan2(bot.velocity.y,bot.velocity.x);
         Burst response=Burst::Ground;
+        const bool rocket=bot.kind==Unit::Rocket;
         if (walker)
         {
-            walker->CasualtyAt(0,p,bot.velocity,bot.kind==Unit::Rocket);
+            walker->CasualtyAt(0,p,bot.velocity,rocket);
             walker->hp=walker->members=0;
-            response=bot.kind==Unit::Rocket?Burst::InfantryHE:Burst::InfantryAP;
+            response=rocket?Burst::InfantryHE:Burst::InfantryAP;
         }
         else if (person)
         {
-            const bool rocket=bot.kind==Unit::Rocket;
             LoseCommander(tank,p,rocket);
             response=rocket?Burst::InfantryHE:Burst::InfantryAP;
         }
@@ -691,6 +726,14 @@ void Battle::Fly(Field& world, Sherman& tank, Enemy& bot)
                 prop.broken=true;
                 tank.events.push_back({EventType::Crack,prop.base,obstruction.index,angle});
             }
+        }
+        // A passing rocket is silent here. Only an actual impact outside the
+        // armor and within reach of the exposed body can also catch him.
+        if (rocket && (walker || (!person && !hit)) && Exposed() &&
+            HatchTarget(*this,tank).InBlast(h.Inverse(p-h.position)) && !Shielded(world,p,CommanderEye(tank)))
+        {
+            LoseCommander(tank,p,true);
+            response=Burst::InfantryHE;
         }
         tank.events.push_back({EventType::Blast,p,int(&bot-units.data()),angle,int(response)});
     }
