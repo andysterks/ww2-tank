@@ -358,6 +358,32 @@ Mesh Operate(const Ambush::Foot& b,const Handling& h,const Pose& gear)
     const bool tube=b.kit==Kit::Launcher, mine=b.kit==Kit::Mine;
     const bool reload=b.task==Task::Reload;
     const double t=b.Busy()?Clamp(1.-b.remaining/b.Duration()):0.;
+    if (b.Treating())
+    {
+        // Follow the authoritative hold, so ending treatment early lowers
+        // the hands without finishing the wrap or consuming the dressing.
+        const double u=h.care, raise=Smooth(0.,.13,u)*(1.-Smooth(.88,1.,u));
+        const double pull=Smooth(.19,.72,u), beat=std::sin(4.*Pi*pull);
+        const double press=Smooth(.52,.8,u)-Smooth(.81,.95,u);
+        const Vec center{.412+.089*double(h.helping),-.012,-.452+.311*raise-.062*double(h.helping)};
+        const Vec brace=center+Vec{.064,.048,-.012};
+        const Vec pad=center+Vec{0.,0.,.053};
+        const Color cloth=0xc9bd98, band=0xded4b9;
+        const Color wool=b.kit==Kit::Pistol || b.kit==Kit::Thompson?0x726843:0x586051;
+        Glove(m,{.056,-.296,-.306},brace,-1.,true,wool);
+        const Vec hand=pad+Vec{-.028+.046*beat,.102+.105*(1.-pull)-.059*press,.024+.027*std::abs(beat)};
+        const Vec roll=hand+Vec{.018,-.051,-.011};
+        Glove(m,{.03,.292,-.301},hand,1.,true,wool);
+        m.Box(pad,{.112,.111,.031},cloth,-.14);
+        m.Box(pad+Vec{.006,0.,.017},{.096,.089,.012},band,-.1);
+        m.Tube(roll-Vec{.045,0.,0.},roll+Vec{.045,0.,0.},.034-.009*pull,cloth,14);
+        m.Tube(roll-Vec{.046,0.,0.},roll-Vec{.045,0.,0.},.014,0x70674d,12);
+        const Vec a=pad+Vec{0.,.013,.022}, d=roll+Vec{0.,0.,.022};
+        const Vec across{.038,0.,0.};
+        m.Quad(a-across,d-across,d+across,a+across,band);
+        m.Quad(a-across,a+across,d+across,d-across,band);
+        return m;
+    }
     if (b.task==Task::Climb)
     {
         for (double s:{-1.,1.})

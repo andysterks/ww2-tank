@@ -9,7 +9,7 @@ namespace Patrol::Channel
 {
 enum Message : uint8_t { Hello=1, Leave, Motion, Order, Baseline, State, Effect, Error, FootMotion };
 enum ErrorCode : uint8_t { Mismatch=1, Missing, Full, Capacity, Expired, Unavailable, Invalid, InProgress };
-constexpr int AmbushCapability=36;
+constexpr int AmbushCapability=38;
 constexpr int MaxFrame=16384;
 constexpr int CodeSize=8;
 constexpr int MotionSize=36, FootMotionSize=28, OrderSize=16, EffectSize=28;
@@ -28,7 +28,7 @@ struct Output
     {
         Byte(Motion); Short(revision);
         Byte(int(cmd.driver.brake) | (int(cmd.repair)<<1) | (int(cmd.spotter.fire)<<2) |
-            (int(cmd.bow)<<3) | (int(cmd.coax)<<4));
+            (int(cmd.bow)<<3) | (int(cmd.coax)<<4) | (int(cmd.aid)<<5));
         Real(cmd.driver.throttle); Real(cmd.driver.steer);
         Real(cmd.gunner.bearing); Real(cmd.gunner.elevation);
         Real(cmd.spotter.bearing); Real(cmd.spotter.elevation);
@@ -41,7 +41,7 @@ struct Output
     void FootPacket(uint16_t revision,const Ambush::Input& move)
     {
         Byte(FootMotion); Short(revision);
-        Byte(int(move.sprint) | (int(move.aiming)<<1) | (int(move.use)<<2) | (int(move.steady)<<3) | (int(move.tool)<<4));
+        Byte(int(move.sprint) | (int(move.aiming)<<1) | (int(move.use)<<2) | (int(move.steady)<<3) | (int(move.tool)<<4) | (int(move.aid)<<5));
         Real(move.forward); Real(move.side); Real(move.yaw); Real(move.pitch); Real(move.lean); Real(0.);
     }
     void Cue(uint16_t round, const Event& e)
@@ -90,15 +90,17 @@ struct Input
         cmd.driver.sight={Real(.32),Real(.18)};
         cmd.bow=mask&8;
         cmd.coax=mask&16;
-        return mask<=31 && cmd.driver.sight.Valid() && Done();
+        cmd.aid=mask&32;
+        return mask<=63 && cmd.driver.sight.Valid() && Done();
     }
     bool FootPacket(Ambush::Input& move)
     {
         const int mask=Byte();
         move.sprint=mask&1; move.aiming=mask&2; move.use=mask&4; move.steady=mask&8; move.tool=mask&16;
+        move.aid=mask&32;
         move.forward=Real(1.); move.side=Real(1.); move.yaw=Real(3.15); move.pitch=Real(1.32);
         move.lean=Real(1.); Real(0.);
-        return mask<=31 && Done();
+        return mask<=63 && Done();
     }
     bool Cue(Event& e)
     {

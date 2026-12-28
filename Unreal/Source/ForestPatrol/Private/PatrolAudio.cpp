@@ -17,7 +17,8 @@ void Soundscape::Start(APatrolTank& Owner)
         TEXT("m2a"),TEXT("m2b"),TEXT("m2a"),TEXT("m2b"),TEXT("m2a"),TEXT("m2b"),
         TEXT("dirt1"),TEXT("dirt2"),TEXT("dirt3"),TEXT("he"),TEXT("he"),TEXT("he"),
         TEXT("m1919a"),TEXT("m1919b"),TEXT("m1919c"),TEXT("m1919d"),
-        TEXT("m1919c"),TEXT("m1919a"),TEXT("m1919d"),TEXT("m1919b")};
+        TEXT("m1919c"),TEXT("m1919a"),TEXT("m1919d"),TEXT("m1919b"),
+        TEXT("steel1"),TEXT("steel2"),TEXT("steel3"),TEXT("steel4"),TEXT("steel5")};
     static_assert(UE_ARRAY_COUNT(Names)==int(Cue::Count));
     for (int Id=0; Id<int(Cue::Count); ++Id)
     {
@@ -67,7 +68,7 @@ void Soundscape::Mute(bool Value)
 void Soundscape::Reset()
 {
     for (auto& A : arrivals) A.delay=0.;
-    shots=impacts=bursts=bowShots=coaxShots=0;
+    shots=impacts=bursts=bowShots=coaxShots=steelShots=0;
     SirenPlaying=false;
     CaseDelay = BurstDelay = ImpactGain = CrackDelay = RingTime = 0.;
     DuckTime=Secondary=BurnGain=0.;
@@ -96,7 +97,7 @@ void Soundscape::Schedule(Cue Id,Vec At,double Delay,double Gain,double Pitch,bo
     if (Quiet || Gain<.012) return;
     // The .30 receivers cycle inside the fighting compartment. The .50
     // and impacts outside the hull sound more muffled through the armor.
-    const bool InsideGun=Id>=Cue::Bow1 && Id<=Cue::Coax4;
+    const bool InsideGun=Id>=Cue::Bow1 && Id<=Cue::Steel5;
     const Arrival Sound{Id,At,Delay,float(Gain),float(Pitch),Cabin?(InsideGun?4050.f:2450.f):0.f};
     if (Delay<.012) { Arrive(Sound); return; }
     for (auto& A : arrivals)
@@ -119,6 +120,7 @@ bool Soundscape::Heavy(const Event& What,Vec Ear,Vec Muzzle,bool Cabin,bool Soil
         const double Volume=Roof?(Cabin?.43:.76):(Cabin?.59:.575);
         Schedule(Cue(First+Count++%(Roof?6:4)),Muzzle,Distance/343.,
             Volume/(1.+.019*Distance),Pitch,Cabin);
+        if ((What.amount&3)==2) Armor(What,Ear,Cabin,(What.point-Muzzle).Length()/870.);
         if ((What.amount&3)==1 && Soil)
             Schedule(Cue(int(Cue::Dirt1)+impacts++%3),What.point,
                 (What.point-Muzzle).Length()/870.+Range/343.,
@@ -134,6 +136,28 @@ bool Soundscape::Heavy(const Event& What,Vec Ear,Vec Muzzle,bool Cabin,bool Soil
         return true;
     }
     return false;
+}
+
+void Soundscape::Armor(const Event& What,Vec Ear,bool Cabin,double Flight)
+{
+    const bool Belt=What.type==EventType::MachineGun;
+    if (!Belt && !OnSteel(What.amount)) return;
+    const SmallArm Weapon=Belt ? (FiredFrom(What.amount)==Mount::Roof?SmallArm::Browning50:SmallArm::Browning30) :
+        ImpactWeapon(What.amount);
+    const bool Light=Weapon<SmallArm::Rifle, HeavyRound=Weapon==SmallArm::Browning50;
+    const int Strike=steelShots++;
+    const bool Hull=Cabin && !Belt;
+    const double Range=Hull?0.:(What.point-Ear).Length();
+    const double Gain=Hull?1.:(Cabin?.49:.78)/(1.+Range*.053);
+    const double Delay=Flight+Range/343.;
+    const double Pitch=1.+.057*std::sin(Strike*9.1+What.point.z);
+    // Rotate the ringing voices so an automatic burst leaves the previous
+    // impact ringing. A heavier hit also transmits a dull knock into the hull.
+    Schedule(Cue(int(Cue::Steel1)+Strike%3),What.point,Delay,
+        Gain*(Light?.34:HeavyRound?.52:.47),Pitch*(Light?1.11:HeavyRound?.84:.99),Cabin);
+    if (!Light)
+        Schedule(Cue(int(Cue::Steel4)+Strike%2),What.point,Delay,
+            Gain*(HeavyRound?.53:Weapon==SmallArm::Rifle?.26:.35),Pitch*(HeavyRound?.88:1.16),Cabin);
 }
 
 void Soundscape::OnEvent(const Sherman& Tank, const Event& What, bool Inside)
@@ -152,7 +176,8 @@ void Soundscape::OnEvent(const Sherman& Tank, const Event& What, bool Inside)
         case EventType::Mount: Play(Cue::Clank,.28f,What.amount==2?1.24f:.84f); break;
         case EventType::Belt: Play(What.amount?Cue::Clank:Cue::Reload,.44f,.94f); break;
         case EventType::SmallArms:
-            Play(Cue::Rifle,.315f,float(1.72+.15*std::sin(What.point.z*17.))); break;
+            Armor(What,Tank.hull.position,Inside);
+            Play(Cue::Rifle,Inside?.17f:.315f,float(1.72+.15*std::sin(What.point.z*17.))); break;
         case EventType::CommanderLost: Play(Cue::Case,.48f,.64f); break;
         case EventType::Glance: Play(Cue::Clank,.45f,1.22f); break;
         case EventType::Deflect:
@@ -247,6 +272,7 @@ void Soundscape::OnFootEvent(const Sherman& Tank,const Event& What,Vec Ear,Vec S
     const float Falloff=float(1./(1.+.019*Range));
     if (What.type==EventType::SmallArms)
     {
+        Armor(What,Ear,false);
         if (SMG)
         {
             if (!OwnShot) Clips[int(Cue::MP40Far)]->SetWorldLocation(Cm(Source));

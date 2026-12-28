@@ -2,11 +2,14 @@
 The mesh and its skeleton stay together under /Game/Patrol/Characters.
 """
 from pathlib import Path
+import sys
 import time
 import unreal as ue
 
 FOLDER = "/Game/Patrol/Characters"
 SOURCE = Path(ue.Paths.convert_relative_path_to_full(ue.Paths.project_dir())) / "Design" / "Characters"
+sys.path.insert(0, str(SOURCE.parents[1] / "Tools"))
+from SeparateRig import separate
 editor = ue.get_editor_subsystem(ue.EditorAssetSubsystem)
 rigs = ue.get_editor_subsystem(ue.SkeletalMeshEditorSubsystem)
 tools = ue.AssetToolsHelpers.get_asset_tools()
@@ -103,14 +106,15 @@ def surfaces():
     paint("Stitch", "", 1., .838, 0., .2)
 
 
-def build_mesh(name):
-    mesh = next(item for item in import_file(name + ".glb") if isinstance(item, ue.SkeletalMesh))
+def build_mesh(path):
+    name = path.stem
+    mesh = next(item for item in import_file(path) if isinstance(item, ue.SkeletalMesh))
     if mesh.get_name() != name:
         raise RuntimeError(f"Unexpected imported name for {name}")
     skeleton = mesh.get_editor_property("skeleton")
     bones = {str(b) for b in skeleton.get_reference_pose().get_bone_names()}
     required = {"Base", "Spine", "Blink", "Head", "HandL", "HandR", "BootL", "BootR"}
-    required.update({"Neck", "FingerL43", "FingerR43"} if name == "SK_Commander" else {"Weapon", "Rig"})
+    required.update({"Neck", "FingerL43", "FingerR43"} if name.startswith("SK_Commander") else {"Weapon", "Rig"})
     if required - bones:
         raise RuntimeError(f"{name} missing bones {required - bones}")
     # Use the same surface recipes as the approved figures, including vertex tint.
@@ -136,6 +140,10 @@ def build_mesh(name):
 if not editor.does_directory_exist(FOLDER):
     editor.make_directory(FOLDER)
 surfaces()
-build_mesh("SK_Otto")
-build_mesh("SK_Commander")
+for base in ("SK_Otto", "SK_Commander"):
+    main = SOURCE / (base + ".glb")
+    loose = SOURCE.parents[1] / "Intermediate" / "Patrol" / (base + "_Loose.glb")
+    build_mesh(main)
+    separate(main, loose)
+    build_mesh(loose)
 ue.log("PATROL_CHARACTERS_READY")

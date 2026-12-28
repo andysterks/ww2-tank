@@ -179,8 +179,39 @@ void Scene::Tracers(Art::Mesh& Flames,Vec Camera,double Delta)
     DrawMesh(Shards,Steel);
 }
 
+void Scene::HitRemains(const Field& Land,const Sherman& Tank,const Battle& War,const Event& What)
+{
+    if (!FallenCrew.Num()) return;
+    if (What.type==EventType::Blast && Explosive(Burst(What.amount)))
+    {
+        for (int32 I=0;I<FallenCrew.Num();++I)
+        {
+            Vec ImpactPoint;
+            if (FallenCrew[I].Blast(Land,What.point,What.amount==int(Burst::AirBomb)?3.7:2.15,ImpactPoint))
+                Blood.Spray(ImpactPoint,What.direction,true,uint32(I+71)*127u);
+        }
+        return;
+    }
+    const bool MG=What.type==EventType::MachineGun;
+    if (!MG && (What.type!=EventType::SmallArms || What.index<0 || What.index>=War.count)) return;
+    const Vec From=MG?War.GunMuzzle(Tank,FiredFrom(What.amount)):War.units[What.index].SmallArmsMuzzle();
+    Art::Fallen::Contact Touch;
+    int32 Hit=-1;
+    for (int32 I=0;I<FallenCrew.Num();++I)
+    {
+        const double Limit=Touch.along;
+        FallenCrew[I].Intersect(From,What.point,Touch);
+        if (Touch.along<Limit) Hit=I;
+    }
+    if (Hit<0) return;
+    const double Force=MG?(FiredFrom(What.amount)==Mount::Roof?3.2:2.18):1.46;
+    FallenCrew[Hit].Jolt(Touch,What.point-From,Force);
+    Blood.Spray(Touch.p,What.direction,false,uint32(Hit*73+Touch.node*13+193));
+}
+
 void Scene::OnEvent(const Field& Land, const Sherman& Tank, const Battle& War, const Event& What)
 {
+    HitRemains(Land,Tank,War,What);
     if (What.type==EventType::CommanderLost || (What.type==EventType::SmallArms && What.amount>0))
     {
         const bool Commander=What.type==EventType::CommanderLost;
@@ -200,6 +231,7 @@ void Scene::OnEvent(const Field& Land, const Sherman& Tank, const Battle& War, c
                 // The roof gun stays on its mount. Only hand-held optics
                 // should come loose from a lookout above the cupola.
                 const auto HatchKit=Station.Held==Art::Human::Prop::Glasses ? Art::Layer::Binoculars : Art::Layer::Commander;
+                HatchFall=FallenCrew.Num()+1;
                 FallenCrew.AddDefaulted_GetRef().Start(Loss,509u,&Land,HatchKit,Art::Fallen::Origin::Elevated);
             }
         }
@@ -218,6 +250,7 @@ void Scene::OnEvent(const Field& Land, const Sherman& Tank, const Battle& War, c
     if (What.type==EventType::MachineGun)
     {
         const Vec Source=War.GunMuzzle(Tank,FiredFrom(What.amount));
+        if (What.amount&BeltWound) Blood.Spray(What.point,What.direction,false,701u+uint32(BeltCursor));
         const bool Bright=SinceBurst>.32 || BeltCursor%3==0;
         auto& Trace=Belt[BeltCursor%5];
         Trace.Start(Source,What.point,Bright);

@@ -1,6 +1,17 @@
 #include "PatrolMode.h"
 #include "PatrolOverlay.h"
 
+void PatrolUI::FOverlay::CasualtyNotice() const
+{
+    const double X=W*.5;
+    // Preserve the view as the character lands. Only the lower edge
+    // carries the casualty notice and optional spectator controls.
+    const float Fade=float(Patrol::Smooth(.18,.83,Sim.LostTime));
+    Rect(X-150,H-152,300,42,Color(.025f,.036f,.031f,.56f*Fade));
+    Rect(X-29,H-151,58,2,Color(.73f,.24f,.15f,Fade));
+    Label(TEXT("KILLED IN ACTION"),X,H-130,16,Color(.97f,.93f,.83f,Fade),true,true);
+}
+
 void APatrolHUD::DrawHUD()
 {
     Super::DrawHUD();
@@ -12,6 +23,22 @@ void APatrolHUD::DrawHUD()
     const PatrolUI::FOverlay UI{*this,*Canvas,*PC,Sim,DisplayFont,DataFont,S,Canvas->SizeX/S,Canvas->SizeY/S};
     if (Sim.Page!=EPanel::Game) { UI.Front(); return; }
     if (Sim.Ambushing) { UI.AmbushHUD(); return; }
+    if (Sim.DeathView())
+    {
+        if (Sim.War.Finished() && Sim.DeathTime>.48) UI.Result();
+        else if (Sim.Paused) UI.Briefing();
+        else if (!Sim.HideUI && Sim.Chart) UI.Map();
+        else if (!Sim.HideUI)
+        {
+            UI.CasualtyNotice();
+            if (Sim.LostTime>.58)
+            {
+                UI.Rect(UI.W*.5-116,UI.H-96,232,36,PatrolUI::Color(.014f,.026f,.023f,.64f));
+                UI.Label(TEXT("V   WATCH TEAMMATE"),UI.W*.5,UI.H-78.,13,PatrolUI::Ivory,true,true);
+            }
+        }
+        return;
+    }
     if (Sim.Shifting())
     {
         const double T=Sim.SeatProgress();

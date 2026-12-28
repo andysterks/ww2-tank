@@ -303,11 +303,17 @@ bool FPatrolRuntime::SquadCheck(APlayerController& PC)
     }
     if (T==1318)
     {
-        Expect(SpectatingSquad() && FollowMan==1 && Mode==EPatrolView::Foot &&
-            Player().dead && !FastForward,TEXT("one life, spectator follows Otto"));
-        Capture(TEXT("Squad-Spectator.png"));
+        Expect(DeathView() && FollowSlot<0 && Mode==EPatrolView::Foot &&
+            Player().dead && !FastForward && LossIndex>=0 && !SilentCasualty(),TEXT("first-person fall stays with the player"));
+        Capture(TEXT("Squad-Fall.png"));
     }
     press(1322,EKeys::V);
+    if (T==1324)
+    {
+        Expect(SpectatingSquad() && FollowMan==1,TEXT("first V opts into watching Otto"));
+        Capture(TEXT("Squad-Spectator.png"));
+    }
+    press(1325,EKeys::V);
     press(1326,EKeys::SpaceBar);
     press(1329,EKeys::LeftMouseButton);
     if (T==1344)
@@ -317,11 +323,13 @@ bool FPatrolRuntime::SquadCheck(APlayerController& PC)
             TEXT("spectator changes view and pace without firing"));
         Drill->match.Kill(5);
         PracticeEvents();
-        Expect(FollowMan==1,TEXT("follow surviving teammate after a casualty"));
+        Expect(DeathView(),TEXT("a second casualty never forces a camera change to another player"));
+        FollowSquad(true);
+        Expect(FollowMan==1,TEXT("V finds the last surviving teammate"));
         Drill->match.Kill(3);
         PracticeEvents();
-        Expect(Mode==EPatrolView::Driver && FollowMan<0 && !Can(Seat::Driver),
-            TEXT("spectator watches final approach without taking controls"));
+        FollowSquad(true);
+        Expect(DeathView() && FollowSlot<0 && !Can(Seat::Driver),TEXT("no enemy spectator views"));
     }
     if (T==1356) Capture(TEXT("Squad-Approach.png"));
     press(1363,EKeys::F5);
@@ -491,9 +499,10 @@ bool FPatrolRuntime::SquadCheck(APlayerController& PC)
         Drill->match.Kill(Slot);
         PracticeEvents();
     }
-    if (T==2268) Expect(SpectatingSquad() && Mode==EPatrolView::Driver && !FastForward && !Bots->hold,
-        TEXT("dead commander can watch a living crewman without taking over"));
+    if (T==2268) Expect(DeathView() && !FastForward && !Bots->hold,TEXT("commander death holds the cupola view"));
     press(2270,EKeys::V);
+    if (T==2272) Expect(SpectatingSquad() && Mode==EPatrolView::Driver,TEXT("V watches a living crewman"));
+    press(2274,EKeys::V);
     if (T==2310)
     {
         Expect(SpectatingSquad() && Mode==EPatrolView::Gunner && !Can(Seat::Gunner),

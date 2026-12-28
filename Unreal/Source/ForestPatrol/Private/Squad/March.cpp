@@ -30,9 +30,9 @@ bool Segment(const Match& m,Vec a,Vec b)
 
 // A short-lived metre grid keeps the search independent of Unreal's
 // navigation meshes. Trees, logs and fences reflect this round's damage.
-std::vector<Vec> RouteTo(const Match& m,Vec start,Vec end)
+std::vector<Vec> RouteTo(const Match& m,Vec start,Vec end,const Vec* avoid)
 {
-    if (Segment(m,start,end) && Distance(start,end)<14.) return {end};
+    if (!avoid && Segment(m,start,end) && Distance(start,end)<14.) return {end};
     constexpr int width=int(MaxX-MinX)+1, height=int(MaxY-MinY)+1;
     struct Node { double cost=1.e7; int parent=-1; bool closed=false, tested=false, clear=false; };
     struct Edge { double estimate; int id; bool operator<(const Edge& b) const {return estimate>b.estimate;} };
@@ -69,7 +69,16 @@ std::vector<Vec> RouteTo(const Match& m,Vec start,Vec end)
         if (remaining<left) { best=here; left=remaining; }
         if (remaining<1.1 && Segment(m,p,end)) break;
         // Prefer a forest approach to running down the middle of the road.
-        const double risk=ShoulderDistance(p.x,p.y)<2.8 ? .56 : 0.;
+        const double shoulder=ShoulderDistance(p.x,p.y);
+        double risk=shoulder<2.8 ? .56 : 0.;
+        if (avoid)
+        {
+            // Cut back into the trees before turning up the road. Only
+            // trace the first stretch, using the last observed tank position.
+            risk+=.65*Clamp((6.-shoulder)/4.);
+            if ((p-start).FlatSq()<Square(21.) &&
+                !m.land.Trace(m.land.Ground(p)+Vec{0.,0.,1.31},*avoid+Vec{0.,0.,1.1}).hit) risk+=2.3;
+        }
         for (int dx=-1;dx<=1;++dx) for (int dy=-1;dy<=1;++dy)
         {
             const int next=here+dx+dy*width;
@@ -91,7 +100,7 @@ std::vector<Vec> RouteTo(const Match& m,Vec start,Vec end)
 }
 }
 
-bool March::Follow(const Match& m,int id,Input& input,Vec destination,bool run)
+bool March::Follow(const Match& m,int id,Input& input,Vec destination,bool run,const Vec* avoid)
 {
     const auto& man=m.war.units[id];
     const auto& body=m.state.feet[id];
@@ -101,7 +110,7 @@ bool March::Follow(const Match& m,int id,Input& input,Vec destination,bool run)
     if (due==-1 || Distance(goal,destination)>1.4 || (now>=due &&
         (path.empty() || Distance(here,last)<.42 || cursor>=int(path.size()))))
     {
-        path=RouteTo(m,here,destination);
+        path=RouteTo(m,here,destination,avoid);
         goal=destination;
         cursor=0;
         last=here;
@@ -111,8 +120,9 @@ bool March::Follow(const Match& m,int id,Input& input,Vec destination,bool run)
     while (cursor<int(path.size()) && Distance(here,path[cursor])<.56) ++cursor;
     if (cursor>=int(path.size())) return true;
     if (now%12==0)
-        for (int i=std::min(cursor+7,int(path.size())-1);i>cursor;--i)
-            if (Segment(m,here,path[i])) { cursor=i; break; }
+        for (int i=std::min(cursor+(avoid?2:7),int(path.size())-1);i>cursor;--i)
+            if ((!avoid || Distance(here,path[i])<=2.15) && Segment(m,here,path[i]))
+            { cursor=i; break; }
     const Vec delta=path[cursor]-here;
     const double error=Wrap(std::atan2(delta.y,delta.x)-body.yaw);
     input.yaw=Wrap(body.yaw+Clamp(error,-.062,.062));

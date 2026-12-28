@@ -62,7 +62,7 @@ struct Orders
     Shell shell = Shell::HE;
     bool repair = false;
     Gunner spotter;
-    bool bow=false, coax=false;
+    bool bow=false, coax=false, aid=false;
 };
 
 struct Spring

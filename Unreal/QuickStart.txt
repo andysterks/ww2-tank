@@ -54,7 +54,13 @@ ENG and MINING beside Emil if you chose scout, or Otto if you chose AT.
 Choose engineer yourself to place all three mines.
 F1 sends a teammate to cover the area you aim at. F2 orders a fallback.
 F3 restores the squad's plan. Each soldier has one life.
-If you fall, follow your surviving teammates. V switches between them.
+Choose Engineer to see Otto fire the launcher, sprint for cover, then
+reload once screened. Watch for him to find a new firing angle.
+Use dense foliage to hide. The crew can still hear your shots.
+When the tank passes, defenders can cut through the woods for another
+ambush. Once you die, a hold order won't keep them at a bypassed post.
+If you die, your view stays at the scene. Press V to watch a survivor.
+Press V again to switch between surviving teammates.
 Space switches between normal speed and a silent 4x fast-forward.
 
 AMBUSH FOR TWO TO SIX
@@ -76,12 +82,23 @@ Everyone has one life. No late joins or respawns. Leaving costs your life.
 In the tank use 2 for driver, 3 for gunner or 4 for commander. An empty
 seat takes 1.8 seconds to climb into. Allow 5.4 seconds to clear a casualty.
 Close the hatch before switching from the commander's seat. Slow to a
-crawl and press Y to climb out onto the hull or turret. Use WASD to step
-off. From the roof or alongside the tank use 2, 3 or 4 to board.
+crawl and press Y to climb out. Y works directly from the roof .50.
+The driver exits through the front hatch. Each hatch stays open. Press O
+within reach to close it. Allow one second. Use WASD to step off.
+From the roof or alongside the tank use 2, 3 or 4 to board.
 The driver and gunner carry pistols. The commander carries a Thompson.
 After any Ambush, survivors can look around and walk for 30 seconds.
 Press WASD to step away from a gun or climb out of the tank. Weapons stay
 safe. Online, others see your finishing position. M or Enter shows results.
+
+FIRST AID IN AMBUSH
+Limb wounds and distant hits can be survivable. You have 30 seconds to
+stop bleeding. Stand still and hold 5 for three seconds. Everyone gets
+one bandage per round. It also works from inside the Sherman.
+To help a teammate, stand beside them or share the tank and hold 5.
+A downed teammate needs five seconds of help within 15 seconds. Fatal
+hits and explosions cannot be revived. A bandage does not restore full
+health. Press V after death to watch surviving teammates.
 
 ON FOOT IN AMBUSH
 WASD           Move                  Mouse        Look and aim

@@ -50,7 +50,13 @@ Any defender can man a Pak 38. Press **N** to check your teammates' positions an
 
 If the Sherman spots you, break sight and change position. Its crew checks the last place they saw you. It can reverse, turn its front armor toward incoming fire and send someone out to repair a track. A soldier running across the road is easier to spot than someone crawling behind a hedge.
 
-If you die, the squad keeps fighting. Press **V** to follow another surviving teammate in first person. **Space** switches between normal speed and silent 4× playback. After both teammates fall you can watch the Sherman finish the run. You can still use **F5** or **F6** to start over.
+The crew checks how much of a soldier is visible from each working station. Layers of leaves and ground cover obscure the outline even through gaps between trunks. Sound can turn the crew toward a sector. It takes a clear sighting to fire on a soldier. Moving and firing make an exposed soldier easier to notice.
+
+A passing engine lets nearby computer defenders estimate which stretch of the road to defend next. They can cross the woods, take a free gun or, if the engineer has enough time and supplies, set a second trap. A living squad leader’s **F1** order holds its ground. When that player dies, the remaining defenders can leave a bypassed post on their own. A wounded defender tries to reach cover before bandaging. A helper checks the danger at a casualty’s position before running out to rescue them.
+
+The launcher operator sprints away after firing. He picks cover against both the hull and turret, checks that he is sheltered, then crouches or goes prone to reload. When he loses cover during a reload, he can interrupt it and move again. A scout looks for a route back into trees before calling the airstrike. The Sherman driver covers the narrow front arc with the bow .30. The gunner can fire the coaxial .30 at visible infantry even when the commander is on the roof gun.
+
+If you die, your view stays with the fall. Press **V** to watch a surviving teammate in first person. Press it again to change teammates. **Space** switches between normal speed and silent 4× playback. You can still use **F5** or **F6** to start over.
 
 ## Local admin drills
 
@@ -80,7 +86,7 @@ Everyone plays in first person with one life. **Every living crew member must re
 
 The result locks immediately. Survivors have up to 30 seconds to look around, sprint, crouch, jump or go prone. Press **WASD** to walk away from a field gun or the Sherman. Weapons stay safe. In online games each player explores locally while teammates still see everyone's finishing positions. Press **M** or **Enter** for the result screen. **R** only reloads a weapon.
 
-Leaving the room costs your life. Dead players wait for the result without a spectator camera. Players can only join in the lobby. If the host leaves, another player takes over. After the round, the host can reopen the lobby so everyone can change sides.
+Leaving the room costs your life. After death, **V** lets you follow living teammates on your own side. Players can only join in the lobby. If the host leaves, another player takes over. After the round, the host can reopen the lobby so everyone can change sides.
 
 ## On foot
 
@@ -97,6 +103,7 @@ Leaving the room costs your life. Dead players wait for the result without a spe
 | B, G | Scout binoculars and radio call. Hold G while looking through the binoculars to request the strike. |
 | Hold right click | Aim down sights. Add Shift to steady the weapon until you need to breathe. |
 | Left click, R | Fire, reload. Switching weapons takes time. |
+| Hold 5 | Apply your bandage to yourself or a nearby teammate. |
 | F | Man or leave an available Pak 38 as a defender. Hold right click to use the scope. |
 | H / Esc, Tab, M | Controls, toggle instruments, toggle sound. Online matches keep running. |
 
@@ -104,15 +111,25 @@ Incoming fire can blur your peripheral vision and shake your aim even when it mi
 
 Mines arm in two seconds. Stay clear of the start and checkpoint, and leave at least 4.5 metres between mines. A mine must go under a track. A nearby HE blast or a direct AP hit can set it off first.
 
+## First aid and death
+
+Each player has one bandage per round. Damage depends on weapon, distance and hit location. If you’re bleeding, get to cover and stop the bleeding before the 30-second timer runs out. Hold **5** while still for three seconds to stop the bleeding. If you used your bandage, a teammate can use theirs within 2.15 metres or while seated in the same tank. Stay together through the whole hold. Self-care has priority when both players are hurt.
+
+Some wounds leave a soldier down on the ground. A teammate with a bandage has 15 seconds to complete a five-second rescue. The survivor stays prone and injured. A fatal headshot, lethal blast or other immediately fatal hit cannot be treated. If nobody on your side can revive you, the death view starts immediately.
+
+After death the view stays with your fall, even if a later blast moves you. Press **V** to follow a living teammate, then **V** again to cycle through allies.
+
 ## In the Sherman
 
 Use **2** for the driver, **3** for the gunner and **4** for the commander during the round. These keys differ from the lobby numbers. Close the hatch before switching from the commander. An empty seat takes 1.8 seconds to reach. If a body blocks the seat, the survivor must pull it clear first. That change takes 5.4 seconds in total. Neither station can be operated during the move. A casualty stays out for the rest of the round.
+
+A vacant hatch stays open after you climb out. Press **O** beside the front hatch or on the roof near the appropriate turret hatch to open or close it. Each door takes one second to move. Boarding closes that door behind you. Shots against armor have a metallic sound inside the tank.
 
 An exposed commander can be struck directly by a rocket or caught by a detonation within 35 cm of their exposed body above the turret roof. In either case the hatch stays open and the seat is clear. A flyby won't trigger this effect. Hits lower on the tank use the usual armor and penetration rules. A rifle kill can still leave the commander slumped in the hatch.
 
 A hit on the exposed commander leaves blood spatter on the cupola and turret roof. The marks travel with the rotating turret. On foot, spray follows the direction of a hit and leaves separate marks where the drops land. The larger pool forms as the body settles. The ground marks follow the slope, including when a later airstrike opens a crater.
 
-Slow to a crawl and press **Y** to climb out. Dismount the roof gun first if necessary. The driver emerges through the front hatch onto the hull. The gunner uses the left turret hatch and the commander uses the cupola. You land crouched on top. Use **WASD** to step down. The driver and gunner carry a seven-round pistol. The commander carries a 30-round Thompson. Your weapon stays with you when you change stations. Use **2**, **3** or **4** at the Sherman to reboard.
+Slow to a crawl and press **Y** to climb out. The commander can press **Y** directly from the .50. The driver emerges through the front hatch onto the hull. The gunner uses the left turret hatch and the commander uses the cupola. You land crouched on top. Use **WASD** to step down. The driver and gunner carry a seven-round pistol. The commander carries a 30-round Thompson. Your weapon stays with you when you change stations. Use **2**, **3** or **4** at the Sherman to reboard.
 
 For a broken track, stop and send a crew member outside. Stand beside the damaged track and hold **T** for 5 uninterrupted seconds. A hit can interrupt work. Wait five seconds after the tank is hit. The tool restores mobility only.
 

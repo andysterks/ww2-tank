@@ -22,7 +22,7 @@ struct Uniform
         int32 Fingers[20];
     };
     Side Sides[2];
-    void Load(APatrolTank& Owner,bool American);
+    void Load(APatrolTank& Owner,bool American,bool Loose=false);
     void Apply(UPoseableMeshComponent& Target,const Art::Human::Pose& Pose) const;
 };
 

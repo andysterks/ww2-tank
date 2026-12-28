@@ -81,6 +81,11 @@ bool State::Valid(int slot) const
     for (int i=0;i<Capacity;++i)
     {
         const auto& f=feet[i];
+        if (f.condition<0 || f.condition>SoldierHealth || f.bleed<0 || f.bleed>BleedTicks ||
+            (f.down && (!f.bleed || f.bleed>RescueTicks || f.stance!=Stance::Prone)) ||
+            f.patient<-1 || f.patient>=Capacity || f.Treating()!=(f.care>0) ||
+            (f.Treating() && (f.down || !f.bandage || !feet[f.patient].bleed ||
+              f.care>=feet[f.patient].TreatmentTime() || (f.patient<DefenderCount)!=(i<DefenderCount)))) return false;
         if (i>=DefenderCount && (f.gun>=0 || f.target>=0 || f.kit!=(i==5?Kit::Thompson:Kit::Pistol))) return false;
         if (i<DefenderCount && (!f.Allows(f.kit,range) || f.task==Task::Repair || f.radio<0.)) return false;
         if (f.rounds>FullMag(i<DefenderCount?f.Personal():f.kit) || (f.task==Task::Mount)!=(f.target>=0) ||
@@ -276,11 +281,22 @@ void Match::Transfer(int slot,int target)
 {
     Player& p=state.people[slot];
     if (!p.Alive() || p.Defender() || p.next>=0 || !war.health) return;
+    const bool alreadyUp=target==ExitSeat && p.station==2 && war.Outside();
     if (target==ExitSeat)
     {
         Vec landing;
-        if (p.OnFoot() || std::abs(tank.hull.speed)>GrabSpeed || (war.mg.Busy() && p.station==2) ||
-            !ExitPoint(p.station,landing)) return;
+        if (p.OnFoot() || std::abs(tank.hull.speed)>GrabSpeed || !ExitPoint(p.station,landing)) return;
+        auto& lid=state.lids[p.station];
+        lid.open=true;
+        if (p.station==2)
+        {
+            lid.lift=war.hatch;
+            // Y is a single emergency exit. Release the grips as the climb begins.
+            war.mg.state=MountState::Free;
+            war.mg.remaining=war.mg.loading=0.;
+            war.mg.closeAfter=false;
+            war.hatchOpen=true;
+        }
     }
     else if (state.Busy(target)) return;
     else if (p.OnFoot())
@@ -295,8 +311,11 @@ void Match::Transfer(int slot,int target)
         war.TakeCover(tank);
         return;
     }
+    if (p.OnFoot()) state.lids[target].open=true;
     p.next=target;
-    p.transfer=state.Duration(p);
+    // An exposed commander is already through the door. Keep just the
+    // final step onto the roof, without sending the camera back inside.
+    p.transfer=alreadyUp?.36:state.Duration(p);
     ClearControls(slot);
 }
 
@@ -306,6 +325,11 @@ void Match::Kill(int slot)
     auto& p=state.people[slot];
     if (!p.Alive()) return;
     p.dead=true;
+    auto& wound=state.feet[p.Man()];
+    wound.StopAid();
+    wound.bleed=wound.condition=0;
+    wound.down=war.units[p.Man()].down=false;
+    if (const int id=state.Carer(p.Man());id>=0) state.feet[id].StopAid();
     p.next=-1;
     p.transfer=0.;
     if (p.OnFoot())
@@ -379,9 +403,19 @@ bool Match::Command(int slot,uint16_t revision,Action action,Vec data)
         if (slot==state.host && action==Action::Lobby) { Restart(false); return true; }
         return false;
     }
-    if (!state.Mobile(p)) return false;
+    if (!state.Mobile(p) || state.feet[p.Man()].Treating()) return false;
     if (action==Action::Transfer && !p.Defender() && arg>=0 && arg<3) Transfer(slot,arg);
     else if (action==Action::Dismount && !p.Defender()) Transfer(slot,ExitSeat);
+    else if (action==Action::Hatch && !p.Defender() && p.station!=2 && war.health)
+    {
+        const int id=p.OnFoot()?state.NearbyLid(tank,war.units[p.Man()].p):p.station;
+        if (id>=0 && id<3 && (!p.OnFoot() || !state.feet[p.Man()].Busy()))
+        {
+            auto& lid=state.lids[id];
+            lid.open=!lid.open;
+            tank.events.push_back({EventType::Hatch,tank.hull.Point(StationHatch(tank,id).rim),-1,0.,int(lid.open)});
+        }
+    }
     else if (p.OnFoot())
     {
         if (state.Fighting() || action!=Action::FireFoot) ControlFoot(slot,action,arg);
@@ -403,6 +437,7 @@ void Match::Sample(int slot,uint16_t revision,const Orders& orders)
     if (!p.Alive() || p.OnFoot() || p.next>=0) return;
     auto& c=controls[slot];
     c.received=state.ticks;
+    c.tank.aid=orders.aid;
     if (p.station==0) { c.tank.driver=orders.driver; c.tank.repair=orders.repair; c.tank.bow=orders.bow; }
     if (p.station==1)
     {

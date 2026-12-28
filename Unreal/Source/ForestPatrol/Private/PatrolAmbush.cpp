@@ -76,9 +76,9 @@ bool FPatrolRuntime::ReceiveAmbush(const TArray<uint8>& Packet,const TArray<uint
         {
             Chart=Paused=false;
             Menu=0;
-            Sound.Mute(Muted || P.dead);
+            Sound.Mute(Muted || SilentCasualty());
         }
-        if (P.dead) LostTime=0.;
+        if (P.dead && (!Before.dead || StartRound)) StartLoss();
     }
     if (OnFoot() && (Changed || OldGun!=Soldier().gun))
     {
@@ -116,17 +116,46 @@ bool FPatrolRuntime::AmbushInput(APlayerController& PC,double Dt)
     const auto Tap=[&](FKey K) { return PC.WasInputKeyJustPressed(K); };
     const auto Held=[&](FKey K) { return PC.IsInputKeyDown(K); };
     const auto Axis=[&](FKey A,FKey B) { return double(Held(A))-double(Held(B)); };
-    if (SpectatingSquad())
+    if (Out())
     {
         if (Tap(EKeys::V)) FollowSquad(true);
-        if (Tap(EKeys::SpaceBar))
+        if (Bots && Tap(EKeys::SpaceBar))
         {
             FastForward=!FastForward;
             Sound.Mute(Muted || FastForward);
         }
         return true;
     }
-    if (!Raid.Mobile(Player())) return true;
+    if (!Raid.Mobile(Player()))
+    {
+        if (Soldier().down) FootInput={0.,0.,Soldier().yaw,Soldier().pitch};
+        return true;
+    }
+    if (Held(EKeys::Five) && !MovingSeat() && Soldier().bandage)
+    {
+        if (!OnFoot())
+        {
+            Order.aid=true;
+            Order.driver={0.,0.,true};
+            Order.gunner={Tank.gun.bearing,Tank.gun.elevation};
+            Order.repair=false;
+            return true;
+        }
+        if (!Held(EKeys::W) && !Held(EKeys::S) && !Held(EKeys::A) && !Held(EKeys::D))
+        {
+            FootInput={0.,0.,FootInput.yaw,FootInput.pitch};
+            FootInput.aid=true;
+            return true;
+        }
+    }
+    FootInput.aid=false;
+    if (!Player().Defender() && Player().station!=2 && Tap(EKeys::O))
+    {
+        const int Lid=OnFoot()?Raid.NearbyLid(Tank,War.units[Player().Man()].p):Player().station;
+        if (Lid>=0) Submit(Action::Hatch);
+        else Notice(TEXT("Move within reach of an empty hatch"),1.3f);
+        return true;
+    }
     if (!OnFoot())
     {
         if (Bots && Player().station!=0 && Tap(EKeys::F1))
@@ -138,7 +167,6 @@ bool FPatrolRuntime::AmbushInput(APlayerController& PC,double Dt)
         if (Tap(EKeys::Y))
         {
             if (std::abs(Tank.hull.speed)>GrabSpeed) Notice(TEXT("Slow to a crawl to leave the Sherman"),1.6f);
-            else if (Player().station==2 && War.mg.Busy()) Notice(TEXT("E   Leave the .50 before climbing out"),1.6f);
             else Submit(Action::Dismount);
             return true;
         }
@@ -282,6 +310,23 @@ void FPatrolRuntime::AmbushCamera(Vec& Eye,Vec& Facing,double& Field,double& Rol
         const double T=SeatProgress();
         if ((MovingSeat() || Shifting()) && !Clearing())
         {
+            if (FromCupola && ToSeat()==ExitSeat)
+            {
+                // Already above the rim. Keep the current sight line while
+                // letting go of the grips and stepping out onto the roof.
+                const auto& H=Tank.hull;
+                const auto Start=ExitLook*Patrol::View::Transform({H.position,H.yaw,H.pitch.value,H.roll.value});
+                const double S=Smooth(SeatOffset,1.,T);
+                const Vec A=Patrol::View::Metres(Start.GetLocation());
+                const Vec B=H.Point(StationHatch(Tank,2).landing)+Vec{0.,0.,EyeCrouch};
+                Eye=A+(B-A)*S+Vec{0.,0.,.093*std::sin(Pi*S)};
+                const auto End=Patrol::View::Axis(Direction(H.yaw+Tank.gun.bearing,-.29)).Rotation().Quaternion();
+                const FVector Ahead=FQuat::Slerp(Start.GetRotation(),End,S).GetForwardVector();
+                Facing={Ahead.X,Ahead.Y,Ahead.Z};
+                Roll=0.;
+                Field=62.;
+                return;
+            }
             const auto Pose=Art::StationLook(FromSeat(),ToSeat(),T);
             const auto Mount=Patrol::View::Cabin(Tank,FromSeat(),ToSeat());
             Eye=Patrol::View::Metres(Mount.TransformPosition(Patrol::View::Cm(Pose.p)));
@@ -334,6 +379,14 @@ void FPatrolRuntime::AmbushCamera(Vec& Eye,Vec& Facing,double& Field,double& Rol
         return;
     }
     const double Steady=Body.kit==Kit::Glasses?0.:FootInput.steady && !Body.winded && Body.ads>.95?.32+.68*Body.shock:1.;
+    if (Body.down)
+    {
+        Eye=Man.p+Vec{0,0,std::max(.18,StanceEye-.2)};
+        Facing=Direction(Body.yaw,.047);
+        Roll=67.*(1.-Smooth(.21,1.36,StanceEye));
+        Field=61.;
+        return;
+    }
     const double Yaw=SpectatingSquad()?Body.yaw:FootInput.yaw;
     const double Pitch=SpectatingSquad()?Body.pitch:FootInput.pitch;
     const Vec Side=Direction(Yaw).Right();

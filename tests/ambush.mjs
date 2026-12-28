@@ -42,7 +42,7 @@ function read(packet) {
   const size = packet.readUInt16LE(1)
   assert.ok(size > 400 && size <= 2560 && size + 3 <= packet.length)
   const b = packet.subarray(3, 3 + size)
-  assert.equal(b[0], 3)
+  assert.equal(b[0], 4)
   let offset = 19
   const people = Array.from({ length: 6 }, () => {
     const role = b[offset] - 1,
@@ -129,7 +129,7 @@ test('one life Ambush over real private rooms', { timeout: 94000 }, async (t) =>
   })
   await once(app.stdout, 'data', { signal: AbortSignal.timeout(7000) })
   const health = await fetch('http://127.0.0.1:' + port + '/healthz').then((r) => r.json())
-  assert.equal(health.ambush, 3)
+  assert.equal(health.ambush, 4)
   const open = async (code = '', legacy = false, reject = 0, layout = 4036440004) => {
     const socket = new WebSocket('ws://127.0.0.1:' + port + '/patrol', {
       headers: { 'X-Forest-Patrol': 'windows' },
@@ -139,7 +139,7 @@ test('one life Ambush over real private rooms', { timeout: 94000 }, async (t) =>
     socket.on('message', (b) => {
       if (b[0] === 8) user.error = b[1]
       if (b[0] === 1) {
-        assert.equal(b[10], 37)
+        assert.equal(b[10], 39)
         user.code = b.subarray(2, 10).toString()
       }
       if (b[0] === 7) {
@@ -160,7 +160,7 @@ test('one life Ambush over real private rooms', { timeout: 94000 }, async (t) =>
     hello[0] = 1
     hello[1] = health.windows
     hello.writeUInt32LE(layout, 2)
-    if (!legacy) hello[6] = code ? 36 : 37
+    if (!legacy) hello[6] = code ? 38 : 39
     socket.send(Buffer.concat([hello, Buffer.from(code)]))
     user.wait = async (check, timeout = 3500) => {
       const until = performance.now() + timeout

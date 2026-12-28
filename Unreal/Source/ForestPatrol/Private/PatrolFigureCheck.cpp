@@ -14,11 +14,14 @@ bool FPatrolRuntime::FigureCheck()
 {
 #if WITH_EDITOR
     if (TestTicks<50 && GShaderCompilingManager && GShaderCompilingManager->IsCompiling()) return true;
+    if (FParse::Param(FCommandLine::Get(),TEXT("InterceptSequence"))) return InterceptCheck();
+    if (FParse::Param(FCommandLine::Get(),TEXT("RocketSequence"))) return RocketCheck();
+    if (FParse::Param(FCommandLine::Get(),TEXT("CasualtySequence"))) return CasualtyCheck();
 #endif
     const int T=TestTicks++;
     if (T==0)
     {
-        Expect(Scenery.HasUniforms(),TEXT("both cooked meshes and all required joints are available"));
+        Expect(Scenery.HasUniforms(),TEXT("all cooked skins and their required joints are available"));
         if (!Scenery.HasUniforms())
         {
             TestReport(false,TEXT("missing character assets"));
@@ -99,6 +102,19 @@ bool FPatrolRuntime::FigureCheck()
             for (const auto& Event:Tank.events) ProcessEvent(Event);
             Expect(Man.fallen[0].cause==Fall::Shot && !Man.Up(),TEXT("rifle casualty on crater wall"));
         }
+        if (T==1524 || T==1578 || T==1595)
+        {
+            const auto* Body=Scenery.RemainsAt(Scenery.LossFor(1));
+            Expect(Body && Body->Fragmented()==(T>1578) && !Man.Up(),TEXT("follow-up hits preserve the original casualty"));
+            if (Body && T==1524)
+            {
+                const Vec Muzzle=War.GunMuzzle(Tank,Mount::Roof);
+                const Vec Aim=Body->Location();
+                ProcessEvent({EventType::MachineGun,Aim+(Aim-Muzzle)*.18,-1,Yaw,0});
+            }
+            if (Body && T==1578)
+                ProcessEvent({EventType::Blast,Land.Ground(Body->Location()),-1,Yaw,int(Burst::ShellHE)});
+        }
         Camera(1./60.);
         if (T==1437) Expect(Scenery.HasStains(false),TEXT("rifle droplets settle on the crater"));
         const double Fall=Smooth(1254.,1326.,T);
@@ -111,7 +127,7 @@ bool FPatrolRuntime::FigureCheck()
         Lens.Rotation=Patrol::View::Axis(Target-Eye).Rotation();
         Lens.FOV=Lens.DesiredFOV=T<1200?57.f:43.f;
 #if WITH_EDITOR
-        if (T%2==0 && T<1520 && FParse::Param(FCommandLine::Get(),TEXT("AftermathSequence")))
+        if (T%2==0 && T<1730 && FParse::Param(FCommandLine::Get(),TEXT("AftermathSequence")))
             Capture(*FString::Printf(TEXT("Aftermath/Frame-%04d.png"),(T-1116)/2));
         else
 #endif
@@ -119,7 +135,7 @@ bool FPatrolRuntime::FigureCheck()
         if (T==1195) Capture(TEXT("Characters-HatchClear.png"));
         if (T==1437) Capture(TEXT("Characters-CraterSide.png"));
         if (T==1511) Capture(TEXT("Characters-CraterBank.png"));
-        if (T==1522)
+        if (T==1732)
         {
             TestReport(true,TEXT("on foot, cupola, rocket and crater"));
             return false;

@@ -50,7 +50,9 @@ void Scene::Roadblock(const Ambush::State* State)
 
 void Scene::Hands(const Ambush::Foot* Body,const FTransform& Camera,const Art::Handling& Motion)
 {
-    const int Item=Body && Body->gun<0 && Body->kit!=Ambush::Kit::Glasses ? int(Body->kit) : -1;
+    const bool Dressing=Body && Body->Treating();
+    const int Item=Dressing ? int(Ambush::Kit::Rifle) :
+        Body && Body->gun<0 && Body->kit!=Ambush::Kit::Glasses ? int(Body->kit) : -1;
     if (ItemShown>=0 && ItemShown!=Item)
     {
         Equipment[ItemShown]->SetVisibility(false);
@@ -62,12 +64,12 @@ void Scene::Hands(const Ambush::Foot* Body,const FTransform& Camera,const Art::H
     if (!Weapon)
     {
         Weapon=Procedural(Art::SurfaceType::Paint,false);
-        DrawMesh(Weapon,Art::Equipment(Body->kit));
+        DrawMesh(Weapon,Art::Equipment(Ambush::Kit(Item)));
     }
     if (!Sleeves) Sleeves=Procedural(Art::SurfaceType::Paint,false);
-    Weapon->SetVisibility(Body->task!=Ambush::Task::Climb && Body->task!=Ambush::Task::Repair);
+    Weapon->SetVisibility(!Dressing && Body->task!=Ambush::Task::Climb && Body->task!=Ambush::Task::Repair);
     Sleeves->SetVisibility(true);
-    const Art::Pose Pose=Art::Carry(*Body,Motion);
+    const Art::Pose Pose=Dressing?Art::Pose{}:Art::Carry(*Body,Motion);
     FTransform Arms=Camera;
     // Keep the foreground clear of the 4 cm near plane while approaching
     // a tree or wall. The muzzle ray is resolved independently in metres.
@@ -90,6 +92,7 @@ void Scene::EnterSeat(const Sherman& Tank,int From,int To,bool Blocked,double Pr
         Parts[int(Art::Part::Body)]->SetVisibility(!Inside || From!=0);
         Parts[int(Art::Part::Turret)]->SetVisibility(!Inside || From==0);
         if (Exit && From==2) Lid->SetVisibility(false);
+        if (Inside && From>=0 && From<2) CrewLids[From]->SetVisibility(false);
     }
     if (SeatShown!=Target)
     {
@@ -144,6 +147,7 @@ void FPatrolRuntime::AmbushVisuals(double Dt)
         !ViewingFoot() && !AtRoof());
     Scenery.Roadblock(Active?&Raid:nullptr);
     const bool Held=Active && ViewingFoot() && (!Out() || SpectatingSquad()) &&
+        !EyeBody().down &&
         !Raid.Finished() && !MovingSeat() && !Raid.Briefing();
     const bool Pull=Held && EyeBody().task==Ambush::Task::Climb;
     if (Pull && !Gripping) Sound.Vault();
@@ -158,8 +162,13 @@ void FPatrolRuntime::AmbushVisuals(double Dt)
     const bool Working=Hands && Hands->task==Ambush::Task::Repair && Hands->remaining<TrackSeconds;
     if (!Working) ToolBeat=0.;
     else if ((ToolBeat-=Dt)<=0.) { Sound.Rustle(); ToolBeat=.77; }
-    Scenery.Hands(Hands,FTransform(Lens.Rotation,Lens.Location),
-        {AimBlend,GaitPhase,TurnLag,LiftLag,KickTime,Clock});
+    Art::Handling HeldPose{AimBlend,GaitPhase,TurnLag,LiftLag,KickTime,Clock};
+    if (Hands && Hands->Treating())
+    {
+        HeldPose.care=Clamp(double(Hands->care)/Raid.feet[Hands->patient].TreatmentTime());
+        HeldPose.helping=Hands->patient!=EyeMan();
+    }
+    Scenery.Hands(Hands,FTransform(Lens.Rotation,Lens.Location),HeldPose);
     const bool InCabin=Shifting() || (Active && MovingSeat() && !Raid.Finished());
     const double Progress=InCabin?SeatProgress():0.;
     Scenery.EnterSeat(Tank,FromSeat(),InCabin?ToSeat():-1,Clearing(),Progress);
@@ -170,7 +179,7 @@ void FPatrolRuntime::AmbushVisuals(double Dt)
         else Sound.Vault();
     }
     if (!Active || Raid.Finished()) return;
-    if (Out()) { LostTime+=Dt; if (!Held || FastForward) return; }
+    if (Out() && (!Held || FastForward)) return;
     if (InCabin || (!Raid.Fighting() && !Raid.Deploying())) return;
     const Vec Ear=Patrol::View::Metres(Lens.Location);
     for (int I=0;I<Ambush::Capacity;++I)

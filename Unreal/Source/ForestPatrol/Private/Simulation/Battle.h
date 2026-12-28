@@ -6,11 +6,20 @@ namespace Patrol
 {
 constexpr int PatrolSize = 7, MaxEnemies = 8; // Ambush has six dismounts and two field guns.
 constexpr int MaxHealth = 130;
+constexpr int SoldierHealth=13;
+enum class SmallArm : uint8_t { Pistol, MP40, Thompson, Rifle, Browning30, Browning50 };
+int BulletDamage(SmallArm weapon,HitZone zone,double distance);
+// SmallArms carries 0 for a miss, 1/2 for a wound/fatality and a negative
+// weapon code only for an actual strike on a vehicle's steel.
+constexpr int SteelHit(SmallArm weapon) { return -1-int(weapon); }
+constexpr bool OnSteel(int code) { return code<0 && code>=SteelHit(SmallArm::Browning50); }
+constexpr SmallArm ImpactWeapon(int code) { return SmallArm(-1-code); }
+constexpr int BeltWound=16;
 constexpr double RepairSeconds = 14.;
 constexpr double TrackSeconds = 5.;
 constexpr double DoorSeconds = 1.65;
 constexpr double MarkSeconds = 12.;
-constexpr double HatchSeconds = .62;
+constexpr double HatchSeconds = 1.;
 constexpr double MountSeconds = 2.4, DismountSeconds = 1.65, BeltSeconds = 5.25;
 constexpr double MGDepression = -12.*Deg, MGElevation = 39.*Deg;
 enum class MountState : uint8_t { Free, Mounting, Manned, Dismounting };
@@ -114,6 +123,11 @@ struct Enemy
     int hp = 0, members = 0, shots = 0;
     Wear wear;
     std::array<Casualty,2> fallen{};
+    // Individual injuries for the two-man patrol teams. Player health is
+    // stored directly in hp, including during a recoverable collapse.
+    std::array<int,2> injuries{};
+    bool down=false;
+    bool Wound(int member,SmallArm weapon,HitZone zone,double distance);
     double watch = 0., nextBurst = 0.;
     int burstShots = 0;
     uint8_t damage = 0;
@@ -163,7 +177,7 @@ public:
     bool Refit(Sherman& tank,Vec position,double& remaining);
     Wear wear;
     bool commanderAlive = true, hatchOpen = false;
-    int struckSeats=0;
+    int struckSeats=0, commanderCondition=SoldierHealth;
     RoofGun mg;
     Browning bow, coax;
     // Per-listener suppression. Only the outside crew member and foot
@@ -200,7 +214,7 @@ public:
     void Advance(Field& world, Sherman& tank);
     Burst Impact(const Field& world, Sherman& tank, const Contact& hit);
     Burst Incoming(Sherman& tank, const Enemy& source, Vec hit, Vec velocity);
-    void RifleShot(const Field& world,Sherman& tank,int index,Vec from,Vec axis);
+    void RifleShot(const Field& world,Sherman& tank,int index,Vec from,Vec axis,SmallArm weapon=SmallArm::Rifle);
 
 private:
     Random random{0x123cc986};

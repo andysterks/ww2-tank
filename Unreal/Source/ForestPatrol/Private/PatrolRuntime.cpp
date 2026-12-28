@@ -93,8 +93,8 @@ void FPatrolRuntime::Reset()
 {
     Roam={};
     Pressure=PreviousStress=Flinch=0.;
-    FollowMan=-1;
-    FastForward=false;
+    FollowMan=FollowSlot=LossIndex=Scenery.EyeLoss=-1;
+    LossActive=FastForward=false;
     War.Start(Land,Tank,Mission);
     Scenery.Reset(Land);
     Order = {};
@@ -175,7 +175,7 @@ void FPatrolRuntime::Input(APlayerController& PC,double Dt)
     const auto Tap = [&](FKey Key) { return PC.WasInputKeyJustPressed(Key); };
     const auto Held = [&](FKey Key) { return PC.IsInputKeyDown(Key); };
     const auto Axis = [&](FKey Positive,FKey Negative) { return double(Held(Positive))-double(Held(Negative)); };
-    Order.spotter.fire=Order.bow=Order.coax=false;
+    Order.spotter.fire=Order.bow=Order.coax=Order.aid=false;
     if (Tap(EKeys::M))
     {
         Muted = !Muted;
@@ -314,6 +314,7 @@ void FPatrolRuntime::Input(APlayerController& PC,double Dt)
             Zoom=1.;
             Submit(Action::Mount);
         }
+        else if (War.hatchOpen) Notice(TEXT("Hatch opening. Press E when fully open."));
         else Notice(TEXT("Open the hatch with O to reach the .50 cal"));
     }
     const bool Roof=AtRoof() && War.mg.Busy();
@@ -454,6 +455,7 @@ void FPatrolRuntime::Input(APlayerController& PC,double Dt)
         {
             Zoom=1.;
             if (Raise && Roof) Notice(TEXT("Dismount with E to use binoculars"));
+            else if (Raise && War.hatchOpen) Notice(TEXT("Hatch opening. Wait for a clear view."));
             else if ((Raise || Wheel) && !War.hatchOpen) Notice(TEXT("Open the hatch with O for binoculars"));
         }
         const double Rate=Adjust/std::sqrt(Zoom);
@@ -550,7 +552,7 @@ void FPatrolRuntime::ProcessEvent(const Event& Event)
         }
         return;
     }
-    if (!Routed) Sound.OnEvent(Tank,Event,Mode!=EPatrolView::Overhead);
+    if (!Routed) Sound.OnEvent(Tank,Event,Cabin);
     if (Ambushing && (Event.type==EventType::Hit || Event.type==EventType::Destroyed)) return;
     switch (Event.type)
     {
@@ -851,7 +853,11 @@ void FPatrolRuntime::Frame(APlayerController& PC, float Seconds)
         // player their own time with the last view before showing the score.
         if (PC.WasInputKeyJustPressed(EKeys::M) || PC.WasInputKeyJustPressed(EKeys::Enter) ||
             PC.WasInputKeyJustPressed(EKeys::Escape)) DeathTime=DebriefDelay;
-        else AftermathInput(PC,Dt);
+        else if (Out())
+        {
+            if (PC.WasInputKeyJustPressed(EKeys::V)) FollowSquad(true);
+        }
+        else if (!Soldier().down) AftermathInput(PC,Dt);
     }
     else if (Page!=EPanel::Game || War.Finished()) FrontInput(PC);
     else Input(PC,Dt);
@@ -876,16 +882,27 @@ void FPatrolRuntime::Frame(APlayerController& PC, float Seconds)
     else if (Page==EPanel::Game) Advance(Dt);
     if (Mode==EPatrolView::Commander)
     {
-        if (!Ambushing && !War.commanderAlive) View(EPatrolView::Gunner);
+        if (!Ambushing && !War.commanderAlive && !DeathView()) View(EPatrolView::Gunner);
         else if (!War.Outside() || War.mg.Busy()) Zoom=1.;
     }
     if (War.Finished()) DeathTime+=Dt;
-    if (!AmbushChecking || TestRole!=TEXT("Figures")) Camera(Dt);
-    if (Page==EPanel::Game && !Roam.Active && !OnFoot() && !Servicing() && !MovingSeat() && !Shifting() && !Out()) TraceSight();
+    if (Out() || DeathView())
+    {
+        if (!LossActive) StartLoss();
+        LostTime+=Dt;
+        if (SpectatingSquad()) FollowSquad();
+    }
+    if (!DeathView()) Scenery.EyeLoss=-1;
+    if (!DeathView() && (!AmbushChecking || TestRole!=TEXT("Figures"))) Camera(Dt);
+    if (Page==EPanel::Game && !Roam.Active && !OnFoot() && !Servicing() && !MovingSeat() && !Shifting() && !Out() && !DeathView()) TraceSight();
     const bool Infantry=ViewingFoot() && Page==EPanel::Game;
-    Scenery.Opposition(Land,War,Tank,Mode==EPatrolView::Commander && !Servicing(),Dt,Infantry?EyeMan():Servicing()?-2:-1,
+    // The short roof exit starts at the .50 sights. Keep the commander's
+    // external head and headset out of his own camera until he clears the rim.
+    const bool CupolaView=Mode==EPatrolView::Commander || (FromCupola && MovingSeat() && ToSeat()==Ambush::ExitSeat);
+    Scenery.Opposition(Land,War,Tank,CupolaView && !Servicing(),Dt,Infantry?EyeMan():Servicing()?-2:-1,
         Infantry && !Roam.Active && EyeBody().gun>=0 && AimBlend>.18 ? Ambush::FirstGun+EyeBody().gun : -1,
         Ambushing?&Raid:nullptr);
+    if (Page==EPanel::Game && DeathView()) FallCamera(Dt);
     Scenery.Update(Land,Tank,Patrol::View::Metres(Lens.Location),Mode==EPatrolView::Overhead && !Servicing(),Dt);
     AmbushVisuals(Dt);
     Sound.Listen(Roam.Active || Infantry || Servicing(),Patrol::View::Metres(Lens.Location));

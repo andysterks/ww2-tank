@@ -329,6 +329,9 @@ bool FPatrolRuntime::AmbushCheck(APlayerController& PC)
         {
             if (Mode!=EPatrolView::Interior || Can(Seat::Driver) || Can(Seat::Gunner))
                 return Done(false,TEXT("seat change did not release controls"));
+            if (FParse::Param(FCommandLine::Get(),TEXT("PatrolFrameTrace")))
+                TestLog+=FString::Printf(TEXT("Transfer tick %d, time %.4f, serial %u, progress %.3f, flags %d, clearing %d\n"),
+                    Raid.ticks,Now-TestStamp,Latest.serial,SeatProgress(),TestFlags,int(Clearing()));
             Image(64,SeatProgress()>.26,TEXT("Ambush-Reach.png"));
             Image(128,SeatProgress()>.51,TEXT("Ambush-Pull.png"));
             Image(256,SeatProgress()>.79,TEXT("Ambush-Clear.png"));

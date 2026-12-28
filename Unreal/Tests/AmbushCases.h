@@ -307,7 +307,7 @@ void Strikes()
     CHECK(f.loaded);
     r.game.Command(4,s.revision,Action::Hatch);
     r.game.Command(1,s.revision,Action::Equip,{1});
-    r.Tick(73);
+    r.Tick(int(HatchSeconds/Step));
     CHECK(w.Outside());
     const Vec eye=w.CommanderEye(t)-FootEye(man,f);
     a.yaw=std::atan2(eye.y,eye.x);
@@ -403,7 +403,7 @@ void DirectRocket()
     r.Start();
     r.tank.Place();
     r.game.Command(4,r.s.revision,Action::Hatch);
-    r.Tick(80);
+    r.Tick(int(HatchSeconds/Step));
     auto& w=r.war;
     const Vec eye=w.CommanderEye(r.tank);
     auto& rocket=w.units[0];
@@ -438,7 +438,7 @@ void RocketContacts()
         if (aim!=Aim::Shut)
         {
             r.game.Command(4,r.s.revision,Action::Hatch);
-            r.Tick(80);
+            r.Tick(int(HatchSeconds/Step));
         }
         if (aim==Aim::Mounted)
         {

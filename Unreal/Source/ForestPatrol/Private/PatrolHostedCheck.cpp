@@ -87,7 +87,9 @@ bool FPatrolRuntime::HostedCheck(APlayerController& PC)
                 TestKey(PC,EKeys::F,true); TestFlags|=128;
             }
             else if (TestFlags&128) TestKey(PC,EKeys::F,false);
-            if (Age>.46 && !(TestFlags&256))
+            // A full mount and dismount under the Panzer's guns is lethal.
+            // Stay buttoned up until the gunner has actually cleared the first position.
+            if (!War.units[0].Up() && (TestFlags&4) && !(TestFlags&256))
             {
                 TestKey(PC,EKeys::O,true); TestFlags|=256;
             }
@@ -121,15 +123,22 @@ bool FPatrolRuntime::HostedCheck(APlayerController& PC)
                     TestFlags|=64;
                 }
             }
-            if (Tank.gun.shots>0 && (TestFlags&64)) TestKey(PC,EKeys::F,false);
+            else if (Tank.gun.shots==1 && Panzer.Up())
+            {
+                Order.gunner=Tank.Lay(Panzer.AimAt());
+                TestKey(PC,EKeys::F,Tank.gun.reload<=0. && IsHit && Aimed);
+            }
+            else if (TestFlags&64) TestKey(PC,EKeys::F,false);
         }
         if (Age>7. && !War.Exposed() && !War.mg.Busy() && (TestFlags&63)==63)
         {
-            Expect(War.commanderAlive && !War.hatchOpen,TEXT("shared mark, cannon hit, burst and exposed dismount"));
+            Expect(!War.units[0].Up() && War.commanderAlive && !War.hatchOpen,
+                TEXT("shared mark, cannon hit, burst and exposed dismount"));
             Capture(TEXT("Online-Crew.png"));
             StepTo(4);
         }
-        if (Age>14.) return End(false,TEXT("missing combat state"));
+        if (Age>26.) return End(false,FString::Printf(TEXT("missing combat state, shots=%d hits=%d panzer=%d"),
+            Tank.gun.shots,Tank.gun.hits,int(War.units[0].Up())));
         return true;
     }
     if (TestStep==4)

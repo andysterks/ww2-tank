@@ -57,6 +57,9 @@ struct FPatrolRuntime
     void PracticeEvents();
     void PracticeFrame(double Dt);
     void FollowSquad(bool Cycle=false);
+    int NextAlly() const;
+    void StartLoss();
+    void FallCamera(double Dt);
     void AftermathInput(APlayerController& PC,double Dt);
     bool PracticeCheck(APlayerController& PC);
     bool SquadCheck(APlayerController& PC);
@@ -67,10 +70,11 @@ struct FPatrolRuntime
     bool Servicing() const { return !Ambushing && War.mechanic && Can(Patrol::Seat::Driver); }
     bool Out() const { return Ambushing && Player().dead; }
     // A fallen player's identity and commands never move to the teammate.
-    bool SpectatingSquad() const { return Bots && Out() && !Raid.Finished(); }
-    bool ViewingFoot() const { return SpectatingSquad()?FollowMan>0:OnFoot(); }
-    bool SilentCasualty() const { return Out() && (!SpectatingSquad() || FastForward); }
-    int EyeMan() const { return SpectatingSquad() && FollowMan>0?FollowMan:Player().Man(); }
+    bool SpectatingSquad() const { return Out() && FollowSlot>=0; }
+    bool DeathView() const;
+    bool ViewingFoot() const { return SpectatingSquad()?FollowMan>=0:OnFoot(); }
+    bool SilentCasualty() const { return Out() && FastForward; }
+    int EyeMan() const { return SpectatingSquad() && FollowMan>=0?FollowMan:Player().Man(); }
     const Patrol::Ambush::Foot& EyeBody() const { return Raid.feet[EyeMan()]; }
     bool MovingSeat() const { return Ambushing && Player().next>=0; }
     bool Shifting() const { return Page==EPanel::Game && !Ambushing && ShiftLeft>0. && !War.Finished(); }
@@ -110,7 +114,7 @@ struct FPatrolRuntime
     static constexpr double DebriefDelay=30.;
     bool WatchingFinish() const
     {
-        return Page==EPanel::Game && Ambushing && Raid.Finished() && !Out() &&
+        return Page==EPanel::Game && Ambushing && Raid.Finished() &&
             !MovingSeat() && DeathTime<DebriefDelay;
     }
     bool WantsMouse() const { return Paused || Page!=EPanel::Game || (War.Finished() && !WatchingFinish()); }
@@ -129,6 +133,8 @@ struct FPatrolRuntime
     Patrol::Ambush::Input FootInput;
     double StanceEye=0., AimBlend=0., Stride=0., GaitPhase=0., StepsAt=0., KickTime=0., LostTime=0., TurnLag=0., LiftLag=0.;
     double SeatStart=0., SeatOffset=0.;
+    FTransform ExitLook=FTransform::Identity;
+    bool FromCupola=false;
     int ShiftFrom=-1;
     double ShiftLeft=0.;
     int Footfalls=0;
@@ -169,7 +175,10 @@ struct FPatrolRuntime
     Patrol::Sherman Tank;
     TUniquePtr<Patrol::Ambush::Practice> Drill;
     TUniquePtr<Patrol::Ambush::Squad> Bots;
-    int FollowMan=-1;
+    int FollowMan=-1, FollowSlot=-1, LossIndex=-1;
+    bool LossActive=false;
+    FTransform LossStart=FTransform::Identity, LossLocal=FTransform::Identity;
+    float LossFOV=90.f;
     bool FastForward=false;
     // The match and any incoming snapshots retain their final positions.
     // Only this player's camera and footsteps move during the debrief.
@@ -216,5 +225,8 @@ struct FPatrolRuntime
     bool Recording = false;
     int32 PreviewFrame = -31;
     bool RecordPreview(APlayerController& PC);
+    bool CasualtyCheck();
+    bool RocketCheck();
+    bool InterceptCheck();
 #endif
 };

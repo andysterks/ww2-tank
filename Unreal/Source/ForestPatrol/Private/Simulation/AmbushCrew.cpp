@@ -12,6 +12,41 @@ Hatch StationHatch(const Sherman& tank,int station)
         tank.gun.bearing,(station==2?.405:.324)/.507};
 }
 
+int State::NearbyLid(const Sherman& tank,Vec pos) const
+{
+    const Vec at=tank.hull.Inverse(pos-tank.hull.position);
+    int best=-1;
+    double nearest=Square(1.85);
+    for (int i=0;i<3;++i)
+    {
+        if (Busy(i) || Blocked(i)) continue;
+        const Vec p=StationHatch(tank,i).rim;
+        const double ds=(p-at).FlatSq();
+        // The front lid is reachable from alongside the hull. Turret
+        // hatches require a foothold on the vehicle.
+        if (p.z-at.z>2.15 || at.z-p.z>.98 || ds>nearest) continue;
+        best=i;
+        nearest=ds;
+    }
+    return best;
+}
+
+void Match::StepLids()
+{
+    for (int i=0;i<3;++i)
+    {
+        auto& lid=state.lids[i];
+        const int slot=state.AtStation(i);
+        if (i==2 && slot>=0 && state.people[slot].next!=ExitSeat)
+        {
+            lid.open=war.hatchOpen;
+            lid.lift=Approach(lid.lift,war.hatch,Step/LidSeconds);
+            continue;
+        }
+        lid.lift=Approach(lid.lift,lid.open?1.:0.,Step/LidSeconds);
+    }
+}
+
 bool Match::ExitPoint(int station,Vec& point) const
 {
     point=tank.hull.Point(StationHatch(tank,station).landing);
@@ -65,6 +100,9 @@ void Match::ChangeSeat(int slot)
         Vec landing;
         if (!ExitPoint(p.station,landing)) { finish(); return; }
         const auto hatch=StationHatch(tank,p.station);
+        auto& lid=state.lids[p.station];
+        lid.open=true;
+        lid.lift=1.;
         if (p.station==2) { war.hatchOpen=false; war.hatch=0.; war.mark={}; }
         p.station=-1;
         man.p=landing;
@@ -92,11 +130,13 @@ void Match::ChangeSeat(int slot)
             man.hp=man.members=0;
             man.drive=man.flash=0.;
         }
+        state.lids[p.next].open=false;
         state.bodies&=~(1<<p.next);
         p.station=p.next;
         if (p.station==2)
         {
             war.commanderAlive=true;
+            war.commanderCondition=body.condition;
             war.hatchOpen=false;
             war.hatch=0.;
         }
@@ -129,7 +169,7 @@ void Match::CheckFinish()
     const auto atGoal=[](Vec p) { return (p-Route(FinishRoad)).FlatSq()<=Square(FinishRadius); };
     const bool arrived=war.health && atGoal(tank.hull.position);
     for (auto& p:state.people)
-        if (p.Alive() && !p.Defender() && (p.OnFoot()?atGoal(war.units[p.Man()].p):arrived)) p.reached=true;
+        if (p.Alive() && !p.Defender() && !state.feet[p.Man()].down && (p.OnFoot()?atGoal(war.units[p.Man()].p):arrived)) p.reached=true;
     const int survivors=state.Count(false,true);
     if (!survivors) Finish(war.health?Result::NoCrew:Result::Destroyed);
     else if (state.Arrivals()==survivors) Finish(Result::Reached);

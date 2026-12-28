@@ -91,6 +91,8 @@ struct Prop
     bool Solid() const { return kind == Kind::Spruce || kind == Kind::Beech || kind == Kind::Rock || kind == Kind::Cottage || kind == Kind::Logs; }
 };
 
+enum class HitZone : uint8_t { Chest, Arm, Leg, Head };
+
 struct Contact
 {
     Vec point;
@@ -99,6 +101,7 @@ struct Contact
     // Actors are a separate layer from the indexed scenery.
     int actor = -1;
     int part = 0;
+    HitZone zone = HitZone::Chest;
 };
 
 // The bomb changes the local height field, including collision and the

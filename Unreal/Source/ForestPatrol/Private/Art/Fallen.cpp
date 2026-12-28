@@ -22,17 +22,29 @@ void Fallen::Join(int a,int b)
     joints[count++]={a,b,(points[a].p-points[b].p).Length()};
 }
 
-void Fallen::Start(const Casualty& loss,uint32_t seed,const Field* land,Layer clothing,Origin origin)
+void Fallen::Structure()
 {
-    *this=Fallen{};
-    if (land) crater=land->crater;
-    kit=clothing;
-    const bool crew=kit!=Layer::Count;
-    const bool launcher=loss.tube && !crew,crouched=loss.crouching;
-    shattered=loss.cause==Fall::Blast;
-    tube=launcher;
-    spin=(seed&1 ? 1. : -1.)*(6.1+(seed%7)*.89);
-    if (land) land->Nearby(loss.p,13.,[&](int, const Prop& prop) {
+    count=0;
+    Join(0,1);
+    Join(4,5);
+    if (!shattered) { Join(1,2); Join(0,2); }
+    for (int a:{6,12})
+    {
+        if (!shattered)
+        {
+            Join(0,a); Join(1,a); Join(a,2);
+            Join(1,a+3); Join(0,a+3); Join(a+3,2);
+        }
+        Join(a,a+1); Join(a+1,a+2);
+        Join(a+3,a+4); Join(a+4,a+5);
+    }
+    if (!shattered) { Join(6,12); Join(9,15); }
+}
+
+void Fallen::Surroundings(const Field& land,Vec center)
+{
+    obstacles.clear();
+    land.Nearby(center,23.,[&](int, const Prop& prop) {
         if (!prop.Solid()) return;
         const bool house=prop.kind==Kind::Cottage, logs=prop.kind==Kind::Logs;
         const double x=house?4.25*prop.scale:logs?2.18*prop.scale:prop.radius;
@@ -40,22 +52,169 @@ void Fallen::Start(const Casualty& loss,uint32_t seed,const Field* land,Layer cl
         obstacles.push_back({prop.base,Direction(prop.yaw),x,y,prop.base.z+prop.height,
             Square(std::sqrt(x*x+y*y)+.19),prop.Tree()});
     });
+}
+
+void Fallen::Scatter(Vec direction)
+{
+    const Vec scatter=Unit(gaze.y*.35+direction.Right()*std::copysign(1.,gaze.x.Dot(direction)));
+    // The rolling point carries the same frame for the rig and first-person lens.
+    angular={spin*.35,-3.9-.062*std::abs(spin),spin*.118};
+    points[2].v=points[2].v+Vec{0.,0.,1.51}+scatter*(spin<0.?1.25:-1.25);
+    for (int a:{6,12})
+    {
+        const double side=a==6?-1.:1.;
+        for (int j=a;j<a+6;++j)
+        {
+            const bool arm=j>=a+3;
+            points[j].v=points[j].v+scatter*((arm?4.9:4.4)*side)+Vec{0.,0.,arm?3.3:1.93}-direction*(arm?2.8:3.3);
+        }
+    }
+}
+
+void Fallen::Wake()
+{
+    if (Resting())
+    {
+        for (auto& pt:points) pt.v={};
+        angular={};
+        remainder=0.;
+    }
+    restAt=time+Casualty::Duration;
+}
+
+// Find the entry point on the joint spheres and along the links between
+// them. Only the original, unobstructed shot segment can touch a body.
+void Fallen::Intersect(Vec from,Vec to,Contact& closest) const
+{
+    const Vec ray=to-from;
+    const double sq=ray.Dot(ray);
+    if (sq<1.e-8) return;
+    const auto sphere=[&](int node,Vec center,double r) {
+        const Vec toward=center-from;
+        const double t=ray.Dot(toward)/sq;
+        const Vec d=toward-ray*t;
+        const double half=r*r-d.Dot(d);
+        if (half<0.) return;
+        const double h=std::sqrt(half/sq);
+        const double at=std::max(0.,t-h);
+        if (t+h>=0. && at<closest.along) closest={from+ray*at,node,at};
+    };
+    for (int i=0;i<int(points.size());++i)
+    {
+        if (i>=3 && i<6) continue; // Loose equipment is not tissue.
+        sphere(i,points[i].p,points[i].r);
+    }
+    for (int j=0;j<count;++j)
+    {
+        const auto& joint=joints[j];
+        const int a=joint.a,b=joint.b;
+        // Exclude invisible diagonals used only to stiffen the torso.
+        if (a==4 || (b!=a+1 && !(a==0 && (b==6 || b==12)) && !(a==1 && (b==9 || b==15)))) continue;
+        const Node& start=points[a];
+        const Node& end=points[b];
+        const Vec edge=end.p-start.p,rel=from-start.p;
+        const Vec side=edge-ray*(edge.Dot(ray)/sq);
+        const double t=Clamp(rel.Dot(side)/std::max(1.e-9,side.Dot(side)));
+        sphere(t<.5?a:b,start.p+edge*t,start.r+(end.r-start.r)*t);
+    }
+}
+
+void Fallen::Jolt(const Contact& hit,Vec direction,double force)
+{
+    if (hit.node<0 || hit.node>=int(points.size())) return;
+    Wake();
+    const Vec kick=Unit(direction)*Clamp(force,.25,3.6);
+    const Vec lift{0.,0.,.39*force};
+    for (auto& pt:points)
+    {
+        const double weight=1.-Smooth(.09,.49,(hit.p-pt.p).Length());
+        pt.v=pt.v+(kick+lift)*weight;
+        if (pt.v.Length()>12.) pt.v=Unit(pt.v)*12.;
+    }
+    if (shattered && hit.node==2) angular=angular+Human::Cross(hit.p-points[2].p,kick)*9.;
+}
+
+bool Fallen::Blast(const Field& land,Vec source,double radius,Vec& impact)
+{
+    // A direct blast can create a casualty and its blast event in the same
+    // frame. Only a subsequent explosion should impart another impulse.
+    if (shattered && time==0.) return false;
+    // A remote blast must not break an intact body through solid cover.
+    const Vec center=(points[0].p+points[1].p)*.5;
+    const Vec delta=center-source;
+    const double distance=delta.Length();
+    if (distance>=radius || land.Trace(source+Vec{0,0,.12},center).hit) return false;
+    impact=center;
+    Wake();
+    Surroundings(land,center);
+    const Vec horizontal=Human::Normal({delta.x,delta.y,0.},gaze.x);
+    const double strength=1.-.53*Smooth(.28,radius,distance);
+    const Vec push=(horizontal*4.5+Vec{0,0,5.85})*strength;
+    if (!shattered)
+    {
+        gaze=BodyPose().head.r;
+        shattered=true;
+        Structure();
+        Scatter(horizontal);
+    }
+    for (int i=0;i<int(points.size());++i)
+    {
+        auto& n=points[i];
+        const double weight=1.-Smooth(radius,radius+1.75,(n.p-source).Length());
+        if (weight<=0.) continue;
+        n.v=n.v+(push+Human::Normal(n.p-center)*1.42)*weight;
+        if (n.v.Length()>10.8) n.v=Unit(n.v)*10.8;
+    }
+    return true;
+}
+
+Human::Joint Fallen::Eyes() const
+{
+    const auto pose=BodyPose();
+    Human::Joint eyes{Location()+pose.Eyes(),pose.head.r};
+    ContactPlane face;
+    face.Sample(eyes.p,crater);
+    const double gap=face.Distance(eyes.p);
+    if (gap<.125) eyes.p=eyes.p+face.normal*(.125-gap);
+    return eyes;
+}
+
+void Fallen::Start(const Casualty& loss,uint32_t seed,const Field* land,Layer clothing,Origin origin,bool prone)
+{
+    *this=Fallen{};
+    if (land) crater=land->crater;
+    kit=clothing;
+    const bool crew=kit!=Layer::Count;
+    const bool launcher=loss.tube && !crew,crouched=loss.crouching && !prone;
+    shattered=loss.cause==Fall::Blast;
+    tube=launcher;
+    spin=(seed&1 ? 1. : -1.)*(6.1+(seed%7)*.89);
+    if (land) Surroundings(*land,loss.p);
+    gaze=Human::Turn(loss.heading);
     Random random{seed};
     const Vec front=Direction(loss.heading), side=front.Right(), up{0,0,1};
     const bool thrown=shattered || loss.cause==Fall::Thrown;
     const Vec push=Direction(loss.impulse);
-    // Separate the two sides across the blast direction. Using the body's
-    // left/right axis alone can cancel the impulse on a broadside impact.
-    const Vec scatter=Unit(side*.35+push.Right()*std::copysign(1.,front.Dot(push)));
     const double speed=shattered ? random.Range(3.6,6.) : thrown ? 2.8 : .71;
     const Vec launch=loss.cause==Fall::Crushed ? push*.4-up*2.7 :
         push*speed+up*(shattered ? random.Range(3.1,5.9) : thrown ? 2.3 : .12);
     // Network casualties store a base map position. A crewman thrown from
     // the hatch already has an absolute launch height above the Sherman.
     const Vec start=land && origin==Origin::Ground ? land->Ground(loss.p) : loss.p;
-    const Vec hip=start+up*(crouched?.46:.875);
+    const Vec hip=prone ? start-front*.467+up*.184 : start+up*(crouched?.46:.875);
     auto node=[&](int id,double x,double y,double z,double size) {
-        points[id]={hip+front*x+side*y+up*z,launch+Direction(random.Range(-Pi,Pi),random.Range(-.8,.8))
+        // A prone or incapacitated casualty is already on the ground.
+        // Keep the hips behind the aiming point and the forearms forward.
+        Vec at=hip+front*x+side*y+up*z;
+        if (prone)
+        {
+            const bool arm=id>=6 && (id-6)%6>=3;
+            const double offset=arm?x+.19:(id==4 || id==5)?x:0.;
+            const double height=id==2?.205:id==3?.302:arm?.032:id<6?.091:-.05;
+            at=hip+front*(z+offset)+side*y+up*height;
+            if (id==0) at=hip;
+        }
+        points[id]={at,launch+Direction(random.Range(-Pi,Pi),random.Range(-.8,.8))
             *random.Range(.07,thrown?2.8:.42)+push*z*(thrown?2.7:1.32),size};
     };
     node(0,0,0,0,.154);
@@ -65,7 +224,6 @@ void Fallen::Start(const Casualty& loss,uint32_t seed,const Field* land,Layer cl
     const double length=kit==Layer::Mechanic?.398:kit==Layer::Binoculars?.148:kit==Layer::Tanker?.221:.77;
     node(4,crew?.157:launcher?-.62:-.08,.19,.52,crew?.037:.067);
     node(5,crew?.157+length:launcher?.922:.79,.19,.52,crew?.037:.059);
-    Join(0,1); Join(1,2); Join(0,2); Join(4,5);
     // Release the helmet and weapon. A close detonation separates limbs
     // at joints, leaving their remaining joints free to flex on landing.
     points[3].v=points[3].v+up*(thrown ? 3.95 : .74)+side*random.Range(-2.24,2.24);
@@ -86,22 +244,9 @@ void Fallen::Start(const Casualty& loss,uint32_t seed,const Field* land,Layer cl
             for (int j:{a+1,a+2}) points[j].v=points[j].v+side*(s*.38);
             for (int j:{a+4,a+5}) points[j].v=points[j].v+side*(s*1.14);
         }
-        if (shattered)
-        {
-            for (int j=a;j<a+3;++j)
-                points[j].v=points[j].v+scatter*(4.4*s)+up*1.93-push*3.3;
-            for (int j=a+3;j<a+6;++j)
-                points[j].v=points[j].v+scatter*(4.9*s)+up*3.3-push*2.8;
-        }
-        else
-        {
-            Join(0,a); Join(1,a); Join(a,2);
-            Join(1,a+3); Join(0,a+3); Join(a+3,2);
-        }
-        Join(a,a+1); Join(a+1,a+2);
-        Join(a+3,a+4); Join(a+4,a+5);
     }
-    if (!shattered) { Join(6,12); Join(9,15); }
+    Structure();
+    if (shattered) Scatter(push);
     if (loss.age>0.) Advance(loss.age);
 }
 
@@ -136,6 +281,7 @@ void Fallen::Integrate()
     // Soft ground grips as the initial tumble loses energy.
     const double bed=Smooth(.96,2.18,Casualty::Duration-(restAt-time));
     std::array<Vec,18> previous;
+    std::array<bool,18> contacted{};
     for (size_t i=0;i<points.size();++i)
     {
         Node& n=points[i];
@@ -198,6 +344,7 @@ void Fallen::Integrate()
             const double depth=n.r-n.floor.Distance(n.p);
             if (depth>0.)
             {
+                contacted[i]=true;
                 const Vec normal=n.floor.normal;
                 n.p=n.p+normal*depth;
                 // Bed the joint into the soil. Resolve static friction using
@@ -205,8 +352,11 @@ void Fallen::Integrate()
                 const Vec movement=n.p-previous[i];
                 const Vec slip=movement-normal*movement.Dot(normal);
                 const double length=slip.Length();
-                if (length<=(.72+.53*bed)*depth) n.p=n.p-slip;
-                else n.p=n.p-slip*((.34+.41*bed)*depth/length);
+                // A hard landing spends part of its impact on rebound. Keep
+                // lateral inertia until the slower rolling and resting phase.
+                const double grip=shattered ? 1.-.69*Smooth(.46,2.,-n.v.Dot(normal)) : 1.;
+                if (length<=(.72+.53*bed)*depth*grip) n.p=n.p-slip;
+                else n.p=n.p-slip*((.34+.41*bed)*depth*grip/length);
             }
         }
     }
@@ -214,16 +364,35 @@ void Fallen::Integrate()
     {
         Node& n=points[i];
         const Vec motion=(n.p-previous[i])*(1./Step);
-        const bool soil=n.floor.Distance(n.p)<=n.r+.001;
+        const bool soil=n.floor.Distance(n.p)<=n.r+.001 || (shattered && contacted[i]);
         const bool ledge=!soil && n.v.z<0. && motion.z>=-.001;
+        if (shattered && i==2)
+        {
+            // Translate rolling velocity into angular motion on contact.
+            if (soil || ledge)
+            {
+                const Vec axis=soil?n.floor.normal:Vec{0.,0.,1.};
+                const double impact=std::max(0.,-n.v.Dot(axis));
+                const Vec roll=Human::Cross(axis,motion)*(1./n.r);
+                angular=angular*(impact>1.?.56:.81)+gaze.Inverse(roll)*.093;
+            }
+            angular=angular*.995;
+            if (angular.Length()>7.) angular=Unit(angular)*7.;
+            gaze=gaze*Human::Turn(angular.z*Step,angular.y*Step,angular.x*Step);
+        }
         if (!soil && !ledge) { n.v=motion*.997; continue; }
         // Gravity can carry the body down a bank. Friction opposes sliding
         // across it and rebound is perpendicular to the surface.
         const Vec normal=soil ? n.floor.normal : Vec{0.,0.,1.};
         const double speed=motion.Dot(normal),impact=n.v.Dot(normal);
         const Vec slide=motion-normal*speed;
-        const double bounce=impact<-1.1 ? -.19*impact : 0.;
-        n.v=slide*.887+normal*std::max(bounce,speed);
+        const bool gear=i>=3 && i<=5;
+        const double rebound=shattered ? (gear?.49:i==2?.405:.37)*Smooth(.53,1.46,-impact) :
+            (impact<-1.1?.19:0.);
+        const double bounce=std::max(0.,-impact*rebound);
+        const double settle=shattered?Smooth(2.62,3.48,Casualty::Duration-(restAt-time)):0.;
+        const double drag=(shattered && bounce>.1?.965:.887)*(1.-.59*settle);
+        n.v=slide*drag+normal*std::max(bounce,speed);
     }
 }
 
@@ -292,7 +461,7 @@ void Fallen::Draw(Mesh& m) const
         if (!crew) m.Tube(web,p(1)+face*.151+side*(.121*s)+spine*.045,.024,leather,6);
         m.Beam(web-spine*.019,web+spine*.067,.102,.065,crew?trim:leather);
     }
-    m.Tube(p(1),p(2),.081,trim,7);
+    if (!shattered) m.Tube(p(1),p(2),.081,trim,7);
     m.Ellipsoid(p(2),{.106,.109,.146},0x987355,8,5);
     m.Ellipsoid(p(2)+spine*.074,{.107,.112,.085},0x59452d,8,5);
     const double turn=spin*(1.-std::exp(-1.45*time));
@@ -417,7 +586,17 @@ Human::Pose Fallen::BodyPose() const
     };
     const Basis trunk=Upright(p(1),shattered ? Right : p(15)-p(9));
     const Basis head=Upright(p(2)-p(1),trunk.y)*Turn(.19*Smooth(.04,.48,time),.144);
-    result.Torso({{},trunk},head,0.,1.,.105,-.023);
+    result.Torso({{},trunk},shattered?trunk:head,0.,1.,.105,-.023);
+    if (shattered)
+    {
+        const Human::Joint previous=result.head;
+        result.head={p(2),gaze};
+        for (auto* attachment:{&result.blink,&result.limb[0].eye,&result.limb[1].eye})
+        {
+            attachment->p=result.head.Point(previous.r.Inverse(attachment->p-previous.p));
+            attachment->r=gaze;
+        }
+    }
     for (int i=0;i<2;++i)
     {
         const double s=i?1.:-1.;

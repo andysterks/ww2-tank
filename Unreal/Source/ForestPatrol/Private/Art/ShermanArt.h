@@ -16,6 +16,7 @@ struct Pose
 using Rig = std::array<std::vector<Pose>, PartCount>;
 Mesh MakePart(Part part);
 Mesh CommanderHatch();
+Mesh CrewHatch(double radius);
 Mesh RoofReceiver();
 Mesh Pintle();
 Mesh Observer();

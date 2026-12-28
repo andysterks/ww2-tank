@@ -62,6 +62,7 @@ void FPatrolRuntime::PracticeEvents()
         StanceEye=Soldier().EyeHeight();
         StepsAt=Stride=Soldier().travel;
     }
+    if (Died) StartLoss();
     if (SpectatingSquad()) FollowSquad();
     for (const Event& What:Tank.events) ProcessEvent(What);
     Tank.events.clear();
@@ -81,52 +82,52 @@ void FPatrolRuntime::PracticeEvents()
     }
 }
 
+int FPatrolRuntime::NextAlly() const
+{
+    if (!Out()) return -1;
+    const int start=FollowSlot>=0?FollowSlot:Slot;
+    for (int step=1;step<=Ambush::Capacity;++step)
+    {
+        const int candidate=(start+step)%Ambush::Capacity;
+        const auto& ally=Raid.people[candidate];
+        if (candidate!=Slot && ally.Alive() && ally.Defender()==Player().Defender() &&
+            !Raid.feet[ally.Man()].down) return candidate;
+    }
+    return -1;
+}
+
 void FPatrolRuntime::FollowSquad(bool Cycle)
 {
-    // Follow an infantryman while anyone on our side is alive. Once both
-    // are down, watch the Sherman finish or a surviving tanker on foot.
-    const int Old=FollowMan;
-    int Next=-1;
-    if (Player().Defender())
+    // Spectating is always opt-in and stays with the chosen person when
+    // they board, change seats or dismount. No opposing views or orders.
+    if (!Out()) return;
+    if (Cycle) FollowSlot=NextAlly();
+    if (FollowSlot<0) return;
+    const auto& Ally=Raid.people[FollowSlot];
+    if (!Ally.Alive() || Ally.Defender()!=Player().Defender() || Raid.feet[Ally.Man()].down)
     {
-        const int Preferred=Old==2?2:1;
-        for (int Id:{Preferred,3-Preferred})
-            if (War.units[Id].Up() && (Next<0 || Cycle)) Next=Id;
+        FollowSlot=FollowMan=-1;
+        Mode=Player().OnFoot()?EPatrolView::Foot:EPatrolView(Player().station+1);
+        // Cut straight back to the resting view. A smoothed flight from a
+        // distant spectator target could reveal the intervening terrain.
+        FallCamera(1.);
+        return;
     }
-    if (!Player().Defender())
+    const int Next=Ally.OnFoot()?Ally.Man():-1-Ally.station;
+    const auto Target=Next<0?EPatrolView(-Next):EPatrolView::Foot;
+    if (Next!=FollowMan || Mode!=Target)
     {
-        // A tanker may follow only surviving US crew. Negative values
-        // index the three sights. A positive value follows a man outside.
-        int Views[3]{}, Count=0, Current=-1;
-        for (const auto& P:Raid.people)
+        FollowMan=Next;
+        View(Target);
+        TurnLag=LiftLag=KickTime=Flash=0.;
+        if (Next>=0)
         {
-            if (!P.Alive() || P.Defender()) continue;
-            const int Id=P.OnFoot()?P.Man():-1-P.station;
-            if (Old==Id) Current=Count;
-            Views[Count++]=Id;
+            StanceEye=EyeBody().EyeHeight();
+            AimBlend=EyeBody().ads;
+            StepsAt=Stride=EyeBody().travel;
         }
-        if (Count) Next=Views[Current<0?0:(Current+int(Cycle))%Count];
     }
-    else if (Next<0)
-    {
-        for (const auto& P:Raid.people)
-            if (!P.Defender() && P.Alive() && P.OnFoot() && !P.reached) { Next=P.Man(); break; }
-    }
-    const EPatrolView Target=Next<0?EPatrolView(-Next):EPatrolView::Foot;
-    if (Target==EPatrolView::Commander && Bots)
-        Glance=Bots->LookDirection();
-    if (Next==Old && Mode==Target) return;
-    FollowMan=Next;
-    if (Player().Defender() && ((Old>0 && Old<DefenderCount) || LostTime==0.) &&
-        (Next<0 || Next>=DefenderCount)) FastForward=true;
-    View(Target);
-    TurnLag=LiftLag=KickTime=Flash=0.;
-    if (Next>0)
-    {
-        StanceEye=EyeBody().EyeHeight();
-        AimBlend=EyeBody().ads;
-        StepsAt=Stride=EyeBody().travel;
-    }
+    if (Target==EPatrolView::Commander && Bots) Glance=Bots->LookDirection();
     Sound.Mute(Muted || SilentCasualty());
 }
 
@@ -134,7 +135,7 @@ void FPatrolRuntime::PracticeFrame(double Dt)
 {
     if ((Out() && !Bots) || Raid.Finished()) return;
     Clock+=Dt;
-    Accumulator+=Dt*(SpectatingSquad() && FastForward?4.:1.);
+    Accumulator+=Dt*(Out() && Bots && FastForward?4.:1.);
     while (Accumulator+1.e-9>=Step && (!Out() || Bots) && !Raid.Finished())
     {
         if (Bots) Bots->Advance(Out()?Ambush::Input{}:FootInput,Order);

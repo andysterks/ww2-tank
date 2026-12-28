@@ -592,7 +592,7 @@ static void RoofGunChecks()
         tick(25);
         b.ToggleMount(tank);
         CHECK(!b.mg.Busy());
-        tick(41);
+        tick(int(HatchSeconds/Step)-25);
         b.ToggleMount(tank);
         CHECK(b.mg.state==MountState::Mounting && b.Exposed());
     };
@@ -615,7 +615,7 @@ static void RoofGunChecks()
     CHECK(b.mg.state==MountState::Dismounting && b.Outside() && b.mg.rounds==98);
     tick(65);
     CHECK(!b.mg.Busy() && b.Exposed() && !b.hatchOpen && b.mg.rounds==98);
-    tick(64);
+    tick(int(HatchSeconds/Step));
     CHECK(!b.Exposed() && !b.hatch);
     open();
     b.ToggleHatch(tank);
@@ -623,7 +623,7 @@ static void RoofGunChecks()
     CHECK(b.mg.state==MountState::Dismounting && b.Exposed());
     tick(164);
     CHECK(b.mg.Busy() && b.Outside());
-    tick(64);
+    tick(int(HatchSeconds/Step)+1);
     CHECK(!b.mg.Busy() && b.commanderAlive && !b.hatch);
     for (int manned:{0,1})
     {
@@ -752,12 +752,12 @@ static void CrewProtection()
         b.units[0].reload=90.;
         b.ToggleHatch(tank);
         CHECK(b.outcome==Outcome::Fighting && !b.Exposed());
-        run(65);
+        run(int(HatchSeconds/Step));
         CHECK(b.Outside() && b.Exposed());
     };
     raise();
     b.ToggleHatch(tank);
-    run(33);
+    run(int(HatchSeconds/Step)/2);
     CHECK(!b.Exposed() && !b.Outside());
     run(703);
     CHECK(b.commanderAlive && !b.hatchOpen && b.hatch==0.);
@@ -1529,6 +1529,8 @@ static void WreckAndSight()
 #include "AmbushCases.h"
 #include "SquadCases.h"
 #include "SpecialistCases.h"
+#include "CasualtyCases.h"
+#include "TacticsCases.h"
 
 static void RangeResponse()
 {
@@ -1600,6 +1602,8 @@ static void RangeResponse()
 int main()
 {
     Ambush::Checks::All();
+    Ambush::CasualtyChecks::Run();
+    Ambush::TacticsChecks::Run();
     Ambush::SquadChecks::All();
     Ambush::SquadChecks::Specialists();
     RangeResponse();

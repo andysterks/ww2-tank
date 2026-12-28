@@ -143,11 +143,20 @@ void FPatrolRuntime::ChooseCamera()
     if (Ambushing)
     {
         const auto& Person=Player();
-        if (Out() || MovingSeat()) View(EPatrolView::Interior);
+        if (Out()) return;
+        FromCupola=MovingSeat() && Person.next==Ambush::ExitSeat && Person.station==2 && SeatOffset>.69;
+        if (FromCupola)
+        {
+            const auto& H=Tank.hull;
+            const auto Hull=Patrol::View::Transform({H.position,H.yaw,H.pitch.value,H.roll.value});
+            ExitLook=FTransform(Lens.Rotation,Lens.Location).GetRelativeTransform(Hull);
+        }
+        if (MovingSeat()) View(EPatrolView::Interior);
         else if (OnFoot()) View(EPatrolView::Foot);
         else View(EPatrolView(Person.station+1));
         return;
     }
+    if (DeathView()) return;
     if (!Online || Team.view==TeamView::Overhead || Team.Count()==1)
     {
         View(EPatrolView::Overhead);

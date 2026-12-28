@@ -151,34 +151,6 @@ bool FPatrolRuntime::CrewCheck(APlayerController& PC)
             Capture(TEXT("Crew-Target.png"));
             if (Can(Seat::Gunner)) TestKey(PC,EKeys::G,false);
         }
-        if (!Duo)
-        {
-            if (Can(Seat::Commander) && Time>2.92 && !(TestFlags&4096))
-            {
-                TestFlags|=4096;
-                TestKey(PC,EKeys::O,true);
-            }
-            if (Time>3.06 && !(TestFlags&8192))
-            {
-                TestFlags|=8192;
-                TestKey(PC,EKeys::O,false);
-            }
-            if (War.Outside() && !(TestFlags&16384))
-            {
-                TestFlags|=16384;
-                Capture(TEXT("Crew-Open.png"));
-            }
-            if (Can(Seat::Commander) && Time>3.99 && !(TestFlags&32768))
-            {
-                TestFlags|=32768;
-                TestKey(PC,EKeys::O,true);
-            }
-            if (Time>4.13 && !(TestFlags&65536))
-            {
-                TestFlags|=65536;
-                TestKey(PC,EKeys::O,false);
-            }
-        }
         if (Can(Seat::Gunner) && Time>3.22)
         {
             if (Tank.gun.shots>0 && Tank.gun.reload>0.)
@@ -202,11 +174,107 @@ bool FPatrolRuntime::CrewCheck(APlayerController& PC)
         Expect(Tank.hull.position.x>.13 && Tank.hull.position.x<3.4,TEXT("driver moved and stopped, other pedals ignored"));
         Expect(Tank.gun.shots==2 && Tank.gun.hits==2,TEXT("two gunner shots and two hits"));
         Expect((TestFlags&32)!=0,TEXT("received designation"));
-        if (!Duo) Expect((TestFlags&16384) && !War.Exposed() && War.commanderAlive,
-            TEXT("commander opened hatch and returned to safety on all machines"));
         Capture(TEXT("Crew-FirstPosition.png"));
         TestStamp=Now;
-        TestStep=3;
+        TestStep=Duo?3:9;
+    }
+    if (TestStep==9)
+    {
+        // Exercise the full hatch cycle once the gunner clears the Panzer.
+        // Keep the hatch up long enough for each peer to receive the open state.
+        if (Can(Seat::Commander) && !(TestFlags&4096))
+        {
+            TestFlags|=4096;
+            TestKey(PC,EKeys::O,true);
+        }
+        if ((TestFlags&4096) && !(TestFlags&8192) && Now-TestStamp>.16)
+        {
+            TestFlags|=8192;
+            TestKey(PC,EKeys::O,false);
+        }
+        if (War.Outside() && !(TestFlags&16384))
+        {
+            TestFlags|=16384;
+            TestStamp=Now;
+            Capture(TEXT("Crew-Open.png"));
+        }
+        if (Can(Seat::Commander) && (TestFlags&16384) && Now-TestStamp>.6 && !(TestFlags&32768))
+        {
+            TestFlags|=32768;
+            TestKey(PC,EKeys::O,true);
+        }
+        if ((TestFlags&32768) && !(TestFlags&65536) && Now-TestStamp>.8)
+        {
+            TestFlags|=65536;
+            TestKey(PC,EKeys::O,false);
+        }
+        if (Now-TestStamp>5. || !War.commanderAlive) return Done(false,TEXT("commander hatch cycle interrupted"));
+        if ((TestFlags&16384) && !War.hatchOpen && War.hatch<=.001)
+        {
+            Expect(!War.Exposed() && War.commanderAlive,
+                TEXT("commander opened hatch and returned to safety on all machines"));
+            TestStamp=Now;
+            TestStep=10;
+        }
+    }
+    if (TestStep==10)
+    {
+        // Repeat with a lethal hit during the second look. The host resolves
+        // a real shot and all three clients process the replicated loss.
+        const double Elapsed=Now-TestStamp;
+        if (Slot==2 && Elapsed>.42 && !(TestFlags&2097152))
+        {
+            TestKey(PC,EKeys::O,true);
+            TestFlags|=2097152;
+        }
+        if (Slot==2 && Elapsed>.58 && !(TestFlags&4194304))
+        {
+            TestKey(PC,EKeys::O,false);
+            TestFlags|=4194304;
+        }
+        if (Host && War.Outside() && !(TestFlags&8388608))
+        {
+            const Vec Axis=Tank.hull.Forward();
+            War.RifleShot(Land,Tank,1,War.CommanderEye(Tank)+Axis*3.,Axis*(-1.));
+            TestFlags|=8388608;
+        }
+        if (!War.commanderAlive)
+        {
+            TestStamp=Now;
+            TestStep=11;
+        }
+        else if (Elapsed>5.) return Done(false,TEXT("missing exposed commander casualty"));
+    }
+    if (TestStep==11)
+    {
+        const double Elapsed=Now-TestStamp;
+        if (Elapsed>1.12 && !(TestFlags&16777216))
+        {
+            TestFlags|=16777216;
+            if (Slot==2)
+            {
+                Expect(Watching() && DeathView() && Mode==EPatrolView::Commander && LossActive && LostTime>.58,
+                    TEXT("dedicated commander stays at the cupola until V"));
+                Capture(TEXT("Crew-Casualty.png"));
+            }
+            else Expect(!DeathView() && Can(Host?Seat::Driver:Seat::Gunner),TEXT("surviving Patrol seats stay in control"));
+        }
+        if (Slot==2 && Elapsed>1.68 && !(TestFlags&33554432))
+        {
+            TestFlags|=33554432;
+            TestKey(PC,EKeys::V,true);
+        }
+        if (Elapsed>2.12)
+        {
+            if (Slot==2)
+            {
+                TestKey(PC,EKeys::V,false);
+                Expect(!DeathView() && Watching() && Mode==EPatrolView::Driver,
+                    TEXT("V switches to the driver without granting control"));
+            }
+            TestStep=3;
+            TestStamp=Now;
+        }
     }
     if (TestStep==3 && Host && Now-TestStamp>1.85 && Team.underway) Submit(Action::Lobby);
     if (TestStep==3 && Page==EPanel::Lobby)

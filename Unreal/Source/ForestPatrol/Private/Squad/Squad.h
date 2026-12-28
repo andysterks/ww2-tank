@@ -17,7 +17,7 @@ struct March
     Vec goal, last;
     int due=-1, cursor=0;
     void Reset() { path.clear(); due=-1; cursor=0; }
-    bool Follow(const Match& match,int id,Input& input,Vec destination,bool run);
+    bool Follow(const Match& match,int id,Input& input,Vec destination,bool run,const Vec* avoid=nullptr);
 };
 
 struct Teammate
@@ -28,8 +28,12 @@ struct Teammate
     int shift=-1, contact=-1, shelter=-1, lastSeen=-10000, rethink=-10000;
     int shotsAtPost=0, plantUntil=-1, radioUntil=-1, laid=0;
     Vec trap, strike;
+    Vec firedFrom, threat, hide;
+    int withdraw=-1, seek=-1, screened=-1;
+    bool relocating=false, intercepting=false, prepareMine=false;
     bool ordered=false, gun=false, seen=false;
     Duty duty=Duty::Moving;
+    int GunIndex() const { return sector>SecondGate?1:0; }
 };
 
 // Last confirmed visual contact. An impact gives a bearing, never the
@@ -75,12 +79,26 @@ private:
     int lastCall=-1000, called=-1, fireRequest=-1;
     double danger=0., retreatFrom=0., scan=0., progress=StartRoad;
     Vec gunError, mgError;
+    int bowFocus=-1, bowSince=0;
+    std::array<March,Capacity> rescueRoutes{};
+    std::array<int,Capacity> assist{};
+    void WoundOrders();
+    void MoveWounded(int id);
+    void BowFire(Orders& order);
+    bool WithdrawLauncher(int id);
     double heardFrom=0., bypass=0.;
     int lookUntil=-1, evadeUntil=-1, nearbyEnemy=-1, buttonUp=-1;
     std::array<double,DefenderCount> lastStep{};
     void Guard(int outside);
     void Evacuate();
     double Detour(double road);
+    // Approximate route progress for choosing another position. This
+    // report supplies no aiming point to the infantry.
+    double reportedRoad=StartRoad;
+    int reportedAt=-10000;
+    void ListenForTank();
+    bool SecondGunFree(int id,double road) const;
+    void Intercept(int id,double road);
     void Defend(int id);
     bool Specialist(int id,Input& input,bool visible,bool infantry);
     void Plan(int id,double sector,bool useGun=false);

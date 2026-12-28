@@ -5,6 +5,8 @@ namespace Patrol::Ambush
 void Squad::Start(uint32_t seed,int station)
 {
     match.Init(seed);
+    reportedRoad=StartRoad;
+    reportedAt=-10000;
     for (int i=1;i<Capacity;++i) match.Join();
     auto& s=match.state;
     match.Command(s.host,s.revision,Action::Start);
@@ -77,9 +79,13 @@ void Squad::Advance(const Input& input,const Orders& orders)
     {
         if (s.people[human].OnFoot()) match.Move(human,s.revision,input);
         else match.Sample(human,s.revision,orders);
+        if (s.Fighting() && match.war.health && s.ticks%10==0) ListenForTank();
+        WoundOrders();
         for (int i=TankSide()?0:1;i<DefenderCount;++i)
         {
-            if (match.war.units[i].Up()) Defend(i);
+            const int slot=s.AtRole(i+DefenderCount);
+            if (slot>=0 && assist[slot]) defenders[i].duty=Duty::Covering;
+            else if (match.war.units[i].Up() && !s.feet[i].down) Defend(i);
             else defenders[i].duty=Duty::Down;
         }
         if (s.Fighting()) DriveCrew();

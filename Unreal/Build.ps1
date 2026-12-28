@@ -151,7 +151,8 @@ if ($Task -eq "Editor") { return }
 
 $RequiredAssets = @('M_Solid','M_Suppression','S_crash','S_ring','S_pull','S_step1','S_step2','S_step3',
     'S_bolt','S_report','S_vault','S_mp40','S_siren','S_m2a','S_m2b','S_he','S_dirt1','S_dirt2','S_dirt3',
-    'S_m1919a','S_m1919b','S_m1919c','S_m1919d','T_Cupola','T_Periscopic')
+    'S_m1919a','S_m1919b','S_m1919c','S_m1919d',
+    'S_steel1','S_steel2','S_steel3','S_steel4','S_steel5','T_Cupola','T_Periscopic')
 if ($Task -eq "Assets" -or ($RequiredAssets | Where-Object {
     -not (Test-Path -LiteralPath "$PSScriptRoot\Content\Patrol\$_.uasset")
 })) {
@@ -166,7 +167,7 @@ if ($Task -eq "Assets" -or ($RequiredAssets | Where-Object {
     }
 }
 $CharacterFolder = Join-Path $PSScriptRoot "Content\Patrol\Characters"
-$CharacterAssets = @("SK_Otto", "SK_Commander") | ForEach-Object {
+$CharacterAssets = @("SK_Otto", "SK_Commander", "SK_Otto_Loose", "SK_Commander_Loose") | ForEach-Object {
     "$_\SkeletalMeshes\$_.uasset"
     "$_\SkeletalMeshes\$($_)_Skeleton.uasset"
 }
@@ -175,7 +176,7 @@ $CharacterAssets += @('T_Grain', 'T_Weft', 'T_Jack', 'T_Otto', 'M_Cloth', 'M_Duc
     ForEach-Object { "$_.uasset" }
 $CharacterSource = @(Get-ChildItem -LiteralPath "$PSScriptRoot\Design\Characters" -File |
     Where-Object { $_.Extension -in '.png','.glb' })
-$CharacterSource += Get-Item -LiteralPath "$PSScriptRoot\Tools\BakeCharacters.py"
+$CharacterSource += Get-Item -LiteralPath "$PSScriptRoot\Tools\BakeCharacters.py", "$PSScriptRoot\Tools\SeparateRig.py"
 $NewestSource = ($CharacterSource | Sort-Object LastWriteTimeUtc -Descending | Select-Object -First 1).LastWriteTimeUtc
 if ($Task -eq "Assets" -or ($CharacterAssets | Where-Object {
     $Asset = Get-Item -LiteralPath (Join-Path $CharacterFolder $_) -ErrorAction SilentlyContinue

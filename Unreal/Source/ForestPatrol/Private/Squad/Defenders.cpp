@@ -1,4 +1,5 @@
 #include "Squad.h"
+#include "Art/Forest.h"
 
 namespace Patrol::Ambush
 {
@@ -72,6 +73,27 @@ Vec Lookout(const Match& m,double road,Vec fallback)
                 if (m.land.Trace(p+Vec{0,u,EyeCrouch},watch).hit) cost+=7.;
             if (!m.land.Trace(p+Vec{0,0,.36},watch).hit) cost+=.46;
         }
+        // A lookout is only useful if the radio operator can get away.
+        // Prefer a short exit into trees on this bank over crossing the road.
+        const Vec away=Route(road-7.+(n%17),0.);
+        const Vec back=Direction(Heading(p-away));
+        const Vec approach=Lane(road-42.)+Vec{0.,0.,2.62};
+        double retreat=8.;
+        for (double angle:{-.81,-.4,0.,.4,.81})
+        {
+            const Vec line=back*std::cos(angle)+back.Right()*std::sin(angle);
+            for (int step=1;step<=7;++step)
+            {
+                const Vec q=m.land.Ground(p+line*step);
+                if (!ClearGround(m.land,q,.38)) break;
+                if (m.land.Trace(q+Vec{0.,0.,1.43},approach).hit)
+                {
+                    retreat=std::min(retreat,.68*step);
+                    break;
+                }
+            }
+        }
+        cost+=retreat;
         if (cost<lowest) { best=p; lowest=cost; }
     }
     return best;
@@ -83,10 +105,11 @@ void Squad::Plan(int id,double sector,bool useGun)
     auto& mate=defenders[id];
     mate.sector=Clamp(sector,StartRoad,FinishRoad-7.);
     mate.gun=useGun;
+    mate.intercepting=mate.prepareMine=false;
     mate.watch=Lane(mate.sector-(useGun?29.:17.))+Vec{0,0,1.4};
     const double side=dice.Unit()>.5 ? -1. : 1.;
     const Vec origin=mate.ordered?mate.order:Route(mate.sector,side*dice.Range(5.,8.1));
-    mate.position=useGun?ApproachGun(match,id==0?0:1):
+    mate.position=useGun?ApproachGun(match,mate.GunIndex()):
         Nest(match,origin,mate.watch,mate.ordered?3.8:8.,defenders[id==1?2:1].position);
     if (!mate.ordered && !useGun && !match.state.air.Spent() &&
         match.state.feet[id].specialty==Specialty::Scout) mate.position=Lookout(match,mate.sector,mate.position);
@@ -149,7 +172,7 @@ void Squad::Defend(int id)
         input.yaw=Wrap(f.yaw+Clamp(Wrap(Heading(v)-f.yaw),-.045,.045));
         input.pitch=Approach(f.pitch,Clamp(std::atan2(v.z,std::sqrt(v.FlatSq())),-1.27,1.27),.026);
     };
-    const int emplacement=id==0?0:1;
+    const int emplacement=f.gun>=0?f.gun:mate.GunIndex();
     const auto& pak=match.war.units[FirstGun+emplacement];
     const bool mounted=f.gun>=0;
     const Vec eye=mounted ? pak.Breech() : FootEye(man,f);
@@ -167,17 +190,42 @@ void Squad::Defend(int id)
         {
             if (now-mate.lastSeen>45) mate.contact=now;
             mate.lastSeen=now;
+            mate.threat=center;
             mate.watch=center;
         }
     }
     const bool visible=mate.seen && match.war.health;
+    if (mate.relocating && WithdrawLauncher(id)) return;
+    if (!mounted && !f.Busy() && f.bleed>800 && f.bandage && s.Carer(id)<0)
+    {
+        MoveWounded(id);
+        return;
+    }
     if (mate.gun && (!pak.Up() || (s.Gunner(emplacement)>=0 && s.Gunner(emplacement)!=id)))
         Plan(id,pak.road+18.);
-    // Roll the nearer team member forward while the other covers the
-    // retreat. Never abandon an explicit hold order to pursue the tank.
-    const bool passed=visible && RoadAt(hull.position)>mate.sector+6.;
-    if (!mate.ordered && now>mate.rethink+160 && mate.sector<FinishRoad-10. &&
-        (passed || (!mounted && mate.shotsAtPost && now>=mate.shift)))
+    // Release a fallen leader's hold. The precise location goes stale,
+    // but the last known stretch still tells us our post was bypassed.
+    // This survives a long wait for orders, aid or a covered reload.
+    if (mate.ordered && !s.people[human].Alive()) mate.ordered=false;
+    const bool passed=reportedAt>=0 && reportedRoad>mate.sector+6.;
+    // Once a rifleman has fired on exposed crew, the tank normally
+    // buttons up. Get ahead via the trail while there is still time to
+    // man a gun or lay a mine, instead of racing it around the bend.
+    const bool breakContact=!mounted && !mate.gun && !mate.intercepting && !f.rockets &&
+        mate.sector<FirstGate && now-reportedAt<950 && reportedRoad<FirstGate &&
+        mate.shotsAtPost && now>=mate.shift && !match.war.Exposed() && !(match.war.damage&TrackFault);
+    // The first operator may have been lost en route. A surviving
+    // rifleman nearby can take over a free emplacement before the tank
+    // reaches it, after completing any mine placement already under way.
+    const auto& farGun=match.war.units[FirstGun+1];
+    const bool reinforce=mate.intercepting && !mate.gun && !mounted && !f.Busy() &&
+        mate.plantUntil<0 && !mate.prepareMine && now-reportedAt<650 &&
+        (man.p-farGun.p).FlatSq()<Square(36.) && SecondGunFree(id,reportedRoad);
+    if (s.Fighting() && match.war.health && (passed || breakContact || reinforce) && mate.sector<FinishRoad-10. &&
+        !mate.ordered && f.radio<=0.)
+        Intercept(id,reportedRoad);
+    else if (!mate.ordered && now>mate.rethink+160 && mate.sector<FinishRoad-10. &&
+        !mounted && mate.shotsAtPost && now>=mate.shift)
     {
         const double road=visible ? RoadAt(hull.position) : mate.sector;
         const auto& other=defenders[id==1?2:1];
@@ -185,13 +233,13 @@ void Squad::Defend(int id)
         Plan(id,std::max(mate.sector+23.,road+advance));
         mate.duty=Duty::Flanking;
     }
-    if (mounted && (!mate.gun || !match.war.health))
+    if (mounted && (!mate.gun || mate.GunIndex()!=f.gun || !match.war.health))
     {
         if (!f.Busy()) command(Action::UseGun);
         match.Move(slot,s.revision,input);
         return;
     }
-    if (mate.gun && !mounted && !f.Busy() && mate.plantUntil==-1 && s.NearGun(match.war,id)==emplacement)
+    if (mate.gun && !mounted && !f.Busy() && mate.plantUntil==-1 && s.NearGun(match.war,id)==mate.GunIndex())
     {
         command(Action::UseGun);
         if (f.task==Task::Mount) mate.duty=Duty::Gun;
@@ -224,7 +272,8 @@ void Squad::Defend(int id)
             const Vec v=p-eye;
             const double t=Clamp((hull.position-eye).Dot(v)/std::max(1.,v.Dot(v)));
             if ((eye+v*t-hull.position).FlatSq()<Square(1.83) ||
-                std::abs(Wrap(Heading(v)-f.yaw))>1.52 || match.land.Trace(eye,p).hit) continue;
+                std::abs(Wrap(Heading(v)-f.yaw))>1.52 || match.land.Trace(eye,p).hit ||
+                Art::FoliageView(match.land,eye,p)<.45) continue;
             infantry=p;
             rifle=true;
             break;
@@ -233,7 +282,7 @@ void Squad::Defend(int id)
             range<(f.specialty==Specialty::Scout?24.:49.))
         {
             infantry=match.war.CommanderEye(match.tank);
-            rifle=!match.land.Trace(eye,infantry).hit;
+            rifle=!match.land.Trace(eye,infantry).hit && Art::FoliageView(match.land,eye,infantry)>=.45;
         }
     }
     if (!mounted && Specialist(id,input,visible,rifle))
@@ -250,7 +299,11 @@ void Squad::Defend(int id)
 
     const bool inArc=!mounted || std::abs(Wrap(Heading(center-eye)-pak.yaw))<.887;
     const bool rocket=!mounted && !rifle && f.kit==Kit::Launcher && f.rockets;
-    const bool shot=(rifle && Firearm(f.kit)) || (visible && inArc && range>5.3 && (mounted ? range<77. : rocket && range<36.));
+    // Cross the area the enemy last saw without stopping there to aim.
+    // A specific player hold order takes precedence at the assigned post.
+    const bool exposed=rocket && mate.withdraw>=0 && !atPost && (man.p-mate.firedFrom).FlatSq()<Square(3.65);
+    const bool shot=(rifle && Firearm(f.kit)) || (visible && !exposed && inArc && range>5.3 &&
+        (mounted ? range<77. : rocket && range<36.));
     const bool duck=!mounted && mate.shelter>0 && now<mate.shelter && !rifle;
     if (shot && !duck && (mounted || !mate.gun || range<19.))
     {
@@ -280,8 +333,15 @@ void Squad::Defend(int id)
                 mate.shift=now+171;
                 if (!mounted && !rifle)
                 {
-                    mate.shelter=now+165;
-                    if (f.rockets) command(Action::Reload);
+                    // Leave the firing point at full speed before committing
+                    // to the slow reload, including under a hold order.
+                    mate.relocating=true;
+                    mate.firedFrom=man.p;
+                    mate.threat=center;
+                    mate.withdraw=now;
+                    mate.seek=mate.screened=-1;
+                    mate.shelter=-1;
+                    mate.march.Reset();
                 }
             }
         }
@@ -307,9 +367,10 @@ void Squad::Defend(int id)
         else
         {
             posture(Stance::Stand);
-            const bool done=mate.march.Follow(match,id,input,mate.position,true);
+            const Vec* avoid=(mate.gun || mate.intercepting) && now-mate.lastSeen<850?&mate.threat:nullptr;
+            const bool done=mate.march.Follow(match,id,input,mate.position,true,avoid);
             mate.duty=f.task==Task::Reload ? Duty::Reloading :
-                done?Duty::Watching:mate.ordered?Duty::Covering:mate.gun?Duty::Flanking:Duty::Moving;
+                done?Duty::Watching:mate.ordered?Duty::Covering:(mate.gun || mate.intercepting)?Duty::Flanking:Duty::Moving;
             if (done && !atPost && now-mate.rethink>260 && !mate.ordered)
                 Plan(id,mate.sector+4.,mate.gun);
         }

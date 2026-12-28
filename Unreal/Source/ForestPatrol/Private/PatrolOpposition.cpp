@@ -86,7 +86,15 @@ void Scene::Opposition(const Field& Land, const Battle& War, const Sherman& Tank
     // The hinged door is mounted on the turret. Look through the glass
     // without drawing the observer's own face or visor in front of the lens.
     const FTransform Ring=Transform({{RingX,0,TurretBase},Tank.gun.bearing});
-    const double Swing=Smooth(0.,.68,War.hatch)*3.018;
+    // The driver pivots with the hull. Both turret doors follow the ring.
+    const double PatrolLift=War.mechanic?Clamp((DoorSeconds-std::abs(War.door))/Ambush::LidSeconds):0.;
+    const double Front=Raid?Raid->lids[0].lift:PatrolLift;
+    const double Rear=Raid?Raid->lids[1].lift:0.;
+    CrewLids[0]->UpdateInstanceTransform(0,Transform({{1.646,-.563-.337,1.797},0.,0.,-Smooth(0.,1.,Front)*2.13}),false,true,true);
+    CrewLids[1]->UpdateInstanceTransform(0,Transform({{-.034,-.477-.324,.973},0.,0.,-Smooth(0.,1.,Rear)*2.04})*Ring,false,true,true);
+    for (auto* DoorPanel:CrewLids) DoorPanel->SetVisibility(true);
+    const double Lift=Raid?std::max(Raid->lids[2].lift,War.hatch):War.hatch;
+    const double Swing=Smooth(0.,1.,Lift)*3.018;
     const FTransform Hinge=Transform({{-.331,.749,CupolaHinge},0.,0.,Swing})*Ring;
     HatchStains->SetWorldTransform(Top);
     Lid->UpdateInstanceTransform(0,Hinge,false,true,true);
@@ -110,8 +118,16 @@ void Scene::Opposition(const Field& Land, const Battle& War, const Sherman& Tank
     const bool Skinned=HasUniforms();
     if (Down) Collapse=std::max(0.,Collapse)+Dt;
     else Collapse=-1.;
-    if (Skinned && (Up || (Down && !ObserverView)))
-        Dress(Station,Art::Human::Commander(War.hatch,Amount,Pitch,RoofRecoil,CrewTime,Collapse,FallStyle),Seat*Hull);
+    if (War.commanderAlive && !CommanderWasAlive) { HatchFall=0; FallStyle=0; }
+    CommanderWasAlive=War.commanderAlive;
+    if (Up || Down)
+    {
+        const auto Pose=Art::Human::Commander(War.hatch,Amount,Pitch,RoofRecoil,CrewTime,Collapse,FallStyle);
+        if (Down) HatchEyes=FTransform(FRotationMatrix::MakeFromXZ(Axis(Pose.head.r.x),Axis(Pose.head.r.z)).ToQuat(),
+            Cm(Pose.Eyes()))*Seat*Hull;
+        if (Skinned && !ObserverView) Dress(Station,Pose,Seat*Hull);
+        else Station.Hide();
+    }
     else Station.Hide();
     RoofRecoil=std::max(0.,RoofRecoil-Dt*.28);
     Lookout->SetVisibility(Up && !Skinned);
@@ -158,7 +174,8 @@ void Scene::Opposition(const Field& Land, const Battle& War, const Sherman& Tank
     else Mechanic.Hide();
     if (Repairman) Repairman->SetVisibility(Fix && !Skinned);
     if (Tank.gun.inFlight) Shots[0].Visit(Tank.gun.projectile);
-    bool UpdateFallen=false;
+    bool UpdateFallen=LastEyeLoss!=EyeLoss;
+    LastEyeLoss=EyeLoss;
     for (int Id=0; Id<MaxEnemies; ++Id)
     {
         Defender& D=Opponents[Id];
@@ -168,7 +185,7 @@ void Scene::Opposition(const Field& Land, const Battle& War, const Sherman& Tank
         {
             auto Loss=E.fallen[I];
             if (Loss.cause==Fall::None || FallenSlots[Id][I]) continue;
-            FallenSlots[Id][I]=true;
+            FallenSlots[Id][I]=FallenCrew.Num()+1;
             const auto Kit=!E.tanker?Art::Layer::Count:(E.working || (D.Last.tanker && D.Last.working))?
                 Art::Layer::Mechanic:E.captain?Art::Layer::Captain:Art::Layer::Tanker;
             // The actor still records deck/jump height. The compact fall
@@ -185,7 +202,7 @@ void Scene::Opposition(const Field& Land, const Battle& War, const Sherman& Tank
                 Blood.Spray(Base+Vec{0.,0.,HeightAtHit},Loss.impulse,Loss.cause==Fall::Blast,uint32(Id*137+I*26+747));
             }
             FallenCrew.AddDefaulted_GetRef().Start(Loss,uint32(Id*137+I+271),&Land,Kit,
-                Elevated?Art::Fallen::Origin::Elevated:Art::Fallen::Origin::Ground);
+                Elevated?Art::Fallen::Origin::Elevated:Art::Fallen::Origin::Ground,E.prone);
             UpdateFallen=true;
         }
         const Vec Sight=Operator>=0 ? War.units[Operator].p : Tank.hull.position;
@@ -302,17 +319,19 @@ void Scene::Opposition(const Field& Land, const Battle& War, const Sherman& Tank
         if (Skinned)
         {
             if (I>=FallenViews.Num()) FallenViews.AddDefaulted();
-            if (Changed || !FallenViews[I].Shown)
-                Dress(FallenViews[I],Person.BodyPose(),FTransform(Cm(Person.Location())));
+            if (I==EyeLoss) FallenViews[I].Hide();
+            else if (Changed || !FallenViews[I].Shown)
+                Dress(FallenViews[I],Person.BodyPose(),FTransform(Cm(Person.Location())),Person.Fragmented());
         }
     }
     if (Blood.Advance(Dt,Land.crater)) DrawMesh(SoilStains,Blood.Ground());
     if (UpdateFallen)
     {
         Art::Mesh Remains;
-        for (const auto& Person:FallenCrew)
+        for (int32 I=0;I<FallenCrew.Num();++I)
         {
-            if (Skinned) Person.DrawGround(Remains);
+            const auto& Person=FallenCrew[I];
+            if (Skinned || I==EyeLoss) Person.DrawGround(Remains);
             else Person.Draw(Remains);
         }
         DrawMesh(FallenMesh,Remains);

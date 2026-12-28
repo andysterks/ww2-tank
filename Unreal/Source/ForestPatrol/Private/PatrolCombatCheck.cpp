@@ -48,7 +48,7 @@ bool FPatrolRuntime::CheckCombat(APlayerController& PC)
     {
         // Scripted input pauses during the climb. The roof gun keeps
         // dismounting on the live clock, so inspect it at the start.
-        if (TestTicks>=2405 && TestTicks<2441 && Mode==EPatrolView::Gunner &&
+        if (TestTicks>=2425 && TestTicks<2461 && Mode==EPatrolView::Gunner &&
             War.Exposed() && War.mg.Busy() && War.mg.closeAfter) TestFlags=1;
         return true;
     }
@@ -130,7 +130,8 @@ bool FPatrolRuntime::CheckCombat(APlayerController& PC)
     Tap(968,EKeys::Escape);
     Tap(980,EKeys::RightMouseButton);
     Tap(992,EKeys::O);
-    Tap(1040,EKeys::RightMouseButton);
+    Tap(1040,EKeys::RightMouseButton); // Still lifting.
+    Tap(1057,EKeys::RightMouseButton);
     Tap(1064,EKeys::O);
     Tap(1112,EKeys::Tab);
     Tap(1126,EKeys::Tab);
@@ -145,11 +146,12 @@ bool FPatrolRuntime::CheckCombat(APlayerController& PC)
     Tap(1974,EKeys::F);
     Tap(2046,EKeys::F);
     Tap(2130,EKeys::O);
-    Tap(2178,EKeys::E);
-    Tap(2242,EKeys::RightMouseButton);
-    Tap(2258,EKeys::F);
-    Tap(2377,EKeys::O);
-    Tap(2405,EKeys::Three);
+    Tap(2178,EKeys::E); // Mounting requires a fully open hatch.
+    Tap(2198,EKeys::E);
+    Tap(2262,EKeys::RightMouseButton);
+    Tap(2278,EKeys::F);
+    Tap(2397,EKeys::O);
+    Tap(2425,EKeys::Three);
     switch (TestTicks)
     {
         case 30:
@@ -241,10 +243,12 @@ bool FPatrolRuntime::CheckCombat(APlayerController& PC)
             break;
         case 987:
             Expect(BehindGlass() && Zoom==1.,TEXT("closed hatch blocks binoculars")); break;
-        case 1036:
+        case 1047:
+            Expect(War.Exposed() && !War.Outside() && Zoom==1.,TEXT("binoculars wait for the lid to finish opening")); break;
+        case 1055:
             Expect(War.Outside() && !BehindGlass(),TEXT("open hatch gives unobstructed view"));
             Capture(TEXT("32-Open.png")); break;
-        case 1058:
+        case 1063:
             Expect(War.Outside() && Zoom==4.,TEXT("binoculars raised with open hatch"));
             Capture(TEXT("33-Binoculars.png")); break;
         case 1120:
@@ -314,20 +318,22 @@ bool FPatrolRuntime::CheckCombat(APlayerController& PC)
             GlanceUp=Lay.elevation;
             break;
         }
-        case 2268:
+        case 2185:
+            Expect(War.Exposed() && !War.Outside() && !War.mg.Busy(),TEXT("roof gun waits for an open hatch")); break;
+        case 2288:
             Expect(War.mg.state==MountState::Mounting && War.Exposed() && Zoom==1. &&
                 War.mg.rounds==100 && !War.mark.time,TEXT("spotter mounts exposed without optics, marks or shots"));
             Capture(TEXT("42-Mounting.png")); break;
-        case 2334:
+        case 2354:
             Expect(War.mg.Manned() && War.Outside() && War.mg.rounds==100,TEXT("roof gun ready"));
             Capture(TEXT("43-Fifty.png")); break;
-        case 2340: TestKey(PC,EKeys::F,true); break;
-        case 2348: Capture(TEXT("44-Burst.png")); break;
-        case 2369: TestKey(PC,EKeys::F,false); break;
-        case 2375:
+        case 2360: TestKey(PC,EKeys::F,true); break;
+        case 2368: Capture(TEXT("44-Burst.png")); break;
+        case 2389: TestKey(PC,EKeys::F,false); break;
+        case 2395:
             Expect(War.mg.rounds>=95 && War.mg.rounds<98 && Tank.gun.shots==0 && War.units[1].members!=3,
                 TEXT("held trigger hits infantry independently of cannon")); break;
-        case 2376:
+        case 2396:
         {
             const Vec At=Land.Ground(War.units[1].p-Direction(Tank.hull.yaw+War.mg.bearing)*3.);
             TestFlags=Scenery.GroundHits();
@@ -335,19 +341,19 @@ bool FPatrolRuntime::CheckCombat(APlayerController& PC)
             Expect(Scenery.GroundHits()==TestFlags,TEXT("bullet travels before dirt impact"));
             break;
         }
-        case 2388:
+        case 2408:
             Expect(Scenery.GroundHits()==(TestFlags+1)%160,TEXT("roof .50 leaves a terrain mark"));
             TestFlags=0;
             Capture(TEXT("44b-Dirt.png")); break;
-        case 2398:
+        case 2418:
             Expect(War.mg.state==MountState::Dismounting && War.Outside() && War.mg.closeAfter,
                 TEXT("cover request leaves spotter exposed while dismounting"));
             Capture(TEXT("45-Dismount.png")); break;
-        case 2441:
+        case 2461:
             Expect(TestFlags==1,TEXT("switching stations cannot skip dismount"));
             Expect(Mode==EPatrolView::Gunner && !War.mg.Busy() && !War.hatchOpen,
                 TEXT("roof gun is released by the end of the climb")); break;
-        case 2524:
+        case 2544:
             Expect(!War.hatch && !War.mg.Busy() && War.commanderAlive,TEXT("hatch closes after dismount"));
             TestReport(true,TEXT("Solo combat, armor, casualties and commander .50 cal"));
             return false;

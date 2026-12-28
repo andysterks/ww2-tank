@@ -19,6 +19,7 @@ void Match::ControlFoot(int slot,Action action,int option)
     const int i=state.people[slot].Man();
     auto& f=state.feet[i];
     auto& man=war.units[i];
+    if (man.down || f.Treating()) return;
     if (action==Action::Equip && !man.tanker && option>=0 && option<=int(Kit::Glasses) &&
         f.Allows(Kit(option),state.range) && f.kit!=Kit(option) && f.gun<0 &&
         (f.task==Task::None || f.task==Task::Plant || f.task==Task::Reload))
@@ -92,7 +93,7 @@ void Match::Shoot(int slot)
     const bool cannon=f.gun>=0;
     const int id=cannon ? FirstGun+f.gun : i;
     auto& source=war.units[id];
-    if (!source.Up() || !man.Up() || source.reload>0. || source.inFlight) return;
+    if (man.down || !source.Up() || !man.Up() || source.reload>0. || source.inFlight) return;
     double yaw=source.aim, pitch=source.elevation;
     if (!cannon)
     {
@@ -131,7 +132,9 @@ void Match::Shoot(int slot)
             f.delay=f.kit==Kit::MP40?.118:f.kit==Kit::Thompson?.105:f.kit==Kit::Pistol?.235:1.18;
             source.flash=.085;
             ++source.shots;
-            war.RifleShot(land,tank,i,FootEye(man,f),Direction(yaw,pitch));
+            const auto weapon=f.kit==Kit::Pistol?SmallArm::Pistol:f.kit==Kit::Thompson?SmallArm::Thompson:
+                f.kit==Kit::MP40?SmallArm::MP40:SmallArm::Rifle;
+            war.RifleShot(land,tank,i,FootEye(man,f),Direction(yaw,pitch),weapon);
             return;
         }
         --f.rockets;
@@ -180,10 +183,14 @@ void Match::StepFoot(int slot)
     }
     const auto& c=controls[slot];
     const auto input=state.Clock()-c.received<44 && state.people[slot].next<0 ? c.foot : Input{0.,0.,f.yaw,f.pitch};
+    if (f.down || man.down)
+    {
+        Walk(land,war,tank,man,f,Input{0.,0.,f.yaw,f.pitch},Step);
+        return;
+    }
     const bool repair=man.tanker && input.tool && !input.use && !input.aiming &&
         std::abs(input.forward)+std::abs(input.side)<.04 && f.support==Support::Ground &&
         f.condition==man.hp && war.sinceHit>=5. && war.BesideTrack(tank,man.p);
-    f.condition=man.hp;
     if (f.task==Task::Repair && !repair) { f.task=Task::None; f.remaining=0.; }
     if (repair && !f.Busy())
     {
@@ -361,6 +368,9 @@ void Match::Advance()
         if (!--state.ready) war.outcome=Outcome::Fighting;
         return;
     }
+    for (int slot=0;slot<Capacity;++slot) ObserveWound(slot);
+    if (state.Finished()) return;
+    StepLids();
     Orders order;
     order.shell=tank.gun.round;
     order.gunner={tank.gun.bearing,tank.gun.elevation};
@@ -378,6 +388,11 @@ void Match::Advance()
         if (p.OnFoot()) continue;
         auto& c=controls[i];
         const bool fresh=state.ticks-c.received<44;
+        if (fresh && c.tank.aid && (state.feet[p.Man()].Treating() || state.AidTarget(war,land,i)>=0))
+        {
+            c.tank.gunner.fire=false;
+            continue;
+        }
         if (p.station==0 && fresh) { order.driver=c.tank.driver; order.repair=c.tank.repair; order.bow=c.tank.bow; }
         if (p.station==1)
         {
@@ -426,6 +441,7 @@ void Match::Advance()
     }
     // A last defender may leave armed mines behind. The Sherman still has
     // to cross the finish on its own tracks before the clock runs down.
-    CheckFinish();
+    StepWounds();
+    if (!state.Finished()) CheckFinish();
 }
 }

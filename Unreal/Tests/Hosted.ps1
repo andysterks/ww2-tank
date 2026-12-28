@@ -16,6 +16,16 @@ $Service = $null
 function Start-HostedClient([string]$Name, [string]$Code="") {
     $HomeFolder = Join-Path $Output $Name
     [void][IO.Directory]::CreateDirectory($HomeFolder)
+    # The offscreen peers share one GPU. Give every process a frame budget
+    # so recording a screenshot in one seat doesn't stall another seat.
+    # This file lives inside the test's private -UserDir only.
+    $Cfg = Join-Path $HomeFolder "Saved\Config\Windows"
+    [void][IO.Directory]::CreateDirectory($Cfg)
+    $Fps = if ($AmbushPlayers -eq 6) { 24 } else { 30 }
+    $Settings = @(
+        "[/Script/Engine.GameUserSettings]", "Version=5", "bUseVSync=False", "FrameRateLimit=$Fps.000000"
+    )
+    [IO.File]::WriteAllLines((Join-Path $Cfg "GameUserSettings.ini"), [string[]]$Settings)
     $Options = '-UserDir="{0}" -MULTIHOME=127.0.0.1 -RenderOffscreen -d3d11 -unattended -nop4 -nosplash -nosound -windowed -ForceRes -NoVSync' -f $HomeFolder
     if ($AmbushPlayers) {
         $Options += " -PatrolAmbushCheck=$Name -PatrolPlayers=$AmbushPlayers -PatrolIndex=$($Processes.Count)"
@@ -71,7 +81,7 @@ try {
             if ($Service.HasExited) { throw "Standalone server failed to start." }
             try {
                 $Status = Invoke-RestMethod -Uri "http://127.0.0.1:$Port/healthz" -TimeoutSec 2
-                $Ready = ($Status.windows -eq 7 -and (-not $AmbushPlayers -or $Status.ambush -eq 3))
+                $Ready = ($Status.windows -eq 7 -and (-not $AmbushPlayers -or $Status.ambush -eq 4))
             } catch { $Ready=$false }
         }
         if (-not $Ready -or $Service.HasExited) { throw "Wrong or unavailable Windows game service." }

@@ -23,6 +23,15 @@ bool Squad::Specialist(int id,Input& input,bool visible,bool infantry)
         else mate.march.Follow(match,id,input,s.launcher.p,true);
         return true;
     }
+    if (mate.prepareMine && (mate.trap-man.p).FlatSq()<Square(13.))
+    {
+        mate.prepareMine=false;
+        if (!visible && !infantry && (!s.Fighting() || now-reportedAt>600 || reportedRoad<mate.sector-32.))
+        {
+            mate.laid=s.used;
+            mate.plantUntil=now+1030;
+        }
+    }
     if (f.specialty==Specialty::Engineer && mate.plantUntil!=-1)
     {
         if (visible || infantry || mate.ordered || now>=mate.plantUntil || s.used>mate.laid ||
@@ -65,7 +74,7 @@ bool Squad::Specialist(int id,Input& input,bool visible,bool infantry)
         if (mate.radioUntil!=-1)
         {
             mate.radioUntil=-1;
-            if (!mate.ordered && id==2 && s.air.Spent()) Plan(id,match.war.units[FirstGun+1].road,true);
+            if (!mate.ordered && id==2 && s.air.Spent()) Intercept(id,std::max(reportedRoad,mate.sector-15.));
         }
         if (f.kit==Kit::Glasses) equip(f.Personal());
         return false;

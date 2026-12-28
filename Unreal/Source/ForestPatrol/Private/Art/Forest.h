@@ -27,7 +27,10 @@ struct Feature
 Mesh Terrain(int col, int row,const Crater& crater={});
 Feature Scenery(Kind kind, int variant);
 Mesh Wires(const Field& field);
+constexpr uint32_t CoverSeed=480509;
 Mesh GrassTuft(int variant);
+// Fraction of a sightline remaining through visible leaves and grass.
+double FoliageView(const Field& land,Vec eye,Vec sample);
 Mesh FlowerPatch(int variant);
 Mesh Pebbles(int variant);
 void CoverPositions(std::vector<Vec>& grass, std::vector<Vec>& flowers, std::vector<Vec>& stones);

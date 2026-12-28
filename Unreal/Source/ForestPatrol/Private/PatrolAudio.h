@@ -12,7 +12,7 @@ enum class Cue : int { Engine, Tracks, Servo, Birds, Breeze, Cannon, Impact, Bur
     Crash, Ring, Rifle, Pull, Step1, Step2, Step3, RifleNear, Cycle, GunNear, Climb, Cookoff,
     MP40, Siren, EngineWorld, TracksWorld, RifleFar, DistantStep1, DistantStep2, DistantStep3, Report, MP40Far,
     Fifty1, Fifty2, Fifty3, Fifty4, Fifty5, Fifty6, Dirt1, Dirt2, Dirt3, HE1, HE2, HE3,
-    Bow1, Bow2, Bow3, Bow4, Coax1, Coax2, Coax3, Coax4, Count };
+    Bow1, Bow2, Bow3, Bow4, Coax1, Coax2, Coax3, Coax4, Steel1, Steel2, Steel3, Steel4, Steel5, Count };
 
 class Soundscape
 {
@@ -43,7 +43,8 @@ private:
         float gain=0.f,pitch=1.f,cutoff=0.f;
     };
     Arrival arrivals[20]{};
-    int shots=0,impacts=0,bursts=0,bowShots=0,coaxShots=0;
+    int shots=0,impacts=0,bursts=0,bowShots=0,coaxShots=0,steelShots=0;
+    void Armor(const Event& What,Vec Ear,bool Cabin,double Flight=0.);
     void Schedule(Cue Clip,Vec At,double Delay,double Gain,double Pitch,bool Cabin);
     void Arrive(const Arrival& A);
     double CaseDelay = 0., BurstDelay = 0., ImpactGain = 0., CrackDelay = 0., RingTime=0.;

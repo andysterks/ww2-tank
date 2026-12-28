@@ -84,7 +84,12 @@ public:
     void Update(const Field& Land, const Sherman& Tank, Vec Camera, bool Overhead, double Delta);
     void Opposition(const Field& Land, const Battle& War, const Sherman& Tank, bool ObserverView, double Dt,
         int Operator=-1,int Gun=-1,const Ambush::State* Raid=nullptr);
-    bool HasUniforms() const { return Wardrobe[0].Mesh && Wardrobe[1].Mesh; }
+    bool HasUniforms() const { return Wardrobe[0].Mesh && Wardrobe[1].Mesh && Wardrobe[2].Mesh && Wardrobe[3].Mesh; }
+    int LossFor(int Man) const { return Man>=0 && Man<MaxEnemies?FallenSlots[Man][0]-1:HatchFall-1; }
+    const Art::Fallen* RemainsAt(int Index) const { return FallenCrew.IsValidIndex(Index)?&FallenCrew[Index]:nullptr; }
+    int EyeLoss=-1;
+    FTransform HatchEyes=FTransform::Identity;
+    bool HasHatchEyes() const { return Collapse>=0.; }
     bool ShowsLookout() const { return Station.Shown; }
     bool ShowsSoldier(int Id,int Member=0) const { return Troops[Id][Member].Shown; }
     void Roadblock(const Ambush::State* State);
@@ -103,10 +108,10 @@ public:
 
 private:
     APatrolTank& Owner;
-    Uniform Wardrobe[2]{};
+    Uniform Wardrobe[4]{};
     Figure Station,Mechanic,Troops[MaxEnemies][2];
     double CrewTime=0.;
-    void Dress(Figure& Player,const Art::Human::Pose& Person,const FTransform& Base);
+    void Dress(Figure& Player,const Art::Human::Pose& Person,const FTransform& Base,bool Loose=false);
     UMaterialInterface* Materials[int(Art::SurfaceType::Count)]{};
     UInstancedStaticMeshComponent* Parts[Art::PartCount]{};
     UProceduralMeshComponent* WireMesh = nullptr;
@@ -134,6 +139,7 @@ private:
     UPointLightComponent* Lamp=nullptr;
     int SeatShown=-1, ItemShown=-1;
     UInstancedStaticMeshComponent* Lid = nullptr;
+    UInstancedStaticMeshComponent* CrewLids[2]{};
     UInstancedStaticMeshComponent* Lookout = nullptr;
     UProceduralMeshComponent* FallenLookout = nullptr;
     UProceduralMeshComponent* Repairman = nullptr;
@@ -153,7 +159,11 @@ private:
     int BrokenSide=0;
     TArray<Art::Fallen> FallenCrew;
     TArray<Figure> FallenViews;
-    bool FallenSlots[MaxEnemies][2]{};
+    int FallenSlots[MaxEnemies][2]{};
+    int HatchFall=0;
+    bool CommanderWasAlive=true;
+    int LastEyeLoss=-1;
+    void HitRemains(const Field& Land,const Sherman& Tank,const Battle& War,const Event& What);
     UInstancedStaticMeshComponent* Marks = nullptr;
     UInstancedStaticMeshComponent* Craters = nullptr;
     UInstancedStaticMeshComponent* Holes = nullptr;
@@ -181,7 +191,7 @@ private:
         bool Built=false, Visible=false;
     };
     Defender Opponents[MaxEnemies];
-    Random Seed{480509};
+    Random Seed{Art::CoverSeed};
     double LastPrint[2]{};
     int32 MarkCursor = 0, CraterCursor = 0, GroundCursor=0;
     double Exhaust = 0., FlashTime = 0.;

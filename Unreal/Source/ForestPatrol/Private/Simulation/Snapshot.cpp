@@ -233,6 +233,30 @@ struct Packet
         Vehicle(frame.scene,Mission::Ambush);
         auto& battle=frame.scene.battle;
         if (s.Finished()!=battle.Finished()) ok=false;
+        // Only your own side receives private medical and inventory data.
+        // Opponents already see the authoritative stance and incapacitation.
+        for (int i=0;i<Capacity;++i)
+        {
+            auto& f=s.feet[i];
+            Flag(f.down);
+            if (s.people[slot].Defender()==(i<DefenderCount))
+            {
+                Flag(f.bandage);
+                Number(f.condition,0,SoldierHealth);
+                Number(f.bleed,0,BleedTicks);
+                Number(f.patient,-1,Capacity-1);
+                if (f.Treating()) Number(f.care,0,LiftTicks);
+            }
+            else if (reading && f.down) f.bleed=RescueTicks;
+            battle.units[i].down=f.down;
+        }
+        for (auto& lid:s.lids)
+        {
+            Flag(lid.open);
+            Float(lid.lift,1.);
+            if (lid.lift<0.) ok=false;
+        }
+        if (!s.Valid(slot)) { ok=false; return; }
         for (int i=0;i<FirstGun+GunCount;++i)
         {
             auto& actor=battle.units[i];

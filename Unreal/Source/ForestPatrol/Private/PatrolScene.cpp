@@ -146,6 +146,8 @@ void Scene::Start(const Field& Land, const Sherman& Tank)
     }
     Wardrobe[0].Load(Owner,false);
     Wardrobe[1].Load(Owner,true);
+    Wardrobe[2].Load(Owner,false,true);
+    Wardrobe[3].Load(Owner,true,true);
     Sky();
     Art::Animate(Tank,Gear);
     for (int Id=0; Id<Art::PartCount; ++Id)
@@ -159,6 +161,11 @@ void Scene::Start(const Field& Land, const Sherman& Tank)
 
     Smoke = Procedural(SurfaceType::Smoke,false);
     Lid=Batch(Art::CommanderHatch(),SurfaceType::Paint,true);
+    for (int I=0; I<2; ++I)
+    {
+        CrewLids[I]=Batch(Art::CrewHatch(I==0?.337:.324),SurfaceType::Paint,true);
+        CrewLids[I]->AddInstance(FTransform::Identity);
+    }
     Lookout=Batch(Art::Observer(),SurfaceType::Paint,true);
     Receiver=Batch(Art::RoofReceiver(),SurfaceType::Paint,true);
     Pedestal=Batch(Art::Pintle(),SurfaceType::Paint,true);
@@ -249,7 +256,11 @@ void Scene::Reset(const Field& Land)
     for (auto& Side:Opponents) Side.Embers=0.;
     for (auto& Person:FallenViews) Person.Hide();
     FallenCrew.Reset();
-    for (auto& Row:FallenSlots) for (auto& Used:Row) Used=false;
+    EyeLoss=LastEyeLoss=-1;
+    HatchFall=0;
+    CommanderWasAlive=true;
+    HatchEyes=FTransform::Identity;
+    for (auto& Row:FallenSlots) for (auto& Used:Row) Used=0;
     DrawMesh(FallenMesh,{});
     DrawMesh(WireMesh,Art::Wires(Land));
     Marks->ClearInstances();

@@ -197,6 +197,9 @@ void Suppression()
     t.Alone();
     auto& w=t.war;
     auto& m=w.units[0];
+    // This test measures decay after one isolated volley. The driver can
+    // now return fire independently even with the turret reloading.
+    w.bow.rounds=w.bow.spare=w.coax.rounds=w.coax.spare=0;
     const Vec head=m.p+Vec{0.,0.,1.43};
     auto pass=[&](bool incoming,double strength=.35) {
         w.PassingFire(t.land,t.tank,head+Vec{-9.,.4,0.},head+Vec{64.,.4,0.},incoming,strength,3.15);

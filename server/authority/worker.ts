@@ -128,7 +128,7 @@ export function serveRooms(bytes: Uint8Array<ArrayBuffer>) {
     if (data[0] !== hello || (!extended && data.length !== 6 && data.length !== 14))
       return reject(id, invalid)
     if (extended && data[6] === 33) return reject(id, mismatch)
-    if (extended && data[6] !== 32 && data[6] !== 36 && (data[6] !== 37 || data.length !== 7))
+    if (extended && data[6] !== 32 && data[6] !== 38 && (data[6] !== 39 || data.length !== 7))
       return reject(id, invalid)
     const view = new DataView(data.buffer, data.byteOffset, data.length)
     const requested = view.getUint32(2, true)
@@ -141,7 +141,7 @@ export function serveRooms(bytes: Uint8Array<ArrayBuffer>) {
       const found = rooms.get(code)
       if (!found) return reject(id, missing)
       if (found.layout !== requested) return reject(id, mismatch)
-      if (found.ambush && (!extended || data[6] !== 36)) return reject(id, mismatch)
+      if (found.ambush && (!extended || data[6] !== 38)) return reject(id, mismatch)
       room = found
       const slot = room.sim.join()
       if (slot === -2) return reject(id, underway)
@@ -153,7 +153,7 @@ export function serveRooms(bytes: Uint8Array<ArrayBuffer>) {
         code = Array.from(randomBytes(8), (n) => alphabet[n & 31]).join('')
       } while (rooms.has(code))
       const sim = load(module)
-      const ambush = extended && data[6] === 37
+      const ambush = extended && data[6] === 39
       const roomLayout = sim.init(
         Number(ambush),
         randomBytes(4).readUInt32LE(),
@@ -175,7 +175,7 @@ export function serveRooms(bytes: Uint8Array<ArrayBuffer>) {
     }
     room.idle = now
     assigned.set(id, room)
-    reply({ id, bytes: Uint8Array.of(hello, version, ...Buffer.from(code), ...(room.ambush ? [37] : [])) })
+    reply({ id, bytes: Uint8Array.of(hello, version, ...Buffer.from(code), ...(room.ambush ? [39] : [])) })
     publish(room, true)
     effects(room)
   }

@@ -220,14 +220,40 @@ Contact Battle::Trace(const Field& world, Vec from, Vec to, std::span<const int>
         if (i==shooter) continue;
         const Enemy& bot=units[i];
         const Profile& spec=Stats(bot.kind);
-        auto box=[&](int part, Vec p, double yaw, double l, double w, double z0, double z1) {
-            if (CutBox(from,v,p,yaw,l,w,z0,z1,nearest)) hit={from+v*nearest,-1,true,i,part};
+        auto box=[&](int part, Vec p, double yaw, double l, double w, double z0, double z1,
+                     HitZone zone=HitZone::Chest) {
+            if (CutBox(from,v,p,yaw,l,w,z0,z1,nearest)) hit={from+v*nearest,-1,true,i,part,zone};
         };
         if (bot.kind==Unit::Rocket)
         {
             for (int j=0; j<2; ++j) if (bot.members&(1<<j))
             {
                 const Vec pos=bot.Soldier(j);
+                if (bullet)
+                {
+                    // A prone soldier's long axis runs along the ground.
+                    // Aim and lean move the upper hit volumes with the pose.
+                    const Vec f=Direction(bot.aim),right=f.Right();
+                    if (bot.prone)
+                    {
+                        box(j,pos-f*.905,bot.aim,.405,.221,0.,.255,HitZone::Leg);
+                        box(j,pos-f*.205,bot.aim,.322,.184,.04,.414);
+                        for (double side:{-.231,.231})
+                            box(j,pos+right*side,bot.aim,.305,.064,.043,.348,HitZone::Arm);
+                        box(j,pos+f*.199,bot.aim,.155,.136,.257,.55,HitZone::Head);
+                    }
+                    else
+                    {
+                        const double hip=bot.Low()?.45:.812,neck=bot.Low()?.88:1.52;
+                        const Vec shoulder=pos+right*(bot.lean*.61);
+                        box(j,pos,bot.aim,bot.Low()?.28:.172,.195,0.,hip,HitZone::Leg);
+                        box(j,shoulder,bot.aim,.184,.164,hip,neck);
+                        for (double side:{-.216,.216})
+                            box(j,shoulder+right*side,bot.aim,.176,.053,hip,neck-.038,HitZone::Arm);
+                        box(j,pos+right*bot.lean,bot.aim,.143,.139,neck,neck+.25,HitZone::Head);
+                    }
+                    continue;
+                }
                 if (bot.prone)
                 {
                     box(j,pos-Direction(bot.aim)*.52,bot.aim,.79,.23,0.,.42);
@@ -255,7 +281,14 @@ Contact Battle::Trace(const Field& world, Vec from, Vec to, std::span<const int>
                 box(0,bot.p,bot.aim,1.48,1.13,.16,.52);
                 box(0,bot.p,bot.aim,1.14,.38,.46,1.31);
                 for (int j=0;j<2;++j) if (bot.members&(1<<j))
-                    box(j+2,bot.Soldier(j),bot.aim,.23,.243,.39,1.21);
+                {
+                    const auto pos=bot.Soldier(j);
+                    box(j+2,pos,bot.aim,.23,.243,.28,.52,HitZone::Leg);
+                    box(j+2,pos,bot.aim,.21,.163,.52,.98);
+                    for (double side:{-.213,.213})
+                        box(j+2,pos+Direction(bot.aim).Right()*side,bot.aim,.187,.051,.52,.954,HitZone::Arm);
+                    box(j+2,pos,bot.aim,.143,.139,.98,1.23,HitZone::Head);
+                }
             }
             else box(0,bot.p,bot.aim,1.48,1.13,.16,bot.Up()? 1.31 : .84);
             if (bot.Up()) box(1,bot.p+Direction(bot.aim)*.32,bot.aim,.15,1.18,.58,1.83);
@@ -740,33 +773,81 @@ void Battle::Fly(Field& world, Sherman& tank, Enemy& bot)
     if (bot.flight>2. || v.Length()*bot.flight>2.5) bot.inFlight=false;
 }
 
-void Battle::RifleShot(const Field& world,Sherman& tank,int index,Vec from,Vec axis)
+// Playtest values, tuned to the forest's short sight lines. Falloff and
+// placement are resolved once by the authority for all small-arms mounts.
+int BulletDamage(SmallArm weapon,HitZone zone,double distance)
+{
+    if (zone==HitZone::Head) return SoldierHealth;
+    struct Power { int chest,arm,leg; double nearRange,farRange,retained; };
+    static constexpr Power loads[]={
+        {5,3,3,12.,62.,.52}, {5,3,3,22.,96.,.54}, {6,3,4,19.,88.,.55},
+        {13,6,7,53.,145.,.65}, {11,7,8,61.,144.,.72}, {16,10,11,83.,175.,.63}
+    };
+    const auto& v=loads[int(weapon)];
+    const int raw=zone==HitZone::Arm?v.arm:zone==HitZone::Leg?v.leg:v.chest;
+    return int(std::round(raw*(1.-(1.-v.retained)*Smooth(v.nearRange,v.farRange,distance))));
+}
+
+// Returns true only for an irreversible loss. A downed teammate stays
+// targetable in the prone pose. The match owns rescue and bleed-out timing.
+bool Enemy::Wound(int member,SmallArm weapon,HitZone zone,double distance)
+{
+    const int amount=BulletDamage(weapon,zone,distance);
+    if (!player)
+    {
+        injuries[member]+=amount;
+        return injuries[member]>=SoldierHealth;
+    }
+    hp=std::max(0,hp-amount);
+    if (hp) return false;
+    if (!down && zone!=HitZone::Head && amount<SoldierHealth &&
+        !(zone==HitZone::Chest && weapon==SmallArm::Browning50))
+    {
+        down=prone=true;
+        hp=1;
+        drive=lean=0.;
+        return false;
+    }
+    return true;
+}
+
+static HitZone HatchZone(Vec impact,double bearing)
+{
+    if (impact.z>=-.108) return HitZone::Head;
+    return std::abs(impact.Dot(Direction(bearing).Right()))>.15?HitZone::Arm:HitZone::Chest;
+}
+
+void Battle::RifleShot(const Field& world,Sherman& tank,int index,Vec from,Vec axis,SmallArm weapon)
 {
     const Vec ray=axis*175.;
     const Contact cover=Trace(world,from,from+ray,{},true,index);
     double t=cover.hit ? (cover.point-from).Length()/175. : 1.;
     const Chassis& h=tank.hull;
     const Vec p=h.Inverse(from-h.position),v=h.Inverse(ray);
-    CutBox(p,v,{},0.,2.91,1.43,.13,1.77,t);
-    CutBox(p,v,{RingX,0.,0.},tank.gun.bearing,1.27,1.10,1.77,2.78,t);
+    bool steel=CutBox(p,v,{},0.,2.91,1.43,.13,1.77,t);
+    steel|=CutBox(p,v,{RingX,0.,0.},tank.gun.bearing,1.27,1.10,1.77,2.78,t);
     const Vec eye=h.Inverse(CommanderEye(tank)-h.position);
     const bool crew=index>=0 && index<count && units[index].tanker;
     const bool hit=!crew && Exposed() && CutBox(p,v,eye,tank.gun.bearing,.194,.224,
         std::max(-.42,CupolaHeight+.13-eye.z),.14,t);
     const Vec end=from+ray*t;
+    const double range=(end-from).Length();
     PassingFire(world,tank,from,end,crew,.35,3.15);
-    int wound=0;
-    if (!hit && cover.actor>=0 && (end-cover.point).Length()<.001)
+    int wound=steel?SteelHit(weapon):0;
+    if (hit)
+    {
+        const HitZone zone=HatchZone(p+v*t-eye,tank.gun.bearing);
+        commanderCondition=std::max(0,commanderCondition-BulletDamage(weapon,zone,range));
+        wound=commanderCondition?1:0;
+    }
+    else if (!steel && cover.actor>=0)
     {
         auto& target=units[cover.actor];
         if (target.player && target.Up() && target.tanker!=crew)
         {
-            const double top=target.prone?.49:target.Low()?1.13:1.77;
-            const bool head=end.z-target.p.z>top-.233;
-            const int amount=!crew || head?13:7;
-            target.hp=std::max(0,target.hp-amount);
-            wound=target.hp ? 1 : 2;
-            if (!target.hp)
+            const bool fatal=target.Wound(0,weapon,cover.zone,range);
+            wound=fatal?2:1;
+            if (fatal)
             {
                 target.CasualtyAt(0,end,axis,false);
                 target.members=0;
@@ -775,7 +856,7 @@ void Battle::RifleShot(const Field& world,Sherman& tank,int index,Vec from,Vec a
         }
     }
     tank.events.push_back({EventType::SmallArms,end,index,std::atan2(axis.y,axis.x),wound});
-    if (hit) LoseCommander(tank,end);
+    if (hit && !commanderCondition) LoseCommander(tank,end);
 }
 
 Vec Enemy::SmallArmsMuzzle() const
@@ -815,13 +896,21 @@ void Battle::Suppress(const Field& world, Sherman& tank, int index)
     const Vec at=h.Inverse(eye-h.position);
     const Contact obstacle=Trace(world,muzzle,target);
     double limit=obstacle.hit ? (obstacle.point-muzzle).Length()/std::max(.01,ray.Length()) : 1.;
-    CutBox(start,ray,{},0.,2.91,1.43,.13,1.77,limit);
-    CutBox(start,ray,{RingX,0.,0.},tank.gun.bearing,1.27,1.10,1.77,2.78,limit);
+    bool steel=CutBox(start,ray,{},0.,2.91,1.43,.13,1.77,limit);
+    steel|=CutBox(start,ray,{RingX,0.,0.},tank.gun.bearing,1.27,1.10,1.77,2.78,limit);
     const bool hit=CutBox(start,ray,at,tank.gun.bearing,.17,.203,
         exposedDriver?-.72:std::max(-.39,CupolaHeight+.13-at.z),.149,limit);
     const Vec end=muzzle+(target-muzzle)*limit;
     PassingFire(world,tank,muzzle,end,false,rifle?.35:.42,rifle?3.15:3.8);
-    tank.events.push_back({EventType::SmallArms,end,index,bot.aim});
+    const auto weapon=rifle?SmallArm::Rifle:SmallArm::Browning30;
+    int response=!hit && steel?SteelHit(weapon):0;
+    if (hit && !exposedDriver)
+    {
+        const HitZone zone=HatchZone(start+ray*limit-at,tank.gun.bearing);
+        commanderCondition=std::max(0,commanderCondition-BulletDamage(weapon,zone,range));
+        if (commanderCondition) response=1;
+    }
+    tank.events.push_back({EventType::SmallArms,end,index,bot.aim,response});
     if (hit && exposedDriver)
     {
         // Under aimed fire a patrol driver must break off and take cover.
@@ -830,6 +919,6 @@ void Battle::Suppress(const Field& world, Sherman& tank, int index)
         door=-DoorSeconds;
         tank.events.push_back({EventType::Wounded,end,-1,bot.aim,0});
     }
-    else if (hit) LoseCommander(tank,end);
+    else if (hit && !commanderCondition) LoseCommander(tank,end);
 }
 }

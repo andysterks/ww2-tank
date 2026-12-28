@@ -11,12 +11,20 @@ class Fallen
 public:
     enum class Origin { Ground, Elevated };
     void Start(const Casualty& loss,uint32_t seed,const Field* land=nullptr,
-        Layer clothing=Layer::Count,Origin origin=Origin::Ground);
+        Layer clothing=Layer::Count,Origin origin=Origin::Ground,bool prone=false);
     bool Advance(double seconds);
     bool Advance(double seconds,const Crater& current);
     void Draw(Mesh& mesh) const;
     void DrawGround(Mesh& mesh) const;
     Human::Pose BodyPose() const;
+    // Cosmetic aftermath is evaluated against the current pose. It cannot
+    // block shots, inflict damage or affect scoring.
+    struct Contact { Vec p; int node=-1; double along=1.; };
+    void Intersect(Vec from,Vec to,Contact& closest) const;
+    void Jolt(const Contact& hit,Vec direction,double force);
+    bool Blast(const Field& land,Vec source,double radius,Vec& impact);
+    Human::Joint Eyes() const;
+    bool Fragmented() const { return shattered; }
     bool Resting() const { return time+1.e-9>=restAt; }
     Vec Location() const { return points[0].p; }
 private:
@@ -42,6 +50,12 @@ private:
     Layer kit=Layer::Count;
     bool tube=false, shattered=false;
     double spin=0.;
+    Human::Basis gaze;
+    Vec angular;
+    void Wake();
+    void Structure();
+    void Scatter(Vec direction);
+    void Surroundings(const Field& land,Vec center);
     void Collide(Node& node,Vec last);
     void Join(int a,int b);
     void Integrate();

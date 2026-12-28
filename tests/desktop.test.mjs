@@ -75,7 +75,7 @@ test('the privacy and support links stay public, and only desktop modes appear i
     platform: 'windows',
     revision: 'desktop-test',
     windows: 7,
-    ambush: 3,
+    ambush: 4,
   })
   assert.match(page, /github\.com\/andysterks\/ww2-tank\/issues/)
   const privacy = await fetch(base + '/privacy')

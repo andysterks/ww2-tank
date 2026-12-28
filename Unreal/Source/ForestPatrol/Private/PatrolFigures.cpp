@@ -56,9 +56,10 @@ Art::Mesh EquipmentMesh(Art::Human::Prop Choice)
 }
 }
 
-void Uniform::Load(APatrolTank& Owner,bool American)
+void Uniform::Load(APatrolTank& Owner,bool American,bool Loose)
 {
-    const FString Name=American?TEXT("SK_Commander"):TEXT("SK_Otto");
+    FString Name=American?TEXT("SK_Commander"):TEXT("SK_Otto");
+    if (Loose) Name+=TEXT("_Loose");
     const FString Path=FString::Printf(TEXT("/Game/Patrol/Characters/%s/SkeletalMeshes/%s.%s"),*Name,*Name,*Name);
     Mesh=LoadObject<USkeletalMesh>(nullptr,*Path);
     if (!ensureAlwaysMsgf(Mesh,TEXT("Missing %s. Run Build.ps1 Assets."),*Path)) return;
@@ -146,9 +147,9 @@ void Figure::Hide()
     Shown=false;
 }
 
-void Scene::Dress(Figure& Player,const Art::Human::Pose& Person,const FTransform& Base)
+void Scene::Dress(Figure& Player,const Art::Human::Pose& Person,const FTransform& Base,bool Loose)
 {
-    const auto& Model=Wardrobe[Person.american?1:0];
+    const auto& Model=Wardrobe[(Loose?2:0)+(Person.american?1:0)];
     if (!Player.Body)
     {
         auto* Component=NewObject<UPoseableMeshComponent>(&Owner);
@@ -160,12 +161,17 @@ void Scene::Dress(Figure& Player,const Art::Human::Pose& Person,const FTransform
         // Allow a prone soldier, a hatch operator or a reaching arm to
         // extend beyond the upright import bounds.
         Component->bComponentUseFixedSkelBounds=true;
-        Component->SetBoundsScale(1.92f);
         Component->SetSkinnedAssetAndUpdate(Model.Mesh);
+        Component->SetBoundsScale(Loose?12.f:1.92f);
         Component->RegisterComponent();
         Player.Body=Component;
     }
-    if (Player.Body->GetSkinnedAsset()!=Model.Mesh) Player.Body->SetSkinnedAssetAndUpdate(Model.Mesh);
+    if (Player.Body->GetSkinnedAsset()!=Model.Mesh)
+    {
+        Player.Body->SetSkinnedAssetAndUpdate(Model.Mesh);
+        // The pieces can settle well away from the original upright bounds.
+        Player.Body->SetBoundsScale(Loose?12.f:1.92f);
+    }
     Player.Body->SetWorldTransform(Base);
     Model.Apply(*Player.Body,Person);
     if (!Player.Shown) Player.Body->SetVisibility(true);

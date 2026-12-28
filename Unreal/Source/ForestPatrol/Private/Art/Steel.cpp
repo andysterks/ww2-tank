@@ -32,7 +32,7 @@ static void Handle(Mesh& m, Vec a, Vec b, Vec depth, double r, Color color)
     m.Tube(b+depth,b,r,color,7);
 }
 
-static void Hatch(Mesh& m, Vec p, double radius)
+static void Hatch(Mesh& m, Vec p, double radius, bool side=false)
 {
     const Vec up{0,0,1};
     m.Tube(p,p+up*.043,radius,Crease,20);
@@ -40,7 +40,40 @@ static void Hatch(Mesh& m, Vec p, double radius)
     Handle(m,p+Vec{.061,-.071,.074},p+Vec{.061,.071,.074},{0,0,.043},.012,Green);
     m.Box(p+Vec{-.066,0,.106},{.117,.189,.069},Green);
     m.Box(p+Vec{-.002,0,.12},{.014,.147,.036},Glass);
-    m.Box(p+Vec{-radius,0,.067},{.081,.191,.079},ArmorGreen);
+    if (side) m.Box(p+Vec{0.,-radius,.054},{.168,.081,.067},ArmorGreen);
+    else m.Box(p+Vec{-radius,0,.067},{.081,.191,.079},ArmorGreen);
+}
+
+static void Opening(Mesh& m, Vec p, double radius)
+{
+    // Recessed rubber seal and shadow behind the movable armored cover.
+    m.Tube(p,p+Vec{0,0,.021},radius*1.024,Green,24);
+    m.Tube(p+Vec{0,0,.021},p+Vec{0,0,.025},radius*.94,Crease,24);
+    m.Tube(p+Vec{0,0,.025},p+Vec{0,0,.029},radius*.87,0x090b09,24);
+    m.Tube(p+Vec{-.147,-radius,.067},p+Vec{.147,-radius,.067},.032,Green,12);
+    for (int i=0;i<24;++i)
+    {
+        const Vec a=Direction(i*2.*Pi/24.), b=Direction((i+1)*2.*Pi/24.);
+        const Vec top=p+Vec{0.,0.,.053};
+        m.Quad(p+a*(radius*.995),p+b*(radius*.995),top+b*(radius*.97),top+a*(radius*.97),Green);
+        m.Quad(top+a*(radius*.97),top+b*(radius*.97),top+b*(radius*.87),top+a*(radius*.87),ArmorGreen);
+        m.Quad(top+a*(radius*.87),top+b*(radius*.87),p+b*(radius*.81),p+a*(radius*.81),Crease);
+        if (i%3==0)
+        {
+            const Vec rivet=top+a*(radius*.92);
+            m.Tube(rivet,rivet+Vec{0.,0.,.007},.011,Steel,6);
+        }
+    }
+}
+
+Mesh CrewHatch(double radius)
+{
+    Mesh m;
+    Hatch(m,{0.,radius,-.021},radius,true);
+    // Inset and grab bar are visible from the outside once the cover is open.
+    m.Tube({0.,radius,-.043},{0.,radius,-.019},radius*.81,ArmorGreen,20);
+    Handle(m,{-.089,radius,-.043},{.089,radius,-.043},{0.,0.,-.043},.015,Steel);
+    return m;
 }
 
 static void Roll(Mesh& m, Vec c, double length, double r, Color color)
@@ -122,7 +155,8 @@ Mesh BodyMesh()
         m.Box({-2.781,s*.688,.778},{.148,.25,.155},Green);
         Handle(m,{-2.769,.622*s,.757},{-2.769,.76*s,.757},{-.157,0,-.099},.034,Steel);
         Star(m,{.75,1.286*s,1.449},{-s,0,0},{0,0,1},.187);
-        Hatch(m,{1.646,s*.563,1.726},.337);
+        if (s<0.) Opening(m,{1.646,s*.563,1.726},.337);
+        else Hatch(m,{1.646,s*.563,1.726},.337);
         Handle(m,{1.99,s*.956,1.739},{1.843,s*1.072,1.739},{0,0,.112},.024,Green);
         Handle(m,{-2.32,s*.992,1.727},{-2.141,s*.992,1.727},{0,0,.096},.023,Green);
         // Mud guards over the leading and trailing ends of the track.
@@ -193,7 +227,7 @@ Mesh TurretMesh()
     }
 
     m.Tube({-.494,.749,CupolaHinge},{-.167,.749,CupolaHinge},.049,ArmorGreen);
-    Hatch(m,{-.034,-.477,.902},.324);
+    Opening(m,{-.034,-.477,.902},.324);
     Star(m,{.451,-.035,.924},{0,1,0},{-1,0,0},.312);
     m.Tube({-.781,.739,.736},{-.781,.739,1.041},.067,Green,10);
     m.Tube({-.781,.739,1.033},{-1.062,.747,2.739},.012,Steel,6,.006);

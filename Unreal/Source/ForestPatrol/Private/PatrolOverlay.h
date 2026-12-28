@@ -83,6 +83,7 @@ struct FOverlay
     void HullStatus(double Left,double Top) const;
     void TraverseDial() const;
     void Briefing() const;
+    void CasualtyNotice() const;
     void AmbushHUD() const;
     void AmbushChart() const;
     void AmbushGuide() const;

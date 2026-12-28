@@ -215,31 +215,16 @@ void FOverlay::AmbushHUD() const
         else if (ScoutScope) Binoculars();
         else if (FieldScope || Gunner || Sim.Mode==EPatrolView::Commander) Scope();
         const int Who=Sim.FollowMan;
-        const TCHAR* Name=Who==1?TEXT("OTTO"):Who==2?TEXT("EMIL"):Who<0?
-            (Defender?TEXT("SHERMAN"):RaidUI::Roles[-1-Who]):TEXT("SURVIVING CREW");
-        const double Fade=1.-Smooth(.16,.63,Sim.LostTime);
-        if (Fade>0.) Rect(0,0,W,H,Color(.019f,.006f,.004f,float(Fade)));
+        const TCHAR* Name=Who<0?RaidUI::Roles[-1-Who]:!Defender?TEXT("CREW ON FOOT"):
+            Sim.Bots?(Who==1?TEXT("OTTO"):TEXT("EMIL")):
+            S.feet[Who].specialty==Specialty::Engineer?TEXT("ENGINEER"):
+            S.feet[Who].specialty==Specialty::Scout?TEXT("SCOUT"):TEXT("ANTI-TANK");
         Rect(29,24,262,64,Ink);
-        Rect(29,24,3,64,Red);
-        Label(TEXT("KILLED IN ACTION"),47,44,12,Gold,false,true);
-        Label(FString::Printf(TEXT("Following %s"),Name),47,67,15,Ivory);
-        Rect(X-411,H-75,822,40,Ink);
-        const TCHAR* Switch=S.Count(Defender,true)>1?TEXT("V   NEXT    /    "):TEXT("");
-        Label(FString::Printf(TEXT("%sSPACE   %s    /    F5   RETRY    /    F6   NEW LAYOUT"),
-            Switch,Sim.FastForward?TEXT("PLAY AT 1x"):TEXT("PLAY AT 4x")),X,H-55,12,Ivory,true,true);
+        Rect(29,24,3,64,Gold);
+        Label(TEXT("SPECTATING"),47,44,12,Gold,false,true);
+        Label(Name,47,67,15,Ivory);
     }
-    else if (Dead)
-    {
-        Rect(0,0,W,H,Color(.005f,.009f,.008f));
-        if (!S.Finished())
-        {
-            Rect(X-38,Y-85,76,2,Red);
-            Label(TEXT("KILLED IN ACTION"),X,Y-31,31,Ivory,true);
-            Label(Sim.Drill?TEXT("Enter   Retry this position       F6   New layout"):
-                TEXT("One life per round. Your squad continues without you."),X,Y+25,15,Pale,true);
-            Label(TEXT("ESC   /   OPTIONS"),X,Y+104,12,Gold,true,true);
-        }
-    }
+    else if (Dead) CasualtyNotice();
     else if (Moving)
     {
         const double T=Sim.SeatProgress();
@@ -265,7 +250,7 @@ void FOverlay::AmbushHUD() const
             else Compass();
             if (!Defender && !Dead && !Glass && War.health) HullStatus(28.,H-(FootView?247.:139.));
             if (Gunner) TraverseDial();
-            if (FootView) RaidUI::Rifleman(*this);
+            if (FootView) { if (!Sim.Soldier().down) RaidUI::Rifleman(*this); }
             else if (!Glass)
             {
                 const auto& G=Sim.Tank.gun;
@@ -288,7 +273,7 @@ void FOverlay::AmbushHUD() const
                     Label(Text,W-166,H-60,13,Gold,true,true);
                 }
                 const TCHAR* Help=Gunner?TEXT("WASD   Aim    RMB   .30    B   Shell    Z   Zoom"):
-                    MG.Manned()?TEXT("Mouse   Aim    Shift   Fine    LMB   Fire    E   Leave"):
+                    MG.Manned()?TEXT("Mouse   Aim    LMB   Fire    E   Leave gun    Y   Exit tank"):
                     Sim.Bots?TEXT("RMB   Binoculars     F   Call shot     E   Mount .50     O   Cover"):
                     TEXT("RMB   Binoculars     F   Mark     E   Mount .50     O   Cover");
                 if (Sim.NoticeTime>0. || S.ticks<1050)
@@ -310,6 +295,9 @@ void FOverlay::AmbushHUD() const
                         RaidUI::CrewStatus(Sim,I):S.Busy(I)?TEXT("BUSY"):TEXT("OPEN"),183,V,11,ColorHere,false,true);
                 }
                 Label(TEXT("Y   LEAVE TANK"),37,Start+92.,11,Pale,false,true);
+                if (P.station>=0 && P.station!=2)
+                    Label(S.lids[P.station].open?TEXT("O   CLOSE HATCH"):TEXT("O   OPEN HATCH"),37,Start+164.,11,
+                        S.lids[P.station].open?Gold:Pale,false,true);
                 if (Sim.Bots && P.station!=0 && S.AtStation(0)>=0)
                     Label(Sim.Bots->hold?TEXT("F1   MOVE OUT"):TEXT("F1   HOLD HERE"),37,Start+116.,11,Gold,false,true);
                 if (Sim.Bots && Gunner && War.mark.time>0.)
@@ -395,7 +383,7 @@ void FOverlay::AmbushHUD() const
                     const auto& Friend=S.feet[I+1];
                     const TCHAR* Jobs[]={TEXT("AT"),TEXT("ENG"),TEXT("SCT")};
                     Label(Jobs[int(Friend.specialty)],98,YPos,10,Gold,false,true);
-                    Label(Ally.Up() && Friend.radio>0.?TEXT("RADIO"):Ally.Up() && Friend.task==Task::Plant?
+                    Label(Friend.down?TEXT("DOWN"):Friend.Treating()?TEXT("FIRST AID"):Friend.bleed?TEXT("WOUNDED"):Ally.Up() && Friend.radio>0.?TEXT("RADIO"):Ally.Up() && Friend.task==Task::Plant?
                         TEXT("MINING"):Tasks[int(Task)],136,YPos,10,Ally.Up()?Pale:Red,false,true);
                     if (Ally.Up()) Label(FString::Printf(TEXT("%dm"),FMath::RoundToInt32((Ally.p-War.units[0].p).Length())),
                         243,YPos,11,Ivory,true,true);
@@ -424,6 +412,70 @@ void FOverlay::AmbushHUD() const
     }
     if (!War.health && !S.Finished() && !Dead && !Sim.HideUI)
         Label(Defender?TEXT("SHERMAN LOST   /   STOP THE SURVIVORS"):TEXT("SHERMAN LOST   /   CONTINUE ON FOOT"),X,114,13,Gold,true,true);
+    if (Dead && !S.Finished() && Sim.LostTime>.58)
+    {
+        const int Next=Sim.NextAlly();
+        FString Prompt;
+        if (Next>=0 && Next!=Sim.FollowSlot)
+            Prompt=Sim.SpectatingSquad()?TEXT("V   NEXT TEAMMATE"):TEXT("V   WATCH TEAMMATE");
+        if (Sim.Bots)
+        {
+            if (!Prompt.IsEmpty()) Prompt+=TEXT("    /    ");
+            Prompt+=Sim.FastForward?TEXT("SPACE   NORMAL SPEED"):TEXT("SPACE   4x SPEED");
+            Prompt+=TEXT("    /    F5   RETRY    F6   NEW MAP");
+        }
+        else if (Sim.Drill) Prompt=TEXT("ENTER   RETRY    /    F6   NEW LAYOUT");
+        else if (Prompt.IsEmpty() && !Sim.SpectatingSquad()) Prompt=TEXT("WAITING FOR THE ROUND TO END");
+        if (!Prompt.IsEmpty())
+        {
+            const double Half=Sim.Bots?414.:226.;
+            Rect(X-Half,H-96,2.*Half,36,Color(.014f,.026f,.023f,.64f));
+            Label(Prompt,X,H-78,12,Ivory,true,true);
+        }
+    }
+    if (!Dead && S.Fighting() && !Sim.Paused)
+    {
+        const auto& Self=Sim.Soldier();
+        const int Care=S.Carer(P.Man());
+        const int Target=Self.Treating()?Self.patient:S.AidTarget(War,Sim.Land,Sim.Slot);
+        const int Medic=Self.Treating()?P.Man():Care;
+        const auto& Patient=S.feet[Target>=0?Target:P.Man()];
+        if (Self.bleed || Self.Treating() || Target>=0)
+        {
+            const bool Personal=Target<0 || Target==P.Man();
+            const auto& Injury=Personal?Self:Patient;
+            const double At=Self.down?H*.63:H*.714;
+            const double Remaining=Injury.bleed*Step;
+            const float Pulse=.015f+float(.012*(1.+std::sin(Sim.Clock*6.)));
+            if (Self.bleed) Rect(0,0,W,H,Color(.60f,.013f,.003f,Pulse*(Self.down?2.6f:1.f)));
+            const TCHAR* Title=Personal?(Self.down?TEXT("DOWN   /   NEED A TEAMMATE"):TEXT("BLEEDING")):
+                Patient.down?TEXT("TEAMMATE DOWN"):TEXT("TEAMMATE WOUNDED");
+            const TCHAR* Hint=Medic>=0?(Self.Treating()?(Personal?TEXT("BANDAGING"):Patient.down?
+                TEXT("REVIVING TEAMMATE"):TEXT("TREATING TEAMMATE")):TEXT("RECEIVING FIRST AID")):
+                Self.down?TEXT("WAIT FOR FIRST AID"):!Self.bandage?TEXT("NO BANDAGE   /   FIND A TEAMMATE"):
+                Self.gun>=0?TEXT("F   LEAVE FIELD GUN TO BANDAGE"):Self.Busy()?TEXT("FINISH YOUR ACTION TO BANDAGE"):
+                Personal?TEXT("HOLD 5   BANDAGE YOURSELF"):Patient.down?TEXT("HOLD 5   REVIVE"):TEXT("HOLD 5   BANDAGE TEAMMATE");
+            Rect(X-204,At-30,408,61,Color(.018f,.028f,.022f,.83f));
+            Rect(X-204,At-30,3,61,Personal?Red:Gold);
+            Label(Title,X-184,At-11,13,Ivory,false,true);
+            Label(FString::Printf(TEXT("%02d s"),int32(FMath::CeilToInt(Remaining))),X+162,At-11,14,Remaining<8.?Red:Gold,true,true);
+            Label(Hint,X-184,At+12,12,Gold,false,true);
+            const double Fill=Medic>=0?Clamp(double(S.feet[Medic].care)/Injury.TreatmentTime()):
+                double(Injury.bleed)/(Injury.down?RescueTicks:BleedTicks);
+            Rect(X-201,At+28,405*Fill,3,Medic>=0?Ready:Red);
+        }
+        if (!Sim.HideUI && !Moving && !Defender && FootView && War.health && !Self.down)
+        {
+            const int Door=S.NearbyLid(Sim.Tank,War.units[P.Man()].p);
+            if (Door>=0)
+            {
+                const auto& Lid=S.lids[Door];
+                Rect(X-174,143,348,32,Ink);
+                Label(FString::Printf(TEXT("O   %s %s HATCH"),Lid.open?TEXT("CLOSE"):TEXT("OPEN"),RaidUI::Roles[Door]),
+                    X,159,12,Gold,true,true);
+            }
+        }
+    }
     if (Sim.WatchingFinish())
     {
         const bool Crossed=S.result==Result::Reached;
@@ -440,7 +492,8 @@ void FOverlay::AmbushHUD() const
         Label(Reason,X+81.,Top+31.,15,Ivory,true,true);
         const int Left=FMath::CeilToInt(FPatrolRuntime::DebriefDelay-Sim.DeathTime);
         Rect(X-244,H-75,488.,40.,Ink);
-        Label(FString::Printf(TEXT("WASD   WALK    /    M   RESULTS    /    %02d s"),Left),X,H-55.,14,Ivory,true,true);
+        Label(FString::Printf(TEXT("%sM   RESULTS    /    %02d s"),Dead?(Sim.NextAlly()>=0?TEXT("V   WATCH    /    "):TEXT("")):
+            Sim.Soldier().down?TEXT(""):TEXT("WASD   WALK    /    "),Left),X,H-55.,14,Ivory,true,true);
     }
     else if (S.Finished()) AmbushResult();
     else if (Sim.Paused) AmbushGuide();

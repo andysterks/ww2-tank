@@ -89,12 +89,14 @@ void FOverlay::AmbushGuide() const
         TEXT("Aim   /   fine. Z zooms. RMB fires coax .30"),TEXT("Fire   /   change shell   /   aim at crew mark"),
         TEXT("Open or close hatch   /   binoculars when exposed"),TEXT("Mark a position   /   clear the mark"),
         TEXT("Mount or leave the .50 cal   /   fire"),TEXT("Mark   /   hold Shift for fine .50 aim"),
-        TEXT("Paper map   /   instruments   /   sound"),TEXT("Climb out when stopped or barely moving")};
+        TEXT("Paper map   /   instruments   /   sound"),TEXT("Climb out at a crawl, even from the .50")};
     for (int I=0;I<11;++I)
     {
         Label(Sim.OnFoot()?FootKeys[I]:TankKeys[I],X-330,Y-172+I*28.,12,Gold,false,true);
         Label(Sim.OnFoot()?FootText[I]:TankText[I],X-92,Y-172+I*28.,13,Ivory);
     }
+    Label(TEXT("HOLD 5    First aid for yourself or an ally       O    Hatch       V    Watch after death"),
+        X,Y+118,11,Gold,true,true);
     Label(CrewAI?TEXT("F5   Retry      F6   New layout      Every survivor must reach the checkpoint."):
         Sim.Bots?TEXT("F5   Retry      F6   New layout      N   Squad positions      One life each"):
         Sim.Drill?TEXT("F5   Retry     F6   New layout     F7   Infantry / driver / commander"):

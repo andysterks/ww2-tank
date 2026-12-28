@@ -16,6 +16,8 @@ constexpr double ChangeSeconds=1.8, ClearSeconds=5.4, PlantSeconds=2.65;
 constexpr double BailSeconds=DoorSeconds, ClimbSeconds=1.18, GrabSpeed=1.2;
 constexpr double MountFieldGun=1.3, LeaveFieldGun=.95, RocketLoad=4.8, RifleLoad=3.15;
 constexpr int RocketCount=3, Magazine=5;
+constexpr int BleedTicks=3000, RescueTicks=1500, DressTicks=300, LiftTicks=500;
+constexpr double AidReach=2.15, LidSeconds=HatchSeconds;
 // Measure from the initial valid keypress, including the radio hold.
 // Keep this independent of the defenders' deployment window.
 constexpr int StrikeSeconds=22;
@@ -45,7 +47,7 @@ enum class Support : uint8_t { Ground, Air, Deck, Roof };
 struct Input
 {
     double forward=0., side=0., yaw=0., pitch=0., lean=0.;
-    bool sprint=false, aiming=false, use=false, steady=false, tool=false;
+    bool sprint=false, aiming=false, use=false, steady=false, tool=false, aid=false;
 };
 
 struct Foot
@@ -56,6 +58,12 @@ struct Foot
     int gun=-1, target=-1;
     int rockets=RocketCount, rounds=Magazine, clips=2, condition=13;
     bool loaded=true, running=false;
+    // Inventory and injuries follow the individual across vehicle stations.
+    bool bandage=true, down=false;
+    int bleed=0, patient=-1, care=0;
+    bool Treating() const { return patient>=0; }
+    int TreatmentTime() const { return down?LiftTicks:DressTicks; }
+    void StopAid() { patient=-1; care=0; }
     double remaining=0., delay=0., ads=0., lean=0., breath=1., travel=0.;
     double yaw=0., pitch=0., winded=0., shock=0.;
     Vec velocity, plant;
@@ -124,10 +132,19 @@ struct Player
     bool OnFoot() const { return Present() && station<0; }
     int Man() const { return Defender() ? role-3 : role+DefenderCount; }
 };
+struct Lid
+{
+    double lift=0.;
+    bool open=false;
+};
 struct State
 {
     std::array<Player,Capacity> people{};
     std::array<Foot,Capacity> feet{};
+    std::array<Lid,3> lids{};
+    int NearbyLid(const Sherman& tank,Vec p) const;
+    int AidTarget(const Battle& war,const Field& land,int slot) const;
+    int Carer(int man) const;
     std::array<Mine,MineCount> mines{};
     Drop launcher;
     AirSupport air;
@@ -146,7 +163,7 @@ struct State
     bool Fighting() const { return active && !ready && !Finished(); }
     bool Briefing() const { return active && ready>DeployTicks && !Finished(); }
     bool Deploying() const { return active && ready>0 && ready<=DeployTicks && !Finished(); }
-    bool Mobile(const Player& p) const { return p.Alive() && p.next<0 && (Fighting() || (Deploying() && p.Defender())); }
+    bool Mobile(const Player& p) const { return p.Alive() && !feet[p.Man()].down && p.next<0 && (Fighting() || (Deploying() && p.Defender())); }
     int Clock() const { return ticks-ready; }
     int Arrivals() const;
     int Count(bool defenders,bool living=false) const;
@@ -222,6 +239,9 @@ private:
     void StepFoot(int slot);
     void Shoot(int slot);
     void StepMines();
+    void StepLids();
+    void StepWounds();
+    void ObserveWound(int slot);
     void StepDive();
     void Finish(Result why);
 };
@@ -230,7 +250,7 @@ private:
 // and timed infantry state followed by the existing vehicle/impact data.
 struct Frame
 {
-    static constexpr int Version=3, Limit=2560;
+    static constexpr int Version=4, Limit=2560;
     State state;
     Snapshot scene;
     std::vector<uint8_t> Encode(int slot) const;

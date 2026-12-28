@@ -209,11 +209,17 @@ void Battle::Bullet(const Field& world,Sherman& tank,Contact hit,Mount source,do
     const bool crew=target && !target->tanker && target->Up() && (target->kind==Unit::Rocket ||
         (FieldGun(target->kind) && hit.part>=2));
     tank.events.push_back({EventType::MachineGun,hit.point,hit.actor,bearing,
-        int(source)*4+(!hit.hit ? 0 : crew ? 3 : target ? 2 : 1)});
+        int(source)*4+(!hit.hit ? 0 : crew ? 3 : !target ? 1 : target->kind==Unit::Rocket ? 0 : 2)});
     if (!crew) return;
     Enemy& bot=*target;
     const int j=hit.part%2;
-    bot.CasualtyAt(j,hit.point,hit.point-GunMuzzle(tank,source),false);
+    const Vec flight=hit.point-GunMuzzle(tank,source);
+    if (!bot.Wound(j,heavy?SmallArm::Browning50:SmallArm::Browning30,hit.zone,flight.Length()))
+    {
+        tank.events.back().amount|=BeltWound;
+        return;
+    }
+    bot.CasualtyAt(j,hit.point,flight,false);
     bot.members&=~(1<<j);
     bot.spotted=std::max(bot.spotted,2.);
     bot.lock=0.;
