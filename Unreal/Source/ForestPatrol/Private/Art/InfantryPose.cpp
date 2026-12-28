@@ -2,7 +2,7 @@
 
 namespace Patrol::Art::Human
 {
-void Motion::Advance(const Enemy& man,const Ambush::Foot* foot,Vec base,int index,double dt)
+void Motion::Advance(const Enemy& man,const Ambush::Foot* foot,Vec base,int index,double dt,const Field* land)
 {
     const Vec delta=base-previous;
     const bool snap=!initialized || delta.Length()>2.5 || dt>.25;
@@ -20,6 +20,16 @@ void Motion::Advance(const Enemy& man,const Ambush::Foot* foot,Vec base,int inde
     ease(moving,fixed?0.:Smooth(.08,.77,speed),7.);
     ease(sprint,fast?1.:0.,4.6);
     ease(sight,man.flash>0. || man.recoil>0. ? 1. : foot ? Clamp(foot->ads) : man.sees ? 1. : .12,6.);
+    // Keep long weapons across the chest when close to a solid face.
+    // Use the same eye as the sight line so the arms unfold on a lean.
+    bool blocked=false;
+    if (land && foot && !fixed && !man.prone && !man.working && man.flash<=0. && man.recoil<=0.)
+    {
+        const Vec eye=Ambush::FootEye(man,*foot);
+        const auto hit=land->Trace(eye,eye+Direction(man.aim,man.elevation)*1.23);
+        blocked=hit.index>=0 && land->objects[hit.index].Solid();
+    }
+    ease(screened,blocked?1.:0.,blocked?5.:8.);
     if (snap)
     {
         time=.493*index;
@@ -138,10 +148,12 @@ void Work(Pose& p,const Motion& m,bool repair,bool climb,bool fixed,int member)
     }
 }
 
-void Glasses(Pose& p)
+void Glasses(Pose& p,double screened)
 {
     p.prop=Prop::Glasses;
-    p.weapon={p.Eyes()+p.head.r.x*.031,p.head.r};
+    const Joint raised{p.Eyes()+p.head.r.x*.031,p.head.r};
+    const Joint lowered{p.spine.Point({.236,0.,.432}),Turn(0.,.41)};
+    p.weapon=Blend(raised,lowered,screened);
     Grasp hands[2];
     for (int i=0;i<2;++i)
     {
@@ -178,12 +190,13 @@ void Aim(Pose& p,Ambush::Kit kit,const Motion& m,double elevation,double kick,do
     const double down=drop-elevation+.043*moving*stride-.035*kick;
     const double drift=(.027*stride*moving-.016*breath)*carry;
     const double pull=.029*kick;
+    const double tucked=Smooth(.0,1.,m.screened)*(1.-prone);
     hands[0].pole={-.06,-.56,-1.};
     hands[1].pole=p.spine.r.Apply({-.56,.654,-1.});
     if (kit==K::Launcher)
     {
         p.launcher=true;
-        const Basis tube=Turn(drift,down,-.011-.018*m.low);
+        const Basis tube=Turn(drift+1.12*tucked,down+.14*tucked,-.011-.018*m.low);
         const Vec pad=p.spine.Point({.022,.194,.576})+Vec{.024,0.,.02+.007*m.sight};
         p.weapon={pad-tube.x*pull,tube};
         hands[1].hand={{.255,0.,-.137},Turn(-.04)};
@@ -201,6 +214,11 @@ void Aim(Pose& p,Ambush::Kit kit,const Motion& m,double elevation,double kick,do
         const Vec aim=eye+axis.x*(pistol?.01:.079);
         const Vec rest=stock+Vec{-.048,.001,-.037-.091*moving-.058*busy};
         p.weapon={Mix(aim,rest,Clamp(carry+busy*.67))-axis.x*pull,axis};
+        if (!pistol && tucked>0.)
+        {
+            const Joint across{p.spine.Point({.106,.166,.436}),Turn(-1.24,.32,-.134)};
+            p.weapon=Blend(p.weapon,across,tucked);
+        }
         if (rifle)
         {
             hands[1].hand={{.192,.003,-.095},Turn(-.19,.46,.09)};
@@ -253,7 +271,9 @@ Pose Infantry(const Enemy& man,int member,const Ambush::Foot* foot,const Motion&
     const double pitch=Clamp(man.elevation,-.97,1.12);
     const double aim=Clamp(m.sight+.51*kick);
     const double turn=kit==K::Launcher?.392:kit==K::Glasses?.027:kit==K::Mine?.024:.298;
-    const double yaw=(turn-.14*run+.118*phase*walk)*(1.-prone);
+    const double brace=kit==K::Launcher && !fixed && !repair && !climb ?
+        .94*Smooth(0.,1.,m.screened)*(1.-prone) : 0.;
+    const double yaw=(turn-.14*run+.118*phase*walk)*(1.-prone)+brace;
     const double sway=walk*.043*std::cos(m.step)+.019*breath;
     const double rock=repair?.115+.047*std::sin(8.16*m.time):.56*plant;
     const double tuck=.112+.291*knee+.158*walk+.094*run+rock-.213*pitch-.026*kick+.006*breath;
@@ -266,11 +286,11 @@ Pose Infantry(const Enemy& man,int member,const Ambush::Foot* foot,const Motion&
     const Basis trunk=Turn(yaw,bend,roll);
     const double glance=(!walk && !foot && !man.sees) ? -.13*std::sin(.82*m.time) : 0.;
     const double headPitch=.061+.06*knee+.15*forward+.42*plant-.82*pitch+.023*walk*phase-.073*aim;
-    const Basis look=Turn(glance,headPitch,roll*.62);
+    const Basis look=Turn(glance-.78*brace,headPitch,roll*.62);
     p.Torso({hip,trunk},look,breath,blink,.094+.18*aim-.194*prone,-.086-.198*aim);
     Feet(p,man.Soldier(member),m,!foot || foot->support==Ambush::Support::Ground,jump);
     if (fixed || repair || climb) Work(p,m,repair,climb,fixed,member);
-    else if (kit==K::Glasses) Glasses(p);
+    else if (kit==K::Glasses) Glasses(p,Smooth(0.,1.,m.screened));
     else if (kit==K::Mine) Explosive(p,m,plant);
     else Aim(p,kit,m,pitch,kick,task==T::Reload?progress:0.,task==T::Equip?std::sin(Pi*progress):0.);
     return p;

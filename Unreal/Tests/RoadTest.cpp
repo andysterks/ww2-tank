@@ -112,6 +112,50 @@ static void CharacterChecks()
         }
     }
     CHECK(grip && stance);
+    // The third-person model holds long weapons across the chest while
+    // screened by a tree. The pose must not modify the simulation's aim.
+    Field trees;
+    const int trunk=trees.Add(Kind::Spruce,2.,0.);
+    const double radius=trees.objects[trunk].radius;
+    man={};
+    man.kind=Unit::Rocket;
+    man.player=true;
+    man.members=man.hp=1;
+    man.intent=Maneuver::Crouched;
+    foot={};
+    foot.stance=Stance::Crouch;
+    for (const auto kit:{Kit::Rifle,Kit::Launcher,Kit::Glasses,Kit::MP40})
+    {
+        man.p=trees.Ground({2.-radius-.52,0.,0.});
+        man.rifle=kit!=Kit::Launcher;
+        Motion motion;
+        foot.kit=kit;
+        foot.ads=0.;
+        motion.Advance(man,&foot,man.p,1,Step,&trees);
+        const auto held=Infantry(man,0,&foot,motion);
+        CHECK(motion.screened==1. && connected(held));
+        if (kit==Kit::Glasses) CHECK(held.weapon.p.z<held.Eyes().z-.12);
+        else
+        {
+            bool clear=true;
+            const auto arm=Art::Equipment(kit);
+            for (const auto& v:arm.vertices)
+            {
+                const Vec q=man.p+held.weapon.Point(v.Point());
+                clear&=(q-trees.objects[trunk].base).FlatSq()>Square(radius);
+            }
+            CHECK(clear);
+        }
+        foot.ads=1.;
+        man.p.y=radius+.2;
+        for (int k=0;k<25;++k)
+        {
+            motion.Advance(man,&foot,man.p,1,Step,&trees);
+            grip&=connected(Infantry(man,0,&foot,motion));
+        }
+        const auto ready=Infantry(man,0,&foot,motion);
+        CHECK(grip && !motion.screened && !man.aim && ready.weapon.r.x.x>.94);
+    }
 }
 
 static void Drive()
@@ -266,6 +310,16 @@ static void RunningGear()
         auto mesh = Art::MakePart(static_cast<Art::Part>(i));
         CHECK(Valid(mesh));
         triangles += rig[i].size() * mesh.indices.size() / 3;
+        const auto fresh=mesh.vertices;
+        Art::BurnFinish(mesh,static_cast<Art::Part>(i));
+        CHECK(Valid(mesh) && mesh.vertices.size()==fresh.size());
+        bool warped=false,repainted=false;
+        for (size_t k=0;k<fresh.size();++k)
+        {
+            warped|=(fresh[k].Point()-mesh.vertices[k].Point()).Length()>.035;
+            repainted|=fresh[k].color!=mesh.vertices[k].color;
+        }
+        CHECK(repainted && warped==(i==int(Art::Part::Body)));
     }
     auto& shoes = rig[int(Art::Part::Shoe)];
     CHECK(rig[int(Art::Part::Wheel)].size() == 12);
@@ -292,6 +346,12 @@ static void RunningGear()
     }
     std::printf("Model: %zu triangles. %zu links. Pitch %.1f to %.1f mm.\n",triangles,shoes.size(),1000.*smallest,1000.*biggest);
     CHECK(smallest > .132 && biggest < .169);
+    const double original=tank.gun.elevation;
+    Art::Animate(tank,rig,1.);
+    for (auto part:{Art::Part::Gun,Art::Part::Mantlet})
+        CHECK(std::abs(rig[int(part)][0].pitch+10.*Deg)<1.e-6);
+    Art::Animate(tank,rig);
+    CHECK(tank.gun.elevation==original && rig[int(Art::Part::Gun)][0].pitch==original);
 }
 
 static void Landmarks()
@@ -1331,6 +1391,11 @@ static void ArmorArt()
         for (bool top : {false,true})
         {
             const auto item=Art::Damage(model,wear,top);
+            if (model==Unit::Sherman)
+            {
+                const auto scar=Art::Damage(model,wear,top,true);
+                CHECK(scar.breached && !scar.surface.indices.empty());
+            }
             CHECK(item.breached && item.surface.indices.size()>270 && item.surface.indices.size()<300000);
             bool valid=true;
             for (auto& v:item.surface.vertices) valid&=v.Point().Length()<5. && std::abs(v.Normal().Length()-1.)<.001;

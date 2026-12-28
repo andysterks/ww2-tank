@@ -11,6 +11,7 @@
 
 class APatrolTank;
 class UMaterialInterface;
+class UStaticMesh;
 class UInstancedStaticMeshComponent;
 class UProceduralMeshComponent;
 class UPointLightComponent;
@@ -114,6 +115,17 @@ private:
     void Dress(Figure& Player,const Art::Human::Pose& Person,const FTransform& Base,bool Loose=false);
     UMaterialInterface* Materials[int(Art::SurfaceType::Count)]{};
     UInstancedStaticMeshComponent* Parts[Art::PartCount]{};
+    struct FinishPair
+    {
+        UInstancedStaticMeshComponent* Panel;
+        UStaticMesh* Paint;
+        UStaticMesh* Burnt;
+    };
+    TArray<FinishPair> Finishes;
+    bool BurntOut=false;
+    void ShowWreck(bool Wreck);
+    UStaticMesh* BuildShape(const Art::Mesh& Shape,Art::SurfaceType Material);
+    UInstancedStaticMeshComponent* Fitting(Art::Mesh Shape,Art::Part Part);
     UProceduralMeshComponent* WireMesh = nullptr;
     UProceduralMeshComponent* Smoke = nullptr;
     UProceduralMeshComponent* Flashes = nullptr;

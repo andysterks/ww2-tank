@@ -413,7 +413,11 @@ void Match::Advance()
     }
     ++state.ticks;
     StepDive();
-    if (!war.health) Wreck();
+    if (!war.health)
+    {
+        if (!state.Finished()) tank.SettleInCrater(land.crater);
+        Wreck();
+    }
     if (!war.commanderAlive) war.struckSeats|=4;
     for (int s=0;s<3;++s) if (war.struckSeats&(1<<s)) Kill(state.AtStation(s));
     for (const auto& e:tank.events)

@@ -2,7 +2,7 @@
 
 namespace Patrol::Ambush
 {
-bool Squad::Specialist(int id,Input& input,bool visible,bool infantry)
+bool Squad::Specialist(int id,Input& input,bool visible,bool infantry,bool holding)
 {
     auto& s=match.state;
     auto& f=s.feet[id];
@@ -79,21 +79,10 @@ bool Squad::Specialist(int id,Input& input,bool visible,bool infantry)
         if (f.kit==Kit::Glasses) equip(f.Personal());
         return false;
     }
-    if (!visible && mate.radioUntil==-1 && !mate.gun && !mate.ordered &&
-        (mate.position-man.p).FlatSq()<Square(1.6))
+    if (holding && mate.radioUntil==-1 && !infantry)
     {
         equip(Kit::Glasses);
-        if (f.stance!=Stance::Crouch) command(Action::Posture,int(Stance::Crouch));
-        const Vec shift=mate.position-man.p;
-        if (shift.FlatSq()>Square(.1) && match.land.Trace(FootEye(man,f),mate.watch).hit)
-        {
-            face(mate.position);
-            if (std::abs(Wrap(std::atan2(shift.y,shift.x)-f.yaw))<.4) input.forward=.82;
-            return true;
-        }
-        face(mate.watch);
-        mate.duty=Duty::Watching;
-        return true;
+        if (now>=mate.post.until || !visible || now-mate.contact<=18) return true;
     }
     if (visible && mate.radioUntil==-1 && now-mate.contact>18 && !mate.gun)
     {

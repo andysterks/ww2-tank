@@ -132,6 +132,7 @@ public:
     std::vector<Event> events;
 
     void Place(Vec ground = {}, double yaw = 0.);
+    void SettleInCrater(const Crater& crater,bool finalPose=false);
     void Tick(Field& world, Orders input, Battle* battle = nullptr);
     Vec Axis() const;
     Vec Pivot() const;

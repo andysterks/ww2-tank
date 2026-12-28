@@ -59,11 +59,12 @@ struct Pose
 struct Motion
 {
     double time=0., step=0., low=0., crawl=0., moving=0., sprint=0., sight=0., yaw=0.;
+    double screened=0.;
     Vec previous, travel;
     bool initialized=false;
     // A short visual transition between stances keeps the authoritative
     // collision positions and the first-person camera independent.
-    void Advance(const Enemy& man,const Ambush::Foot* foot,Vec base,int index,double dt);
+    void Advance(const Enemy& man,const Ambush::Foot* foot,Vec base,int index,double dt,const Field* land=nullptr);
 };
 Pose Infantry(const Enemy& man,int member,const Ambush::Foot* foot,const Motion& m);
 Joint Cradle(double raised,double pitch,double recoil);

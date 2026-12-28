@@ -43,7 +43,13 @@ struct Burn
         const double soot=1.-Smooth(reach*.26,reach,r);
         const Color scale=Mix(0x18130f,0x473425,.36+grain*.37+.28*std::sin(a*16.));
         Color result=Mix(paint,scale,soot*.93);
-        if (type==ScarType::Scorch || type==ScarType::Track) return result;
+        if (type==ScarType::Scorch)
+        {
+            // Broken streaks of bare steel around the charred centre.
+            const double fleck=Smooth(.46,.97,grain)*Smooth(.17,.34,r)*(1.-Smooth(.44,.67,r));
+            return Mix(result,0x88735d,fleck*.41);
+        }
+        if (type==ScarType::Track) return result;
         if (glance) return Mix(result,0xb8b3a7,(1.-Smooth(.065,.31,r))*(.76+.23*grain));
         if (r<.113) return 0x090908;
         if (r<.18) return Mix(0x472617,0xd3aa74,.49+.33*std::sin(7.*a)+grain*.27);
@@ -60,7 +66,7 @@ struct LayerOfSoot
 {
     std::array<Burn,Wear::Capacity> burns{};
     int count=0;
-    void Coat(Mesh& out,const Triangle& t,Color paint,int depth=0) const
+    void Coat(Mesh& out,const Triangle& t,std::array<Color,3> paint,int depth=0) const
     {
         const Vec face=t.Normal();
         double dist=1.e6;
@@ -82,17 +88,22 @@ struct LayerOfSoot
         {
             // Bisect the longest edge, especially on narrow fenders. A
             // four-way subdivision over-tessellates long thin triangles.
-            const Triangle f=longest==ab.Dot(ab) ? t :
-                longest==bc.Dot(bc) ? Triangle{t.b,t.c,t.a} : Triangle{t.c,t.a,t.b};
+            const int i=longest==ab.Dot(ab)?0:longest==bc.Dot(bc)?1:2;
+            const Triangle f=i==0 ? t : i==1 ? Triangle{t.b,t.c,t.a} : Triangle{t.c,t.a,t.b};
             const Vec m=(f.a+f.b)*.5;
-            Coat(out,{f.a,m,f.c},paint,depth+1);
-            Coat(out,{m,f.b,f.c},paint,depth+1);
+            // Match the base mesh's colour gradient at the edge of the
+            // scorch. One flat colour leaves triangular seams on a wreck.
+            const Color a=paint[i],b=paint[(i+1)%3],c=paint[(i+2)%3];
+            const Color mid=Mix(a,b,.5);
+            Coat(out,{f.a,m,f.c},{a,mid,c},depth+1);
+            Coat(out,{m,f.b,f.c},{mid,b,c},depth+1);
             return;
         }
         const int index=int(out.vertices.size());
+        int vertex=0;
         for (Vec p : {t.a,t.b,t.c})
         {
-            Color color=paint;
+            Color color=paint[vertex++];
             int nearest=-1;
             double radius=1.e6;
             for (int i=0;i<count;++i) if (active&(1<<i))
@@ -113,6 +124,36 @@ struct LayerOfSoot
 };
 }
 
+// A burnt-out vehicle loses paint on moving parts as well as on the
+// cast hull. Keep exposed edges cooler and patchy, with oxide and soot
+// accumulating around the engine deck, mudguards and turret ring.
+void BurnFinish(Mesh& mesh,Part part)
+{
+    const bool running=part==Part::Shoe || part==Part::Wheel || part==Part::Bogie ||
+        part==Part::Sprocket || part==Part::Idler;
+    for (auto& v:mesh.vertices)
+    {
+        const Vec p=v.Point(),n=v.Normal();
+        const double mottling=std::sin(p.x*5.7+p.z*2.1)*std::sin(p.y*9.3-p.z*4.)+
+            .46*std::sin(p.x*19.-p.y*13.+p.z*21.);
+        const double hot=part==Part::Body ? Smooth(.27,1.38,-p.x) : part==Part::Turret?.8:.47;
+        const double oxide=Clamp(.37+.37*mottling+.2*n.z);
+        const Color stain=Mix(0x191b1a,0x674632,oxide);
+        const double chip=Clamp(.20+.14*mottling+.1*n.z+(running?.11:0.)-.12*hot,.035,.54);
+        v.color=Tint(Mix(stain,v.color,chip),.8+.16*std::sin(29.*p.x+p.y*17.)+.15*n.z);
+        if (part!=Part::Body) continue;
+        // Buckle the thin overhanging guards and lift the slats covering
+        // the engine. The heavy armor and turret mounts keep their shape.
+        if (std::abs(p.y)>1.29 && p.z<1.19)
+        {
+            const double fold=Smooth(1.28,1.48,std::abs(p.y));
+            v.z+=float(fold*(.084+.11*std::sin(2.6*p.x+1.7*p.y)));
+        }
+        if (p.x< -1.04 && p.x> -2.55 && std::abs(p.y)<.96 && p.z>1.708)
+            v.z+=float(Smooth(1.12,2.41,-p.x)*(.106+.082*std::sin(11.*p.x)));
+    }
+}
+
 DamageSkin Damage(Patrol::Unit model,const Wear& wear,bool turret,bool wreck)
 {
     DamageSkin result;
@@ -122,7 +163,14 @@ DamageSkin Damage(Patrol::Unit model,const Wear& wear,bool turret,bool wreck)
     if (!hit && !wreck) return result;
     Mesh surface=player ? MakePart(turret?Part::Turret:Part::Body) :
         EnemyShape(model,turret ? Layer::Turret : Layer::Hull);
-    if (wreck)
+    if (wreck && player)
+    {
+        // The running gear and plates already use the burnt meshes.
+        // Project the original impact scars on that same geometry.
+        if (!hit) return result;
+        BurnFinish(surface,turret?Part::Turret:Part::Body);
+    }
+    else if (wreck)
     {
         for (auto& vert:surface.vertices)
         {
@@ -151,7 +199,7 @@ DamageSkin Damage(Patrol::Unit model,const Wear& wear,bool turret,bool wreck)
         double best=1.e6;
         Burn b{};
         b.type=s.type;
-        b.reach=s.type==ScarType::Breach ? .84 : s.type==ScarType::Scorch ? .66 : .5;
+        b.reach=s.type==ScarType::Breach ? .84 : s.type==ScarType::Scorch ? (player?.94:.66) : .5;
         // The gameplay collision volume is coarser than the armor. Find
         // the nearest outward-facing triangle before scorching its neighbors.
         for (size_t j=0;j<surface.indices.size();j+=3)
@@ -190,8 +238,9 @@ DamageSkin Damage(Patrol::Unit model,const Wear& wear,bool turret,bool wreck)
             result.surface.Tri(apex,rim+tangent*.024,c+ray*.077,0x311d13);
         }
     }
+    const auto paint=[&](size_t i){ return surface.vertices[surface.indices[i]].color; };
     for (size_t j=0;j<surface.indices.size();j+=3)
-        layer.Coat(result.surface,triangle(j),surface.vertices[surface.indices[j]].color);
+        layer.Coat(result.surface,triangle(j),{paint(j),paint(j+1),paint(j+2)});
     return result;
 }
 }

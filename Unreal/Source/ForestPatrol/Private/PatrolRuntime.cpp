@@ -92,6 +92,7 @@ void FPatrolRuntime::Start()
 void FPatrolRuntime::Reset()
 {
     Roam={};
+    Landing={};
     Pressure=PreviousStress=Flinch=0.;
     FollowMan=FollowSlot=LossIndex=Scenery.EyeLoss=-1;
     LossActive=FastForward=false;
@@ -899,11 +900,12 @@ void FPatrolRuntime::Frame(APlayerController& PC, float Seconds)
     // The short roof exit starts at the .50 sights. Keep the commander's
     // external head and headset out of his own camera until he clears the rim.
     const bool CupolaView=Mode==EPatrolView::Commander || (FromCupola && MovingSeat() && ToSeat()==Ambush::ExitSeat);
-    Scenery.Opposition(Land,War,Tank,CupolaView && !Servicing(),Dt,Infantry?EyeMan():Servicing()?-2:-1,
+    const auto& ShownTank=Landing.Present(Tank,Land.crater,Ambushing && Raid.Finished() && DeathTime<1.5,Dt);
+    Scenery.Opposition(Land,War,ShownTank,CupolaView && !Servicing(),Dt,Infantry?EyeMan():Servicing()?-2:-1,
         Infantry && !Roam.Active && EyeBody().gun>=0 && AimBlend>.18 ? Ambush::FirstGun+EyeBody().gun : -1,
         Ambushing?&Raid:nullptr);
     if (Page==EPanel::Game && DeathView()) FallCamera(Dt);
-    Scenery.Update(Land,Tank,Patrol::View::Metres(Lens.Location),Mode==EPatrolView::Overhead && !Servicing(),Dt);
+    Scenery.Update(Land,ShownTank,Patrol::View::Metres(Lens.Location),Mode==EPatrolView::Overhead && !Servicing(),Dt);
     AmbushVisuals(Dt);
     Sound.Listen(Roam.Active || Infantry || Servicing(),Patrol::View::Metres(Lens.Location));
     Sound.Update(Tank,!Roam.Active && !Infantry && !Servicing() && Mode!=EPatrolView::Overhead,Dt,!War.health || (Ambushing && Raid.Briefing()));

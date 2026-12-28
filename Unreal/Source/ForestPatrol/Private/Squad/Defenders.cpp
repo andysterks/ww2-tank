@@ -7,18 +7,17 @@ namespace
 {
 double Heading(Vec p) { return std::atan2(p.y,p.x); }
 
-// Find somewhere the launcher can actually see out of from a kneel.
-// A nearby screened fallback is useful, solid cover more so than leaves.
+// In clearings or a tight player order, look for a low fold in the
+// ground with a shot available by raising up from prone.
 Vec Nest(const Match& m,Vec center,Vec watch,double radius,Vec avoid)
 {
     Vec best=center;
     double score=1.e6;
-    const Vec forward=Direction(Heading(watch-center)), right=forward.Right();
     const Vec eye{0.,0.,EyeCrouch};
     for (int n=0;n<72;++n)
     {
         const Vec probe=center+Direction(n*2.399963)*std::sqrt(n/72.)*radius;
-        const Vec p=Surface(probe.x,probe.y);
+        const Vec p=m.land.Ground(probe);
         if (!ClearGround(m.land,p,.56) || (p-avoid).FlatSq()<Square(3.6)) continue;
         bool nearGun=false;
         for (int g=FirstGun;g<FirstGun+GunCount;++g)
@@ -27,13 +26,7 @@ Vec Nest(const Match& m,Vec center,Vec watch,double radius,Vec avoid)
         const double shoulder=ShoulderDistance(p.x,p.y);
         double cost=(p-center).Length()*.39+std::max(0.,4.5-shoulder)*1.9;
         if (m.land.Trace(p+eye,watch).hit) cost+=17.;
-        for (double side:{-1.,1.})
-        {
-            const Vec cover=p+right*(side*1.87)+eye;
-            const auto hidden=m.land.Trace(cover,watch);
-            if (hidden.hit && (hidden.point-cover).FlatSq()<Square(5.))
-                cost-=hidden.index>=0 && m.land.objects[hidden.index].Solid()?3.2:1.63;
-        }
+        if (m.land.Trace(p+Vec{0,0,EyeProne},watch).hit) cost-=3.;
         if (cost<score) { score=cost; best=p; }
     }
     return best;
@@ -49,55 +42,6 @@ Vec ApproachGun(const Match& m,int emplacement)
     }
     return gun.p-Direction(gun.aim)*2.45;
 }
-
-// A long view over the approach gives the radio operator time to send a
-// report and pull back. Seek a clear kneeling sight line and low concealment.
-Vec Lookout(const Match& m,double road,Vec fallback)
-{
-    Vec best=fallback;
-    double lowest=1.e5;
-    for (int n=0;n<136;++n)
-    {
-        const Vec p=Route(road-7.+(n%17),((n/17)%2 ? -1.:1.)*(3.38+.97*(n/34)));
-        if (!ClearGround(m.land,p,.53)) continue;
-        double cost=std::abs(n%17-7)*.12;
-        bool inside=false;
-        m.land.Nearby(p,4.,[&](int,const Prop& prop) {
-            if ((p-prop.base).FlatSq()<Square(prop.radius+.85)) inside=true;
-        });
-        if (inside) continue;
-        for (double dist:{22.,38.,56.,69.})
-        {
-            const Vec watch=Lane(road-dist)+Vec{0,0,1.45};
-            for (double u:{-.7,0.,.7})
-                if (m.land.Trace(p+Vec{0,u,EyeCrouch},watch).hit) cost+=7.;
-            if (!m.land.Trace(p+Vec{0,0,.36},watch).hit) cost+=.46;
-        }
-        // A lookout is only useful if the radio operator can get away.
-        // Prefer a short exit into trees on this bank over crossing the road.
-        const Vec away=Route(road-7.+(n%17),0.);
-        const Vec back=Direction(Heading(p-away));
-        const Vec approach=Lane(road-42.)+Vec{0.,0.,2.62};
-        double retreat=8.;
-        for (double angle:{-.81,-.4,0.,.4,.81})
-        {
-            const Vec line=back*std::cos(angle)+back.Right()*std::sin(angle);
-            for (int step=1;step<=7;++step)
-            {
-                const Vec q=m.land.Ground(p+line*step);
-                if (!ClearGround(m.land,q,.38)) break;
-                if (m.land.Trace(q+Vec{0.,0.,1.43},approach).hit)
-                {
-                    retreat=std::min(retreat,.68*step);
-                    break;
-                }
-            }
-        }
-        cost+=retreat;
-        if (cost<lowest) { best=p; lowest=cost; }
-    }
-    return best;
-}
 }
 
 void Squad::Plan(int id,double sector,bool useGun)
@@ -109,10 +53,11 @@ void Squad::Plan(int id,double sector,bool useGun)
     mate.watch=Lane(mate.sector-(useGun?29.:17.))+Vec{0,0,1.4};
     const double side=dice.Unit()>.5 ? -1. : 1.;
     const Vec origin=mate.ordered?mate.order:Route(mate.sector,side*dice.Range(5.,8.1));
-    mate.position=useGun?ApproachGun(match,mate.GunIndex()):
-        Nest(match,origin,mate.watch,mate.ordered?3.8:8.,defenders[id==1?2:1].position);
-    if (!mate.ordered && !useGun && !match.state.air.Spent() &&
-        match.state.feet[id].specialty==Specialty::Scout) mate.position=Lookout(match,mate.sector,mate.position);
+    mate.post={};
+    const Vec avoid=defenders[id==1?2:1].position;
+    if (useGun) mate.position=ApproachGun(match,mate.GunIndex());
+    else if (!FindPost(id,origin,avoid))
+        mate.position=Nest(match,origin,mate.watch,mate.ordered?3.8:8.,avoid);
     mate.march.Reset();
     mate.shotsAtPost=0;
     mate.duty=Duty::Moving;
@@ -185,7 +130,8 @@ void Squad::Defend(int id)
         // An engine can draw attention up close, but only a clear line
         // from the soldier's own eyes can supply a firing solution.
         const bool aware=range<37. || std::abs(Wrap(Heading(center-eye)-f.yaw))<1.28;
-        mate.seen=s.Fighting() && match.war.health && aware && range<98. && !match.land.Trace(eye,center).hit;
+        mate.seen=s.Fighting() && match.war.health && aware && range<98. && !match.land.Trace(eye,center).hit &&
+            Art::FoliageView(match.land,eye,center)>=.35;
         if (mate.seen)
         {
             if (now-mate.lastSeen>45) mate.contact=now;
@@ -249,7 +195,8 @@ void Squad::Defend(int id)
         match.Move(slot,s.revision,input);
         return;
     }
-    if (f.shock>.54 && !mounted && !f.Busy() && !f.radio)
+    const bool nearCover=mate.post.shield>=0 && (man.p-mate.position).FlatSq()<Square(1.6);
+    if (f.shock>.54 && !mounted && !f.Busy() && !f.radio && !nearCover)
     {
         // Drop behind cover, keep the last sighting, wait for a gap.
         posture(Stance::Prone);
@@ -279,13 +226,14 @@ void Squad::Defend(int id)
             break;
         }
         if (!rifle && !f.rockets && match.war.Exposed() && visible &&
-            range<(f.specialty==Specialty::Scout?24.:49.))
+            range<(f.specialty==Specialty::Scout?18.:49.))
         {
             infantry=match.war.CommanderEye(match.tank);
             rifle=!match.land.Trace(eye,infantry).hit && Art::FoliageView(match.land,eye,infantry)>=.45;
         }
     }
-    if (!mounted && Specialist(id,input,visible,rifle))
+    const bool holding=nearCover && WorkPost(id,input,rifle);
+    if (!mounted && Specialist(id,input,visible,rifle,holding))
     {
         match.Move(slot,s.revision,input);
         return;
@@ -304,7 +252,13 @@ void Squad::Defend(int id)
     const bool exposed=rocket && mate.withdraw>=0 && !atPost && (man.p-mate.firedFrom).FlatSq()<Square(3.65);
     const bool shot=(rifle && Firearm(f.kit)) || (visible && !exposed && inArc && range>5.3 &&
         (mounted ? range<77. : rocket && range<36.));
-    const bool duck=!mounted && mate.shelter>0 && now<mate.shelter && !rifle;
+    const bool duck=holding ? now>=mate.post.until : !mounted && mate.shelter>0 && now<mate.shelter && !rifle;
+    if (holding && (!shot || duck))
+    {
+        // Commit the lean or retreat even on ticks without a firing solution.
+        match.Move(slot,s.revision,input);
+        return;
+    }
     if (shot && !duck && (mounted || !mate.gun || range<19.))
     {
         posture(Stance::Crouch);
@@ -331,10 +285,18 @@ void Squad::Defend(int id)
             {
                 ++mate.shotsAtPost;
                 mate.shift=now+171;
+                // The flash gives away this edge. Duck out of sight before
+                // returning fire or slipping away to the next position.
+                if (holding && rifle)
+                {
+                    mate.post.until=-1;
+                    mate.post.next=now+218;
+                }
                 if (!mounted && !rifle)
                 {
                     // Leave the firing point at full speed before committing
                     // to the slow reload, including under a hold order.
+                    mate.post={};
                     mate.relocating=true;
                     mate.firedFrom=man.p;
                     mate.threat=center;
@@ -346,7 +308,7 @@ void Squad::Defend(int id)
             }
         }
     }
-    else if (mounted || (atPost && !duck))
+    else if (mounted || (atPost && !duck && mate.post.shield<0))
     {
         // Keep a low silhouette until the engine is close. Raising the
         // launcher takes real time and can give away the position.
@@ -368,10 +330,11 @@ void Squad::Defend(int id)
         {
             posture(Stance::Stand);
             const Vec* avoid=(mate.gun || mate.intercepting) && now-mate.lastSeen<850?&mate.threat:nullptr;
-            const bool done=mate.march.Follow(match,id,input,mate.position,true,avoid);
+            const Vec goal=mate.prepareMine?mate.trap:mate.position;
+            const bool done=mate.march.Follow(match,id,input,goal,true,avoid);
             mate.duty=f.task==Task::Reload ? Duty::Reloading :
                 done?Duty::Watching:mate.ordered?Duty::Covering:(mate.gun || mate.intercepting)?Duty::Flanking:Duty::Moving;
-            if (done && !atPost && now-mate.rethink>260 && !mate.ordered)
+            if (done && !mate.prepareMine && (!atPost || mate.post.shield>=0) && now-mate.rethink>260 && !mate.ordered)
                 Plan(id,mate.sector+4.,mate.gun);
         }
     }

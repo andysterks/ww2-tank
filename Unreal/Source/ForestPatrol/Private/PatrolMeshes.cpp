@@ -32,9 +32,8 @@ static void Setup(UPrimitiveComponent* Primitive)
     Primitive->SetReceivesDecals(false);
 }
 
-UInstancedStaticMeshComponent* Scene::Batch(const Art::Mesh& Shape, Art::SurfaceType Material, bool AttachToTank, double Range)
+UStaticMesh* Scene::BuildShape(const Art::Mesh& Shape,Art::SurfaceType Material)
 {
-    if (Shape.vertices.empty()) return nullptr;
     UStaticMesh* Asset = NewObject<UStaticMesh>(&Owner, NAME_None, RF_Transient);
     UMaterialInterface* Shader = Materials[int(Material)];
     Asset->GetStaticMaterials().Add(FStaticMaterial(Shader,TEXT("Surface")));
@@ -68,7 +67,14 @@ UInstancedStaticMeshComponent* Scene::Batch(const Art::Mesh& Shape, Art::Surface
     Params.bMarkPackageDirty = false;
     Params.bBuildSimpleCollision = false;
     Asset->BuildFromMeshDescriptions({&Data}, Params);
+    return Asset;
+}
 
+UInstancedStaticMeshComponent* Scene::Batch(const Art::Mesh& Shape, Art::SurfaceType Material, bool AttachToTank, double Range)
+{
+    if (Shape.vertices.empty()) return nullptr;
+    auto* Asset=BuildShape(Shape,Material);
+    auto* Shader=Materials[int(Material)];
     auto* Component = NewObject<UInstancedStaticMeshComponent>(&Owner);
     Setup(Component);
     if (AttachToTank) Component->SetupAttachment(Owner.GetRootComponent());
@@ -77,6 +83,26 @@ UInstancedStaticMeshComponent* Scene::Batch(const Art::Mesh& Shape, Art::Surface
     if (Range > 0.) Component->SetCullDistances(int32(Range*82.), int32(Range*100.));
     Component->RegisterComponent();
     return Component;
+}
+
+// Cache both finishes at scene creation. No mesh building or asset loading
+// on the frame that the Stuka hits, and the next match restores the paint.
+UInstancedStaticMeshComponent* Scene::Fitting(Art::Mesh Shape,Art::Part Part)
+{
+    auto* Item=Batch(Shape,Art::SurfaceType::Paint,true);
+    Art::BurnFinish(Shape,Part);
+    auto* Ruin=BuildShape(Shape,Art::SurfaceType::Paint);
+    Owner.Resources.Add(Item->GetStaticMesh());
+    Owner.Resources.Add(Ruin);
+    Finishes.Add(FinishPair{Item,Item->GetStaticMesh(),Ruin});
+    return Item;
+}
+
+void Scene::ShowWreck(bool Wreck)
+{
+    if (Wreck==BurntOut) return;
+    for (const auto& Pair:Finishes) Pair.Panel->SetStaticMesh(Wreck?Pair.Burnt:Pair.Paint);
+    BurntOut=Wreck;
 }
 
 UProceduralMeshComponent* Scene::Procedural(Art::SurfaceType Material, bool Cast)

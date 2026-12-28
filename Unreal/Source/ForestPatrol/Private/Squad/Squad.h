@@ -20,9 +20,17 @@ struct March
     bool Follow(const Match& match,int id,Input& input,Vec destination,bool run,const Vec* avoid=nullptr);
 };
 
+struct SentryPost
+{
+    int shield=-1, next=0, until=-1;
+    Vec edge;
+    double lean=0.;
+};
+
 struct Teammate
 {
     March march;
+    SentryPost post;
     Vec position, watch, order;
     double sector=0.;
     int shift=-1, contact=-1, shelter=-1, lastSeen=-10000, rethink=-10000;
@@ -100,7 +108,9 @@ private:
     bool SecondGunFree(int id,double road) const;
     void Intercept(int id,double road);
     void Defend(int id);
-    bool Specialist(int id,Input& input,bool visible,bool infantry);
+    bool Specialist(int id,Input& input,bool visible,bool infantry,bool holding);
+    bool FindPost(int id,Vec origin,Vec avoid);
+    bool WorkPost(int id,Input& input,bool infantry);
     void Plan(int id,double sector,bool useGun=false);
     void DriveCrew();
     void Observe();

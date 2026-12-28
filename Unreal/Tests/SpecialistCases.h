@@ -320,6 +320,78 @@ void CraterPassage()
     }
 }
 
+void WreckInCrater()
+{
+    // At a round-ending impact the final packet must carry the resting
+    // pose. If someone escaped, the actual hull keeps falling every tick.
+    for (bool outside:{false,true}) for (Vec offset:{Vec{},Vec{1.5,0,0},Vec{0,-1.2,0}})
+    {
+        Checks::Run r(6,62);
+        r.Start();
+        r.tank.Place(Lane(88.),RouteHeading(88.));
+        auto& s=r.s;
+        if (outside)
+        {
+            const int driver=s.AtStation(0);
+            r.game.Command(driver,s.revision,Action::Dismount);
+            r.Tick(520);
+            CHECK(s.people[driver].OnFoot() && s.people[driver].Alive());
+            r.war.units[3].p=Route(115.,7.);
+            s.feet[3].support=Support::Ground;
+        }
+        const auto start=r.tank.hull;
+        r.war.health=1;
+        s.ticks=DiveTicks-1;
+        s.air={r.world.Ground(start.Point(offset)),0,start.yaw};
+        Art::CraterLanding landing;
+        landing.Present(r.tank,r.world.crater,false,Step);
+        double first=0.,early=0.,last=0.;
+        for (int i=0;i<160;++i)
+        {
+            r.Tick(1);
+            const auto& display=landing.Present(r.tank,r.world.crater,s.Finished(),Step);
+            last=start.position.z-display.hull.position.z;
+            if (i==0) first=last;
+            if (i==22) early=last;
+        }
+        const auto& h=r.tank.hull;
+        CHECK(r.world.crater.active && !r.war.health && s.Finished()!=outside);
+        CHECK(s.ticks==DiveTicks+(outside?159:0));
+        CHECK(std::abs(first)<.003 && early>.12 && early<.36 && last>.62);
+        CHECK(std::abs(start.position.z-h.position.z-last)<.01);
+        CHECK((start.position-h.position).FlatSq()<Square(.02) && !h.speed && !h.yawRate);
+        if (offset.x) CHECK(h.pitch.value<start.pitch.value-.21);
+        if (offset.y) CHECK(h.roll.value<start.roll.value-.16);
+        if (!offset.x && !offset.y) CHECK(last>.94 && last<1.27);
+        Frame frame;
+        int id=-1;
+        CHECK(frame.Decode(r.SnapshotTest(1),id) && std::abs(frame.scene.hull.position.z-h.position.z)<.02);
+        CHECK(std::abs(frame.scene.hull.pitch.value-h.pitch.value)<.01);
+        CHECK(std::abs(frame.scene.hull.roll.value-h.roll.value)<.01);
+        // A respawn or a different map must not inherit the wreck animation.
+        r.tank.Place(Lane(42.),RouteHeading(42.));
+        CHECK(&landing.Present(r.tank,{},false,Step)==&r.tank);
+    }
+    // A direct hit on the last tick may leave a healthy tank alive.
+    Checks::Run timed(6);
+    timed.Start();
+    timed.tank.Place(Lane(88.),RouteHeading(88.));
+    const auto initial=timed.tank.hull.position;
+    timed.s.ticks=RoundTicks-1;
+    timed.s.air={timed.world.Ground(initial),RoundTicks-DiveTicks,0.};
+    timed.Tick(1);
+    CHECK(timed.s.result==Result::Time && timed.war.health==MaxHealth-49);
+    CHECK(initial.z-timed.tank.hull.position.z>.94);
+    CHECK(timed.war.wear.count==2 && timed.war.wear.spots[1].turret);
+    timed.SnapshotTest(1);
+
+    Sherman far;
+    far.Place(Lane(58.),RouteHeading(58.));
+    const auto h=far.hull;
+    far.SettleInCrater({Lane(88.),true},true);
+    CHECK(far.hull.position.z==h.position.z && far.hull.pitch.value==h.pitch.value);
+}
+
 void DangerAtTrack()
 {
     Scenario t;
@@ -368,6 +440,7 @@ void Specialists()
     PassingRounds();
     DiveWarning();
     CraterPassage();
+    WreckInCrater();
     DangerAtTrack();
 }
 }

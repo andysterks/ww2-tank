@@ -75,7 +75,20 @@ void Match::StepDive()
             war.health-=loss;
             war.repair=war.sinceHit=0.;
             const Vec q=tank.hull.Inverse(delta);
-            war.wear.Record({Clamp(q.x,-2.21,2.21),side*1.28,1.22},ScarType::Scorch,false);
+            // Record the blast on the nearest plate instead of always
+            // marking the side. The turret turns independently of the hull.
+            const bool end=std::abs(q.x)>1.65 && std::abs(q.x)>1.85*std::abs(q.y);
+            const Vec plate=end ? Vec{std::copysign(2.68,q.x),Clamp(q.y,-1.05,1.05),1.06} :
+                Vec{Clamp(q.x,-2.21,2.21),side*1.28,1.22};
+            war.wear.Record(plate,ScarType::Scorch,false);
+            if (d<3.8 && war.wear.count<Wear::Capacity)
+            {
+                const Vec axis=Direction(tank.gun.bearing);
+                const Vec from=q-Vec{RingX,0.,0.};
+                const double radius=std::max(1.,std::sqrt(from.FlatSq()));
+                war.wear.Record({from.Dot(axis)/radius,from.Dot(axis.Right())/radius,
+                    d<1.1?1.03:.54},ScarType::Scorch,true);
+            }
             tank.events.push_back({war.health?EventType::Wounded:EventType::CrewLost,hit,-1,
                 std::atan2(delta.y,delta.x),loss});
         }

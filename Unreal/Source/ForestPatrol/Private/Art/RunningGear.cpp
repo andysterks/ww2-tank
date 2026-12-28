@@ -169,7 +169,36 @@ Mesh MakePart(Part part)
     }
 }
 
-void Animate(const Sherman& tank, Rig& rig)
+const Sherman& CraterLanding::Present(const Sherman& tank,const Crater& crater,bool endedInPit,double dt)
+{
+    if (!endedInPit || !crater.active || !previous ||
+        (tank.hull.position-crater.center).FlatSq()>=Square(Crater::Radius+3.) ||
+        (tank.hull.position-display.hull.position).FlatSq()>Square(1.))
+    {
+        display.hull=tank.hull;
+        previous=true;
+        lag=0.;
+        return tank;
+    }
+    // Use the last drawn height and spring rates with the final horizontal
+    // position. Network frames may arrive several physics ticks apart.
+    auto& h=display.hull;
+    h.position.x=tank.hull.position.x;
+    h.position.y=tank.hull.position.y;
+    h.yaw=tank.hull.yaw;
+    h.speed=h.yawRate=0.;
+    h.ride.value=h.position.z;
+    display.gun=tank.gun;
+    lag+=std::min(.25,dt);
+    while (lag>=Step)
+    {
+        display.SettleInCrater(crater);
+        lag-=Step;
+    }
+    return display;
+}
+
+void Animate(const Sherman& tank, Rig& rig,double slump)
 {
     for (auto& batch : rig) batch.clear();
     const Chassis& body = tank.hull;
@@ -196,8 +225,12 @@ void Animate(const Sherman& tank, Rig& rig)
     rig[int(Part::BowGun)].push_back({BowAim::Socket,body.sight.Bearing(),body.sight.Elevation()});
     rig[int(Part::Turret)].push_back({{RingX, 0., RingHeight}, tank.gun.bearing});
     const Vec pivot = Vec{RingX,0.,BoreHeight} + Direction(tank.gun.bearing) * PivotX;
-    const Vec axis = Direction(tank.gun.bearing,tank.gun.elevation);
-    rig[int(Part::Mantlet)].push_back({pivot, tank.gun.bearing, tank.gun.elevation});
-    rig[int(Part::Gun)].push_back({pivot - axis * tank.gun.recoil, tank.gun.bearing, tank.gun.elevation});
+    // The gun loses support and sinks to its lower stop. No change to
+    // the authoritative aim, which may still own a shell in flight.
+    const double drop=Smooth(0.,.86,slump);
+    const double angle=tank.gun.elevation+(-10.*Deg-tank.gun.elevation)*drop;
+    const Vec axis = Direction(tank.gun.bearing,angle);
+    rig[int(Part::Mantlet)].push_back({pivot,tank.gun.bearing,angle});
+    rig[int(Part::Gun)].push_back({pivot-axis*(tank.gun.recoil*(1.-drop)),tank.gun.bearing,angle});
 }
 }

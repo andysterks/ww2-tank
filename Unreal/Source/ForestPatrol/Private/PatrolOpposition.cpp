@@ -69,6 +69,9 @@ void Scene::Opposition(const Field& Land, const Battle& War, const Sherman& Tank
     const FTransform Hull=Transform({H.position,H.yaw,H.pitch.value,H.roll.value});
     const FTransform Top=Transform({{RingX,0,TurretBase},Tank.gun.bearing})*Hull;
     BrokenSide=(War.damage&TrackFault) ? War.wear.TrackSide() : 0;
+    ShowWreck(!War.health);
+    if (BurntOut && !BrokenSide && Land.crater.active && (Land.crater.center-H.position).FlatSq()<Square(3.6))
+        BrokenSide=(Land.crater.center-H.position).Dot(H.Right())>0.?1:-1;
     Armor(Damage[0],Unit::Sherman,War.wear,War.health,War.damage,Hull,Top,Dt);
     if (Afterblast>0. && (Afterblast-=Dt)<=0.)
     {
@@ -221,7 +224,7 @@ void Scene::Opposition(const Field& Land, const Battle& War, const Sherman& Tank
             }
             const auto* Foot=Raid && E.player && Id<Ambush::Capacity ? &Raid->feet[Id] : nullptr;
             const Vec Base=E.Soldier(I);
-            Soldier.Motion.Advance(E,Foot,Base,Id*2+I,Dt);
+            Soldier.Motion.Advance(E,Foot,Base,Id*2+I,Dt,&Land);
             Dress(Soldier,Art::Human::Infantry(E,I,Foot,Soldier.Motion),Transform({Base,E.aim}));
         }
         // A single world can now run both mission sets. The same index can

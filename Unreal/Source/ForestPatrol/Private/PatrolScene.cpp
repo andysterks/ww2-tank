@@ -152,7 +152,7 @@ void Scene::Start(const Field& Land, const Sherman& Tank)
     Art::Animate(Tank,Gear);
     for (int Id=0; Id<Art::PartCount; ++Id)
     {
-        Parts[Id] = Batch(Art::MakePart(Art::Part(Id)), SurfaceType::Paint,true);
+        Parts[Id] = Fitting(Art::MakePart(Art::Part(Id)),Art::Part(Id));
         TArray<FTransform> Poses;
         for (const Pose& Position : Gear[Id]) Poses.Add(Transform(Position));
         Parts[Id]->AddInstances(Poses,false,false,false);
@@ -160,15 +160,15 @@ void Scene::Start(const Field& Land, const Sherman& Tank)
     Populate(Land);
 
     Smoke = Procedural(SurfaceType::Smoke,false);
-    Lid=Batch(Art::CommanderHatch(),SurfaceType::Paint,true);
+    Lid=Fitting(Art::CommanderHatch(),Art::Part::Turret);
     for (int I=0; I<2; ++I)
     {
-        CrewLids[I]=Batch(Art::CrewHatch(I==0?.337:.324),SurfaceType::Paint,true);
+        CrewLids[I]=Fitting(Art::CrewHatch(I==0?.337:.324),Art::Part::Turret);
         CrewLids[I]->AddInstance(FTransform::Identity);
     }
     Lookout=Batch(Art::Observer(),SurfaceType::Paint,true);
-    Receiver=Batch(Art::RoofReceiver(),SurfaceType::Paint,true);
-    Pedestal=Batch(Art::Pintle(),SurfaceType::Paint,true);
+    Receiver=Fitting(Art::RoofReceiver(),Art::Part::Gun);
+    Pedestal=Fitting(Art::Pintle(),Art::Part::Gun);
     Receiver->AddInstance(FTransform::Identity);
     Pedestal->AddInstance(FTransform::Identity);
     Lid->AddInstance(FTransform::Identity);
@@ -230,6 +230,7 @@ void Scene::Reset(const Field& Land)
     DrawMesh(SoilStains,{});
     DrawMesh(HatchStains,{});
     BrokenSide=0;
+    ShowWreck(false);
     RoofRecoil=0.;
     CrewTime=0.;
     Station.Hide();
@@ -317,7 +318,7 @@ void Scene::Update(const Field& Land, const Sherman& Tank, Vec Camera, bool Over
     Interior=!Overhead;
     const Chassis& H = Tank.hull;
     Owner.SetActorLocationAndRotation(Cm(H.position),FRotator(H.pitch.value/Deg,H.yaw/Deg,H.roll.value/Deg),false,nullptr,ETeleportType::TeleportPhysics);
-    Art::Animate(Tank,Gear);
+    Art::Animate(Tank,Gear,BurntOut?1.-Damage[0].Heat:0.);
     if (BrokenSide)
     {
         auto& Links=Gear[int(Art::Part::Shoe)];

@@ -163,6 +163,88 @@ void LostLeader()
     CHECK((r.war.units[2].p-post).FlatSq()>Square(3.) && !r.war.units[2].shots);
 }
 
+void FirstPositions()
+{
+    // Test the actual stopped player capsule, not the ideal waypoint.
+    // A pole off to the side and a distant hill must not count as cover.
+    for (int seed:{2,8,11,18,25,31})
+    {
+        SquadChecks::Scenario r(seed,true);
+        auto& s=r.s;
+        r.squad.SkipBriefing();
+        r.StepFor(DeployTicks);
+        bool stopped[3]{},looked=false,radioHidden=false,locked=false;
+        for (int tick=0;tick<2000 && !s.Finished();++tick)
+        {
+            const auto& scout=s.feet[2];
+            if (!s.air.Spent())
+            {
+                looked|=std::abs(scout.lean)>.2 && scout.Optics();
+                locked|=r.squad.target==2;
+                if (scout.radio>.81 && std::abs(scout.lean)<.015 &&
+                    (r.war.units[2].p-r.squad.defenders[2].position).FlatSq()<Square(.11)) radioHidden=true;
+            }
+            for (int id:{1,2})
+            {
+                const auto& mate=r.squad.defenders[id];
+                const auto& f=s.feet[id];
+                const Vec p=r.war.units[id].p;
+                if (stopped[id] || mate.duty!=Duty::Covering || f.velocity.Length()>.11) continue;
+                stopped[id]=true;
+                CHECK((p-mate.position).FlatSq()<Square(.13) && f.stance==Stance::Crouch);
+                const int shield=mate.post.shield;
+                CHECK(shield>=0 && r.land.objects[shield].Solid());
+                int blocked=0;
+                for (double distance:{19.,30.,42.,55.})
+                {
+                    const Vec lane=Lane(mate.sector-distance);
+                    const Vec side=Direction(std::atan2(lane.y-p.y,lane.x-p.x)).Right();
+                    for (double z:{1.65,2.9}) for (double offset:{-.19,0.,.19})
+                    {
+                        const Vec point=p+side*offset+Vec{0,0,offset==0.?f.EyeHeight()+.07:.76};
+                        const auto hit=r.land.Trace(point,lane+Vec{0,0,z});
+                        blocked+=hit.index==shield && (hit.point-p).FlatSq()<Square(3.);
+                    }
+                }
+                CHECK(blocked>=16);
+            }
+            if (stopped[1] && stopped[2] && s.air.Spent()) break;
+            r.StepFor(1);
+        }
+        CHECK(stopped[1] && stopped[2]);
+        CHECK(looked && radioHidden && s.air.Spent() && !locked);
+    }
+    // A scout under fire should abandon the peek rather than freeze at
+    // the exposed edge with binoculars raised.
+    SquadChecks::Scenario underFire(8,true);
+    underFire.squad.SkipBriefing();
+    underFire.StepFor(DeployTicks+26);
+    auto& foot=underFire.s.feet[2];
+    const auto& scout=underFire.squad.defenders[2];
+    CHECK(std::abs(foot.lean)>.2 && !foot.radio);
+    foot.shock=.77;
+    underFire.StepFor(80);
+    CHECK(std::abs(foot.lean)<.01 && scout.duty==Duty::Covering);
+    CHECK((underFire.war.units[2].p-scout.position).FlatSq()<Square(.09));
+}
+
+void ReachTree()
+{
+    // On this approach the launcher caught the corner of the trunk and
+    // kept walking in place until the Sherman passed him 38 seconds later.
+    SquadChecks::Scenario r(92763,true,-2);
+    r.squad.SkipBriefing();
+    const auto& mate=r.squad.defenders[1];
+    const auto& otto=r.war.units[1];
+    const Vec goal=mate.position;
+    const int tree=mate.post.shield;
+    r.StepFor(DeployTicks+500);
+    CHECK(tree>=0 && mate.post.shield==tree && (otto.p-goal).FlatSq()<Square(.08));
+    CHECK(mate.duty==Duty::Covering && !otto.shots && r.s.feet[1].stance==Stance::Crouch);
+    while (!r.s.Finished() && r.s.ticks<3800 && !otto.shots) r.StepFor(1);
+    CHECK(otto.Up() && otto.shots>0);
+}
+
 void SecondAmbush()
 {
     // Regression for an engineer stranded at the bend after losing the
@@ -197,6 +279,8 @@ void Run()
     BypassedGun();
     LastReport();
     LostLeader();
+    FirstPositions();
+    ReachTree();
     SecondAmbush();
 }
 }

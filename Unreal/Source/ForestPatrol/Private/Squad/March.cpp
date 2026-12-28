@@ -17,6 +17,13 @@ bool Open(const Match& m,Vec p)
         const auto& gun=m.war.units[g];
         if ((p-gun.p).FlatSq()<Square(1.90)) return false;
     }
+    // Walk also collides with the Sherman, even when it has burned out.
+    const auto& hull=m.tank.hull;
+    if ((p-hull.position).FlatSq()<Square(4.1))
+    {
+        const Vec offset=hull.Inverse(m.land.Ground(p)-hull.position);
+        if (std::abs(offset.x)<3.28 && std::abs(offset.y)<1.84) return false;
+    }
     return true;
 }
 
@@ -73,11 +80,15 @@ std::vector<Vec> RouteTo(const Match& m,Vec start,Vec end,const Vec* avoid)
         double risk=shoulder<2.8 ? .56 : 0.;
         if (avoid)
         {
-            // Cut back into the trees before turning up the road. Only
-            // trace the first stretch, using the last observed tank position.
-            risk+=.65*Clamp((6.-shoulder)/4.);
-            if ((p-start).FlatSq()<Square(21.) &&
-                !m.land.Trace(m.land.Ground(p)+Vec{0.,0.,1.31},*avoid+Vec{0.,0.,1.1}).hit) risk+=2.3;
+            // Take the longer way around a trunk if it keeps the first
+            // sprint out of the last observed gun and cupola sight lines.
+            risk+=1.4*Clamp((7.-shoulder)/4.);
+            if ((p-start).FlatSq()<Square(22.))
+            {
+                const Vec back=m.land.Ground(p)+Vec{0.,0.,1.42};
+                if (!m.land.Trace(back,*avoid+Vec{0.,0.,1.24}).hit) risk+=5.;
+                if (!m.land.Trace(back,*avoid+Vec{0.,0.,.42}).hit) risk+=2.;
+            }
         }
         for (int dx=-1;dx<=1;++dx) for (int dy=-1;dy<=1;++dy)
         {

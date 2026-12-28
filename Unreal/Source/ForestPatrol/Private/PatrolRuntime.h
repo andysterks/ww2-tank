@@ -173,6 +173,7 @@ struct FPatrolRuntime
     APatrolTank& Owner;
     Patrol::Field Land;
     Patrol::Sherman Tank;
+    Patrol::Art::CraterLanding Landing;
     TUniquePtr<Patrol::Ambush::Practice> Drill;
     TUniquePtr<Patrol::Ambush::Squad> Bots;
     int FollowMan=-1, FollowSlot=-1, LossIndex=-1;

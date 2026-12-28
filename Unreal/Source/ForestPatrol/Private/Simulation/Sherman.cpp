@@ -52,11 +52,20 @@ void Sherman::Settle(double acceleration, bool reset, const Crater& crater)
     const double roll = -std::atan(across / (12. * Square(TrackHalf))) - hull.yawRate * hull.speed * .012;
     if (reset)
     {
-        hull.ride.value = mean;
-        hull.pitch.value = pitch;
-        hull.roll.value = roll;
+        hull.ride = {mean,0.};
+        hull.pitch = {pitch,0.};
+        hull.roll = {roll,0.};
     }
+    // On a fresh bomb hole the wheels can lose contact all at once.
+    // Gravity, not the spring pulling towards the new floor, starts the fall.
+    const double falling=hull.ride.velocity-9.81*Step;
     hull.ride.Follow(mean, 2.35, .67);
+    if (crater.active && hull.ride.velocity<falling &&
+        (hull.position-crater.center).FlatSq()<Square(Crater::Radius+3.))
+    {
+        hull.ride.value+=(falling-hull.ride.velocity)*Step;
+        hull.ride.velocity=falling;
+    }
     hull.pitch.Follow(pitch, 1.45, .62);
     hull.roll.Follow(roll, 1.81, .67);
     hull.position.z = hull.ride.value;
@@ -66,6 +75,14 @@ void Sherman::Settle(double acceleration, bool reset, const Crater& crater)
         const double offset = Clamp(ground[i] - p.z, -.155, .154);
         hull.wheels[i] = reset ? offset : Approach(hull.wheels[i], offset, 1.65 * Step);
     }
+}
+
+void Sherman::SettleInCrater(const Crater& crater,bool finalPose)
+{
+    if (!crater.active || (hull.position-crater.center).FlatSq()>=Square(Crater::Radius+3.)) return;
+    // A disabled engine doesn't disable suspension. This must never run
+    // the gearbox, weapons, collisions or combat clock again.
+    Settle(0.,finalPose,crater);
 }
 
 void Sherman::Break(Field& world, int index, double direction)

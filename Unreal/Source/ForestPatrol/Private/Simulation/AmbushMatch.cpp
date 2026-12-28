@@ -378,6 +378,9 @@ void Match::Finish(Result why)
     state.result=why;
     war.outcome=why==Result::Reached ? Outcome::Won : Outcome::Lost;
     tank.hull.speed=tank.hull.yawRate=0.;
+    // The last snapshot must rest on the new ground, even if time ran
+    // out or the last dismounted crewman died on the impact tick.
+    tank.SettleInCrater(land.crater,true);
 }
 
 bool Match::Command(int slot,uint16_t revision,Action action,Vec data)

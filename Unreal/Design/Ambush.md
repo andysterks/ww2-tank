@@ -36,6 +36,8 @@ Pick a specialist to defend on foot against the Sherman. Otto and Emil take the 
 
 As scout, press **B** to raise your binoculars. Left click to share a sighting for six seconds. Once the race begins, aim at a spot at least 11 metres away and hold **G** for **1.15 seconds**. Release early to cancel. The bomb hits **22 seconds from the initial keypress**, or 20.85 seconds after confirmation. The siren sounds for the last 5.5 seconds. The pilot targets the spot you aimed at when you started the call. Aim ahead of a moving tank. The crater slows the Sherman for the rest of the round. Press **B** to return to your MP 40.
 
+A strike can finish a damaged Sherman. The wheels follow the ground under each track, so a centred blast drops the hull and a glancing hit can leave one track on the rim. If the match ends on impact, the server records the resting position and the client finishes the fall while the result banner is up.
+
 If you play scout, Emil is the engineer. If you play anti-tank, Otto is the engineer. During deployment, the computer engineer tries to plant one mine near the first gun before moving on. Look for **ENG · MINING** on the squad panel and a small red ring on the **N** map. An early cover order can interrupt that plan. Choose engineer yourself to decide where all three mines go.
 
 Any defender can man a Pak 38. Press **N** to check your teammates' positions and planned destinations. **Enter** skips the briefing and preserves the 15-second deployment and full three-minute race.
@@ -51,6 +53,8 @@ Any defender can man a Pak 38. Press **N** to check your teammates' positions an
 If the Sherman spots you, break sight and change position. Its crew checks the last place they saw you. It can reverse, turn its front armor toward incoming fire and send someone out to repair a track. A soldier running across the road is easier to spot than someone crawling behind a hedge.
 
 The crew checks how much of a soldier is visible from each working station. Layers of leaves and ground cover obscure the outline even through gaps between trunks. Sound can turn the crew toward a sector. It takes a clear sighting to fire on a soldier. Moving and firing make an exposed soldier easier to notice.
+
+Computer defenders look for a trunk or rock that shields their helmet and shoulders along the approach. Their waiting spot and their view around the edge are separate. They crouch behind the obstacle, lean out to spot or fire, and duck back under suppression. The scout can finish a committed radio call from cover.
 
 A passing engine lets nearby computer defenders estimate which stretch of the road to defend next. They can cross the woods, take a free gun or, if the engineer has enough time and supplies, set a second trap. A living squad leader’s **F1** order holds its ground. When that player dies, the remaining defenders can leave a bypassed post on their own. A wounded defender tries to reach cover before bandaging. A helper checks the danger at a casualty’s position before running out to rescue them.
 

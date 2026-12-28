@@ -47,13 +47,16 @@ seconds. Once the race starts, look at ground or a target at least 11 m
 away. Hold G for 1.15 seconds to commit a strike. Release early to cancel.
 The bomb hits the original spot 22 seconds after you start holding G.
 Aim ahead of a moving tank. The siren sounds for the last 5.5 seconds.
-Its crater slows tracks for the rest of the round. B returns to the MP 40.
+The crater slows the Sherman. A wreck settles toward the impact point.
+A healthy Sherman can survive a direct hit. B returns to the MP 40.
 N shows squad destinations and marks planted mines with small red rings.
 The computer engineer tries to plant one mine during setup. Look for
 ENG and MINING beside Emil if you chose scout, or Otto if you chose AT.
 Choose engineer yourself to place all three mines.
 F1 sends a teammate to cover the area you aim at. F2 orders a fallback.
 F3 restores the squad's plan. Each soldier has one life.
+Otto and Emil look for solid cover with a view around one edge. Watch
+the scout lean out to spot the Sherman and duck back to radio the strike.
 Choose Engineer to see Otto fire the launcher, sprint for cover, then
 reload once screened. Watch for him to find a new firing angle.
 Use dense foliage to hide. The crew can still hear your shots.

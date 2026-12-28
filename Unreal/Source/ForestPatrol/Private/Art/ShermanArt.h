@@ -15,11 +15,22 @@ struct Pose
 };
 using Rig = std::array<std::vector<Pose>, PartCount>;
 Mesh MakePart(Part part);
+void BurnFinish(Mesh& mesh,Part part);
+
+// The last server frame already contains the resting pose. Continue a
+// final drop on screen without running the match or moving its hit boxes.
+struct CraterLanding
+{
+    Sherman display;
+    double lag=0.;
+    bool previous=false;
+    const Sherman& Present(const Sherman& tank,const Crater& crater,bool endedInPit,double dt);
+};
 Mesh CommanderHatch();
 Mesh CrewHatch(double radius);
 Mesh RoofReceiver();
 Mesh Pintle();
 Mesh Observer();
 Mesh FallenObserver(double time,int variation);
-void Animate(const Sherman& tank, Rig& rig);
+void Animate(const Sherman& tank, Rig& rig,double slump=0.);
 }
