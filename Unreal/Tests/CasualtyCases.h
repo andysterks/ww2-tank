@@ -232,10 +232,14 @@ void SquadFire()
 {
     // Put the only enemy off the bow centreline. Check actual rounds fired,
     // not just the decision flags. The coax can fire during a main reload.
-    for (int blocked=0;blocked<=1;++blocked)
+    // Isolate each mount so the first burst cannot kill the only
+    // target before the other gunner has had a chance to fire.
+    for (Mount mount:{Mount::Bow,Mount::Coax}) for (int blocked=0;blocked<=1;++blocked)
     {
         SquadChecks::Scenario r;
         r.Alone();
+        auto& idle=mount==Mount::Bow?r.war.coax:r.war.bow;
+        idle.rounds=idle.spare=0;
         auto& target=r.war.units[0];
         target.p=r.land.Ground(target.p+Vec{0.,2.25,0.});
         if (blocked) r.land.Add(Kind::Cottage,r.tank.hull.position.x+16.,target.p.y);
@@ -251,7 +255,7 @@ void SquadFire()
                 coax|=FiredFrom(event.amount)==Mount::Coax;
             }
         }
-        CHECK(!r.tank.gun.shots && bow==!blocked && coax==!blocked);
+        CHECK(!r.tank.gun.shots && bow==(!blocked && mount==Mount::Bow) && coax==(!blocked && mount==Mount::Coax));
     }
 }
 

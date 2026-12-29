@@ -71,19 +71,12 @@ Mesh Waymarkers()
     Mesh m;
     for (double s:{-1.,1.})
         m.Append(Roadside::Gate(s),Route(Ambush::FinishRoad,s*3.89),RouteHeading(Ambush::FinishRoad));
-    for (double d:{-4.,24.,59.,91.,117.,142.,218.,245.,269.,303.,334.,361.})
+    for (double d:{-4.,24.,59.,91.,117.,142.,167.,193.,218.,245.,269.,303.,334.,361.})
     {
         const double arc=Wrap(RouteHeading(d+22.)-RouteHeading(d));
         const double delta=Clamp(arc*2.21,-1.34,1.34);
         const Vec p=Route(d,arc>.075?-3.69:3.69);
         m.Append(Roadside::Arrow(delta),p,RouteHeading(d));
-    }
-    for (double sign:{-1.,1.})
-    {
-        const double s=sign<0.?Ambush::FirstGate:Ambush::SecondGate;
-        const double yaw=RouteHeading(s);
-        const Vec p=Route(s)+Direction(yaw).Right()*(sign*1.17);
-        m.Append(Roadside::Arrow(-sign*1.53),Surface(p.x,p.y)+Vec{0,0,.78},yaw);
     }
     return m;
 }

@@ -5,6 +5,169 @@
 
 namespace Patrol::Ambush::TacticsChecks
 {
+void RoadDiscipline()
+{
+    using SquadChecks::Scenario;
+    // Survey a clean run, then put a mine exactly under its right track
+    // and a second one in the gap between tracks on another identical run.
+    // Even the last steering sample before the impact must be identical.
+    Scenario clean(11,true),hit(11,true),straddle(11,true),retry(11,true,-1,1);
+    for (auto* r:{&clean,&hit,&straddle,&retry}) r->ClearRoad();
+    CHECK((clean.war.units[FirstGun].p-retry.war.units[FirstGun].p).Length()==0.);
+    while (RoadAt(clean.tank.hull.position)<72. && clean.s.ticks<5000) clean.StepFor(1);
+    CHECK(clean.s.ticks<5000);
+    const Vec track=clean.tank.hull.Point({0.,TrackHalf,0.});
+    const Vec belly=clean.tank.hull.position;
+    hit.s.mines[0]={Surface(track.x,track.y),true,0.};
+    straddle.s.mines[0]={Surface(belly.x,belly.y),true,0.};
+    hit.s.used=straddle.s.used=1;
+    Scenario empty(11,true);
+    empty.ClearRoad();
+    bool same=true;
+    for (int t=0;t<clean.s.ticks;++t)
+    {
+        empty.StepFor(1);
+        straddle.StepFor(1);
+        retry.StepFor(1);
+        if (hit.war.damage&TrackFault) continue;
+        hit.StepFor(1);
+        const auto& a=empty.match.controls[0].tank.driver;
+        const auto& b=hit.match.controls[0].tank.driver;
+        same&=a.throttle==b.throttle && a.brake==b.brake && a.steer==b.steer;
+        same&=(empty.tank.hull.position-hit.tank.hull.position).Length()==0.;
+    }
+    CHECK(same && hit.match.mineStrike==1 && (hit.war.damage&TrackFault) && !hit.s.mines[0].active);
+    CHECK((retry.tank.hull.position-belly).FlatSq()>Square(.15));
+    straddle.StepFor(250);
+    empty.StepFor(250);
+    CHECK(straddle.s.mines[0].active && !straddle.war.damage &&
+          (straddle.tank.hull.position-empty.tank.hull.position).Length()==0.);
+    const auto line=[](Vec p) {
+        const double road=RoadAt(p);
+        return (p-Lane(road)).Dot(Direction(RouteHeading(road)).Right());
+    };
+    while (RoadAt(hit.tank.hull.position)<97. && hit.s.ticks<7000) hit.StepFor(1);
+    CHECK(!(hit.war.damage&TrackFault) && hit.s.ticks<7000 && !hit.match.mineStrike);
+    CHECK(std::abs(line(hit.tank.hull.position)-line(belly))>.32);
+}
+
+void EmptyGun()
+{
+    // No defender is alive. The fixed shield itself must be visible before
+    // anyone brakes, requests fire, or spends a round on the empty site.
+    for (int scenario=0;scenario<6;++scenario)
+    {
+        const bool wall=scenario==1;
+        const bool manual=scenario==2;
+        const bool leaves=scenario==3;
+        const bool driving=scenario==4;
+        SquadChecks::Scenario r(73,false,manual?1:driving?0:scenario==5?2:-1);
+        r.ClearRoad();
+        r.tank.Place(Route(12.),RouteHeading(12.));
+        const int id=FirstGun+1;
+        auto& gun=r.war.units[id];
+        gun.hp=Stats(gun.kind).hp;
+        gun.p=Route(48.,4.55);
+        const Vec p=r.tank.hull.position, delta=gun.p-p;
+        gun.yaw=gun.aim=std::atan2(-delta.y,-delta.x);
+        const Vec screen=p+delta*.55;
+        if (wall) r.land.Add(Kind::Cottage,screen.x,screen.y);
+        if (leaves)
+            for (double f:{.4,.48,.56,.64})
+                r.land.Add(Kind::Sapling,p.x+delta.x*f,p.y+delta.y*f,0.,1.8);
+        if (wall || leaves)
+        {
+            r.tank.hull.speed=0.;
+            r.war.damage=TrackFault;
+            r.war.sinceHit=0.;
+            r.StepFor(324);
+            CHECK(!r.squad.contacts[id].identified && !r.tank.gun.shots && gun.Up());
+            continue;
+        }
+        r.tank.hull.speed=3.;
+        Orders input;
+        if (driving) input.driver={.38,0.,false};
+        bool stopped=false,called=false,overrideBrake=false;
+        for (int step=0;step<1250 && gun.Up();++step)
+        {
+            r.StepFor(1,{},input);
+            if (driving) overrideBrake|=r.match.controls[r.squad.human].tank.driver.brake;
+            stopped|=r.squad.tactic==Tactic::EngageGun && std::abs(r.tank.hull.speed)<.12;
+            called|=r.war.mark.time>0. && (r.war.mark.point-gun.p).FlatSq()<Square(2.);
+        }
+        CHECK(stopped!=driving && r.s.Gunner(1)<0 && !gun.shots);
+        if (driving) CHECK(called && !overrideBrake);
+        if (manual) CHECK(called && !r.tank.gun.shots && gun.Up());
+        else
+        {
+            CHECK(!gun.Up() && r.tank.gun.shots>0);
+            r.StepFor(340,{},input);
+            CHECK(r.squad.target<0 && r.tank.hull.speed>1.);
+        }
+    }
+}
+
+void FlankGun()
+{
+    // Only the commander's sweep covers this bearing. Keep the hull
+    // stationary and give the crew no sound or damage cue to turn toward.
+    for (bool commander:{false,true})
+    {
+        SquadChecks::Scenario r(73);
+        r.ClearRoad();
+        r.tank.Place(Route(12.),RouteHeading(12.));
+        r.war.damage=TrackFault;
+        r.war.sinceHit=0.;
+        if (!commander) r.match.Kill(r.s.AtStation(2));
+        auto& gun=r.war.units[FirstGun+1];
+        gun.hp=Stats(gun.kind).hp;
+        const Vec p=r.tank.hull.position;
+        gun.p=Surface(p.x+12.,p.y+22.);
+        gun.yaw=gun.aim=std::atan2(p.y-gun.p.y,p.x-gun.p.x);
+        bool seen=false;
+        for (int i=0;i<294;++i)
+        {
+            r.StepFor(1);
+            seen|=r.squad.contacts[FirstGun+1].clear;
+        }
+        CHECK(seen==commander && !gun.shots);
+    }
+}
+
+void EmptyBattery()
+{
+    // A sight line opens on the bend in 13. In 223 both guns are on
+    // the same short stretch. Use the real forest and no operators.
+    for (int seed:{13,223})
+    {
+        Field land;
+        land.Generate();
+        Sherman tank;
+        Battle war;
+        Match match(land,tank,war);
+        Squad squad(match);
+        squad.Start(seed,Squad::AllComputer);
+        auto& s=match.state;
+        for (int role=3;role<Capacity;++role) match.Kill(s.AtRole(role));
+        if (seed==223)
+            CHECK(war.units[FirstGun+1].road-war.units[FirstGun].road<11.);
+        s.ready=1;
+        bool stopped[GunCount]{};
+        for (int i=0;i<=RoundTicks && !s.Finished();++i)
+        {
+            squad.Advance({});
+            for (int g=0;g<GunCount;++g)
+            {
+                const int id=FirstGun+g;
+                if (squad.target!=id || squad.tactic!=Tactic::EngageGun) continue;
+                stopped[g]|=std::abs(tank.hull.speed)<.12 && squad.contacts[id].clearBore;
+            }
+        }
+        CHECK(s.result==Result::Reached);
+        for (int g=0;g<GunCount;++g) CHECK(stopped[g] && !war.units[FirstGun+g].Up());
+    }
+}
+
 void Concealment()
 {
     // Identical crouching target, observer and range. A gap in the collision
@@ -147,12 +310,15 @@ void LostLeader()
     // An F1 order away from the road outlasts the sound of the passing
     // engine. The leader dies after the last report is over 30 seconds old.
     SquadChecks::Scenario r(11,true);
+    // Isolate the stale engine report from the crew stopping to engage
+    // an otherwise unoccupied gun on the approach.
+    for (int g=0;g<GunCount;++g) r.war.units[FirstGun+g].hp=0;
     r.squad.SkipBriefing();
     const int id=r.squad.Order(Directive::Cover,Route(94.,19.));
     CHECK(id==2);
     r.war.units[0].p=Route(53.,-23.);
     r.s.feet[0].stance=Stance::Prone;
-    r.StepFor(DeployTicks+6850);
+    r.StepFor(DeployTicks+8850);
     const Vec post=r.war.units[2].p;
     const auto& bot=r.squad.defenders[2];
     CHECK(bot.ordered && !bot.seen && r.s.people[r.squad.human].Alive());
@@ -250,31 +416,44 @@ void SecondAmbush()
 {
     // Regression for an engineer stranded at the bend after losing the
     // human launcher. Run the ordinary forest, movement and equipment.
-    SquadChecks::Scenario r(2,true);
-    r.squad.SkipBriefing();
-    r.StepFor(DeployTicks+1550);
-    CHECK(r.s.Fighting() && r.s.used==1 && r.war.units[1].Up());
-    r.match.Kill(r.squad.human);
-    bool crossed=false,planted=false;
-    while (!r.s.Finished() && r.s.ticks<11000)
+    // In one run the track hits the new trap. In the other the
+    // engineer still gets into position but the Sherman passes it.
+    for (int seed:{1,6})
     {
-        r.StepFor(1);
-        const auto& mate=r.squad.defenders[1];
-        const double road=RoadAt(r.tank.hull.position);
-        crossed|=mate.intercepting && road<260. && RoadAt(r.war.units[1].p)>280.;
-        const auto& trap=r.s.mines[1];
-        if (!planted && trap.active)
+        SquadChecks::Scenario r(seed,true);
+        r.squad.SkipBriefing();
+        r.StepFor(DeployTicks+1550);
+        CHECK(r.s.Fighting() && r.s.used==1 && r.war.units[1].Up());
+        r.match.Kill(r.squad.human);
+        bool crossed=false,planted=false;
+        while (!r.s.Finished() && r.s.ticks<13500)
         {
-            CHECK(crossed && r.s.used==2 && RoadAt(trap.p)>road+25.);
-            planted=true;
+            r.StepFor(1);
+            const auto& mate=r.squad.defenders[1];
+            const double road=RoadAt(r.tank.hull.position);
+            crossed|=mate.intercepting && road<260. && RoadAt(r.war.units[1].p)>280.;
+            const auto& trap=r.s.mines[1];
+            if (!planted && trap.active)
+            {
+                CHECK(crossed && r.s.used==2 && RoadAt(trap.p)>road+25.);
+                planted=true;
+            }
+            if (planted && (!trap.active || road>RoadAt(trap.p)+6.)) break;
         }
-        if (planted && !trap.active) break;
+        CHECK(crossed && planted);
+        if (seed==1)
+            CHECK(!r.s.mines[1].active && r.match.mineStrike && (r.war.damage&TrackFault));
+        else
+            CHECK(r.s.mines[1].active && RoadAt(r.tank.hull.position)>RoadAt(r.s.mines[1].p)+6.);
     }
-    CHECK(crossed && planted && !r.s.mines[1].active && (r.war.damage&TrackFault));
 }
 
 void Run()
 {
+    RoadDiscipline();
+    EmptyGun();
+    FlankGun();
+    EmptyBattery();
     Concealment();
     PassBehindCover();
     BypassedGun();

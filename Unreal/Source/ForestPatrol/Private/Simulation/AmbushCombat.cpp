@@ -339,6 +339,7 @@ void Match::StepMines()
         tank.events.push_back({EventType::Blast,mine.p,MaxEnemies,0.,int(Burst::Mine)});
         if (!cleared)
         {
+            mineStrike=q.y>0. ? 1 : -1;
             war.damage|=TrackFault;
             war.wear.Record({q.x,std::copysign(TrackHalf,q.y),.26},ScarType::Track,false);
             war.health=std::max(0,war.health-33);
@@ -364,6 +365,7 @@ void Match::StepMines()
 
 void Match::Advance()
 {
+    mineStrike=0;
     if (!state.active || state.Finished()) return;
     if (state.ready>0)
     {

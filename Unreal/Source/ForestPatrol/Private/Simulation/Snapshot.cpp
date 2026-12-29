@@ -184,7 +184,8 @@ struct Packet
     void Skirmish(Ambush::Frame& frame,int& slot)
     {
         using namespace Ambush;
-        const int version=GroundTravel.legacyAmbush?Ambush::Frame::LegacyVersion:Ambush::Frame::Version;
+        const int version=GroundTravel.legacyAmbush?Ambush::Frame::LegacyVersion:
+            GroundTravel.timberGates?Ambush::Frame::TimberVersion:Ambush::Frame::Version;
         int format=version;
         Number(format);
         Number(slot,0,Capacity-1);

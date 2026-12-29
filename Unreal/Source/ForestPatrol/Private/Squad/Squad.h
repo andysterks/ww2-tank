@@ -8,7 +8,7 @@ namespace Patrol::Ambush
 {
 enum class Directive { Cover, FallBack, Automatic };
 enum class Duty { Moving, Watching, Flanking, Aiming, Reloading, Gun, Covering, Down };
-enum class Tactic { Advance, Face, Withdraw, Recover, Dismounted };
+enum class Tactic { Advance, Face, Withdraw, Recover, Dismounted, EngageGun };
 enum class ShotRequest { None, Aiming, Blocked, Fired };
 
 struct March
@@ -42,7 +42,8 @@ struct Teammate
     bool relocating=false, intercepting=false, prepareMine=false;
     bool ordered=false, gun=false, seen=false;
     Duty duty=Duty::Moving;
-    int GunIndex() const { return sector>SecondGate?1:0; }
+    int battery=0;
+    int GunIndex() const { return battery; }
 };
 
 // Last confirmed visual contact. An impact gives a bearing, never the
@@ -52,7 +53,7 @@ struct Sighting
     Vec point, velocity;
     double evidence=0.;
     int seen=-10000, acquired=-10000, fired=-10000, shots=0;
-    bool clear=false, identified=false, emplacement=false, moving=false, antiTank=false;
+    bool clear=false, identified=false, emplacement=false, moving=false, antiTank=false, clearBore=false;
 };
 
 struct Squad
@@ -66,7 +67,9 @@ struct Squad
     int FirstBot() const { return human<0 || TankSide()?0:1; }
     bool hold=false;
     std::array<Teammate,DefenderCount> defenders{};
-    std::array<Sighting,DefenderCount> contacts{};
+    // Indexed by Battle::units. Gun contacts persist independently of
+    // whoever happens to be at the breech. Crew slots remain unused.
+    std::array<Sighting,FirstGun+GunCount> contacts{};
     std::array<March,3> escape{};
     Tactic tactic=Tactic::Advance;
     ShotRequest request=ShotRequest::None;
@@ -81,7 +84,7 @@ struct Squad
     } smokeSearch;
     int mechanic=-1, safeAfter=0, heardUntil=-1, repairLoss=-1;
     bool escaping=false;
-    void Start(uint32_t seed,int station=-1);
+    void Start(uint32_t seed,int station=-1,uint32_t driverSeed=0);
     void Advance(const Input& input,const Orders& orders={});
     bool OrderDriver();
     double LookDirection() const { return scan; }
@@ -90,6 +93,10 @@ struct Squad
 
 private:
     Random dice{1};
+    // Driver knowledge is restricted to the road and the crew's own track damage.
+    static constexpr double LineLimit=.85;
+    double approachLine=0., returnLine=0., changeAt=0., struckAt=StartRoad-100., recoveryLine=0.;
+    double RoadLine(double road) const;
     int focusSince=0, backing=-1, reverseAgain=-1, attack=-10000;
     int searchUntil=-1, aimAgain=-1, burstEnd=-1, burstNext=-1;
     int stalled=0, reverseUntil=-1;

@@ -151,7 +151,7 @@ void FOverlay::AmbushChart() const
             TEXT("Your driver follows the road."):TEXT("Follow the yellow signs.")),U+23,Y-30,15,Ivory);
         Label(Squad?FString::Printf(TEXT("Emil    /    %s"),Names[int(R.feet[2].specialty)]):FString(Defense?TEXT("Move for 15 s before the race."):Crew?
             (Driver?TEXT("Your crew covers you."):Gunner?TEXT("Watch for crew marks."):TEXT("Mark targets for your gunner.")):
-            TEXT("Slow for the timber barriers.")),U+23,Y-4,14,Ivory);
+            TEXT("Watch for mines in the ruts.")),U+23,Y-4,14,Ivory);
         Label(Defense?TEXT("02    HOLD FOR 3 MIN"):TEXT("02    CROSS IN 3 MIN"),U+23,Y+52,12,Pale,false,true);
         Label(Defense?TEXT("Stop the crew, even on foot."):TEXT("Every survivor must cross."),U+23,Y+82,15,Ivory);
         Label(Squad?TEXT("15 s to deploy. Stay hidden."):Defense?TEXT("The guns stay where they are."):TEXT("Ride together or go on foot."),U+23,Y+108,14,Ivory);
@@ -221,6 +221,20 @@ void FOverlay::AmbushChart() const
     Ring(Goal.X,Goal.Y,FinishRadius*3.44,RedInk,3.);
     Rect(Goal.X-59.,Goal.Y+29.,118.,26.,Dark);
     Label(TEXT("CHECKPOINT"),Goal.X,Goal.Y+41.,12,Ivory,true,true);
+    // Collect the anchors first. Two gun crews can now start in the
+    // same clearing, with several nearby spawns and orders to label.
+    struct FMapTag
+    {
+        FVector2D Pin, Preferred, At;
+        const TCHAR* Text;
+        Color Fill;
+        double Half;
+    };
+    TArray<FMapTag,TInlineAllocator<10>> Tags;
+    const auto Tag=[&](FVector2D Pin,double DX,double DY,const TCHAR* Text,Color Fill,double Width) {
+        const FVector2D P=Pin+FVector2D(DX,DY);
+        Tags.Add(FMapTag{Pin,P,P,Text,Fill,Width*.5});
+    };
     if (Defense)
     {
         for (int i=0;i<GunCount;++i)
@@ -228,11 +242,11 @@ void FOverlay::AmbushChart() const
             const auto& Gun=Sim.War.units[FirstGun+i];
             if (!Gun.Up()) continue;
             const auto A=project(Gun.p);
-            const double Off=i==0?-77.:77.;
-            Line(A.X,A.Y,A.X+Off,A.Y+15.,RedInk,2.);
+            const auto Other=project(Sim.War.units[FirstGun+1-i].p);
+            double Off=A.X<Other.X?-99.:99.;
+            if (std::abs(A.X+Off-X)>388.) Off=-Off;
             Rect(A.X-6,A.Y-6,12,12,RedInk);
-            Rect(A.X+Off-36,A.Y+4,72,23,RedInk);
-            Label(TEXT("PAK 38"),A.X+Off,A.Y+15,11,Ivory,true,true);
+            Tag(A,Off,15.,TEXT("PAK 38"),RedInk,72.);
         }
         for (const auto& Item:R.mines) if (Item.active)
         {
@@ -246,8 +260,7 @@ void FOverlay::AmbushChart() const
             const auto A=project(Place);
             if (std::abs(A.X-X)>420. || std::abs(A.Y-Y)>218.) return;
             Ring(A.X,A.Y,9.,InkColor,3.);
-            Rect(A.X-42,A.Y-35,84.,21.,InkColor);
-            Label(Text,A.X,A.Y-25,10,Ivory,true,true);
+            Tag(A,0.,-25.,Text,InkColor,84.);
         };
         if (Defense && R.launcher.rounds) Icon(R.launcher.p,TEXT("LAUNCHER"),BlueInk);
         if (R.air.Spent() && (!R.air.Incoming(R.ticks) || Defense))
@@ -282,9 +295,7 @@ void FOverlay::AmbushChart() const
                 Ring(Post.X,Post.Y,7.,BlueInk,3.);
             }
             const auto At=Walking?Post:A;
-            const double By=At.Y<Y?At.Y+36.:At.Y-36.;
-            Rect(At.X-30.,By-11.,60.,22.,BlueInk);
-            Label(Person.Man()==1?TEXT("OTTO"):TEXT("EMIL"),At.X,By,11,Ivory,true,true);
+            Tag(At,0.,At.Y<Y?36.:-36.,Person.Man()==1?TEXT("OTTO"):TEXT("EMIL"),BlueInk,60.);
             continue;
         }
         if (Self && !Orders)
@@ -294,16 +305,52 @@ void FOverlay::AmbushChart() const
             Line(U,V,U+Look.x*25.,V+Look.y*25.,Cyan,3.);
         }
         const double dy=V<Y-190. || (V>=Y && V<Y+190.)?33.:-33.;
-        const TCHAR* Tag=Self?(Orders && Defense?TEXT("YOUR SPAWN"):TEXT("YOU")):Orders?TEXT("SPAWN"):TEXT("ALLY");
-        Line(U,V+dy*.25,U,V+dy,BlueInk,2.);
-        const double width=Self && Orders && Defense?104.:60.;
-        Rect(U-width*.5,V+dy-11,width,22,Self?BlueInk:Dark);
-        Label(Tag,U,V+dy,11,Ivory,true,true);
+        const TCHAR* Name=Self?(Orders && Defense?TEXT("YOUR SPAWN"):TEXT("YOU")):Orders?TEXT("SPAWN"):TEXT("ALLY");
+        Tag(FVector2D(U,V),0.,dy,Name,Self?BlueInk:Dark,Self && Orders && Defense?104.:60.);
     }
     if (!Defense && Me.OnFoot() && Sim.War.health)
     {
         const auto Hull=project(Sim.Tank.hull.position);
         if (std::abs(Hull.X-X)<409. && std::abs(Hull.Y-Y)<212.) Rect(Hull.X-7,Hull.Y-5,14,10,BlueInk);
+    }
+    // Search near each preferred position. Reserve the checkpoint, all
+    // pins and earlier labels. Draw the lines first so text stays legible.
+    const auto Origin=project(Route(StartRoad));
+    for (int i=0;i<Tags.Num();++i)
+    {
+        auto& Item=Tags[i];
+        const double Half=Item.Half;
+        double Best=1.e9;
+        for (double Row:{0.,-30.,30.,-60.,60.,-90.,90.,-120.,120.})
+            for (double Column:{0.,-1.,1.,-2.,2.})
+            {
+                const double U=Clamp(Item.Preferred.X+Column*(Half+46.),X-421.+Half,X+421.-Half);
+                const double V=Clamp(Item.Preferred.Y+Row,Y-225.,Y+215.);
+                const double Cost=Square(U-Item.Preferred.X)+Square(V-Item.Preferred.Y);
+                if (Cost>=Best) continue;
+                if (std::abs(U-Goal.X)<Half+64. && std::abs(V-Goal.Y-41.)<29.) continue;
+                if (std::abs(U-Goal.X)<Half+32. && std::abs(V-Goal.Y)<43.) continue;
+                if (!Defense && std::abs(U-Origin.X)<Half+31. && std::abs(V-Origin.Y-32.)<24.) continue;
+                bool Free=true;
+                for (int k=0;k<Tags.Num();++k)
+                {
+                    const auto& Other=Tags[k];
+                    if ((std::abs(U-Other.Pin.X)<Half+12. && std::abs(V-Other.Pin.Y)<24.) ||
+                        (k<i && std::abs(U-Other.At.X)<Half+Other.Half+6. && std::abs(V-Other.At.Y)<28.))
+                    {
+                        Free=false;
+                        break;
+                    }
+                }
+                if (Free) { Item.At=FVector2D(U,V); Best=Cost; }
+            }
+        const auto Start=Item.Pin+(Item.At-Item.Pin).GetSafeNormal()*7.;
+        Line(Start.X,Start.Y,Item.At.X,Item.At.Y,Item.Fill,2.);
+    }
+    for (const auto& Item:Tags)
+    {
+        Rect(Item.At.X-Item.Half,Item.At.Y-11.,Item.Half*2.,22.,Item.Fill);
+        Label(Item.Text,Item.At.X,Item.At.Y,11,Ivory,true,true);
     }
     Label(Defense?TEXT("Red squares   Pak 38       /       Dashes   Forest trail       /       Blue   Your position"):
         TEXT("Arrows   Sherman route       /       Dashes   Forest trail       /       Red circle   Checkpoint"),X,Y+271,14,Ivory,true);

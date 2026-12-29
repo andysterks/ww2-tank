@@ -148,6 +148,9 @@ void Briefings()
     r.game.Command(1,s.revision,Action::FireFoot);
     r.game.Command(0,s.revision,Action::Dismount);
     r.game.Command(4,s.revision,Action::Hatch);
+    // Step towards the road, away from the randomly oriented carriage.
+    const Vec away=r.war.units[1].p-r.war.units[FirstGun+1].p;
+    motion.yaw=std::atan2(away.y,away.x);
     for (int i=0;i<130;++i)
     {
         r.game.Sample(0,s.revision,go);
@@ -645,21 +648,38 @@ void LightGun()
 void Emplacements()
 {
     Run r(6);
-    for (int i=0;i<1024;++i)
+    std::array<std::array<bool,GunSites.size()>,GunSites.size()> drawn{};
+    bool adjacent=false;
+    for (int i=0;i<4096;++i)
     {
         r.game.Restart(true);
         bool clear=true;
+        int previous=-1;
         for (int j=0;j<GunCount;++j)
         {
             const auto& soldier=r.war.units[j];
             const auto& gun=r.war.units[FirstGun+j];
-            CHECK(gun.kind==Unit::Pak38 && gun.road>=(j?285.:67.) && gun.road<=(j?328.:108.));
+            int site=-1;
+            for (int k=0;k<int(GunSites.size());++k)
+                if (std::abs(gun.road-GunSites[k].road)<=GunSiteSpread) site=k;
+            CHECK(gun.kind==Unit::Pak38 && site>previous);
+            if (j && previous>=0 && site>=0)
+            {
+                drawn[previous][site]=true;
+                const auto gap=(gun.p-r.war.units[FirstGun].p).Length();
+                CHECK(gap>=7.);
+                adjacent|=gap<14.;
+            }
+            previous=site;
             const Vec behind=gun.p-Direction(gun.aim)*1.38+Direction(gun.aim).Right()*.63;
             const bool spawn=ClearGround(r.world,soldier.p,.233) && r.s.NearGun(r.war,j)==j &&
                              !r.world.Trace(soldier.p+Vec{0,0,1.1},gun.Breech()).hit;
             const bool leave=ClearGround(r.world,behind,.233);
+            const Vec aim=Route(gun.road-29.)+Vec{0,0,1.39};
+            const auto shot=r.war.Trace(r.world,gun.Breech(),aim,{},false,FirstGun+j);
             const bool sight=ClearGround(r.world,gun.p,1.25) &&
-                             !r.world.Trace(gun.Breech(),Route(gun.road-29.)+Vec{0,0,1.39}).hit;
+                             !r.world.Trace(gun.Breech(),aim).hit && shot.actor<FirstGun &&
+                             Art::FoliageView(r.world,gun.Breech(),aim)>=.35;
             if (!spawn || !leave || !sight)
                 std::printf("Battery %d at %.3f m, seed %u: spawn %d, exit %d, sight %d\n",
                     j,gun.road,r.s.seed,spawn,leave,sight);
@@ -682,6 +702,11 @@ void Emplacements()
             Walk(r.world,r.war,r.tank,person,walker,stepAside,Step);
         CHECK(walker.travel>.14);
     }
+    CHECK(adjacent);
+    for (int i=0;i<int(GunSites.size());++i)
+        for (int j=i+1;j<int(GunSites.size());++j) CHECK(drawn[i][j]);
+    for (int metre=150;metre<220;++metre)
+        CHECK((Lane(metre)-Route(metre)).Length()<.001 && ClearGround(r.world,Lane(metre),1.5));
 }
 
 void RouteTest()
@@ -794,7 +819,7 @@ void PracticeRun()
     // Practice starts with the same sight picture but a different angle
     // on the hull for each layout. Exercise both outcomes of a first hit.
     bool tookCover=false, remainedOutside=false;
-    for (int layout=1;layout<=12;++layout)
+    for (int layout=1;layout<=48;++layout)
     {
         drill.Start(layout);
         drill.hold=true;

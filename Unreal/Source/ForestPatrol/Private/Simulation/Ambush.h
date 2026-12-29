@@ -12,6 +12,15 @@ constexpr int FirstGun=Capacity, ExitSeat=3;
 static_assert(FirstGun+GunCount<=MaxEnemies);
 constexpr double StartRoad=-26., FinishRoad=396., FinishRadius=8.25;
 constexpr double TrailX=86., FirstGate=176., SecondGate=196.;
+// Each turnout has a surveyed fallback location. Both guns draw from the
+// same list and can occupy neighbouring turnouts on either leg of the route.
+struct GunSite { double road, shoulder; };
+inline constexpr std::array<GunSite,15> GunSites={{
+    {65.,-4.75}, {78.,4.55}, {102.,-4.75}, {132.,-4.35}, {158.,-4.75},
+    {184.,4.45}, {201.,-4.65}, {218.,-4.65}, {237.,-4.35}, {248.,-4.65},
+    {272.,4.85}, {296.,4.55}, {319.,-4.65}, {341.,4.55}, {364.,4.35}
+}};
+constexpr double GunSiteSpread=4.5;
 constexpr double ChangeSeconds=1.8, ClearSeconds=5.4, PlantSeconds=2.65;
 constexpr double BailSeconds=DoorSeconds, ClimbSeconds=1.18, GrabSpeed=1.2;
 constexpr double MountFieldGun=1.3, LeaveFieldGun=.95, RocketLoad=6., RifleLoad=3.15;
@@ -239,6 +248,9 @@ struct Match
     State state;
     std::array<Control,Capacity> controls{};
     Random dice{1};
+    // Physical feedback for this step only. No signal from unexploded mines
+    // or mines destroyed by gunfire. Negative is the left track.
+    int mineStrike=0;
     Match(Field& world,Sherman& vehicle,Battle& battle) : land(world),tank(vehicle),war(battle) {}
     void Init(uint32_t seed);
     int Join();
@@ -273,7 +285,7 @@ private:
 // and timed infantry state followed by the existing vehicle/impact data.
 struct Frame
 {
-    static constexpr int Version=5, LegacyVersion=4, Limit=2560;
+    static constexpr int Version=6, TimberVersion=5, LegacyVersion=4, Limit=2560;
     State state;
     Snapshot scene;
     std::vector<uint8_t> Encode(int slot) const;

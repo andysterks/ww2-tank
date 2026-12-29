@@ -12,10 +12,10 @@ struct Scenario
     Match match{land,tank,war};
     Squad squad{match};
     State& s=match.state;
-    explicit Scenario(int seed=11,bool forest=false,int station=-1)
+    explicit Scenario(int seed=11,bool forest=false,int station=-1,uint32_t driverSeed=0)
     {
         if (forest) land.Generate();
-        squad.Start(seed,station);
+        squad.Start(seed,station,driverSeed);
         CHECK(s.Valid(squad.human) && s.Briefing() && s.people[squad.human].role==(station<0?3:station));
         CHECK(s.Count(true)==3 && s.Count(false)==3);
     }
@@ -26,6 +26,7 @@ struct Scenario
     void ClearRoad()
     {
         for (int role=3;role<Capacity;++role) match.Kill(s.AtRole(role));
+        for (int g=0;g<GunCount;++g) war.units[FirstGun+g].hp=0;
         s.ready=1;
         squad.Advance({});
         CHECK(s.Fighting());
@@ -34,6 +35,7 @@ struct Scenario
     {
         match.Kill(s.AtRole(4));
         match.Kill(s.AtRole(5));
+        for (int g=0;g<GunCount;++g) war.units[FirstGun+g].hp=0;
         s.ready=1;
         squad.Advance({});
         CHECK(s.Fighting());
@@ -50,6 +52,10 @@ void Vision()
 {
     Scenario view;
     view.Alone();
+    // Test losing and reacquiring the same living contact without a
+    // machine-gun burst ending the observation early.
+    view.war.bow.rounds=view.war.bow.spare=0;
+    view.war.coax.rounds=view.war.coax.spare=0;
     auto& bot=view.squad;
     auto& enemy=view.war.units[0];
     const Vec origin=view.tank.hull.position;

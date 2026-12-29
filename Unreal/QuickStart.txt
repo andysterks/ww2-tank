@@ -27,6 +27,9 @@ SHERMAN
                 X cancels. O opens the hatch. E mounts the .50 cal.
                 Hold LMB to fire bursts. J marks while on the gun.
 Gunner or commander can press F1 to stop or resume the AI driver.
+The driver varies the line through the bend. Hidden mines stay hidden.
+The crew treats any spotted Pak 38 as a threat, even if it looks empty.
+As gunner, watch for the mark. The driver pauses so you can take the shot.
 If you climb out, they wait for you. Surviving crew must all finish.
 If you take the wheel while the driver fixes a track, wait until the
 boarding countdown ends. He'll climb into a free seat.
@@ -42,6 +45,7 @@ DEFEND WITH OTTO AND EMIL
 6   Scout       MP 40, binoculars and one Stuka strike per round.
 The other two soldiers take the remaining jobs. Press X near a fallen
 launcher to pick it up with its remaining rockets. Anyone can man a Pak.
+Two fixed Pak 38s draw from 15 sites. Both can be on the same stretch.
 
 The launcher slows you down even with your rifle out. Each shot lightens
 your load. Crouch, take a breath after sprinting and hold Shift briefly

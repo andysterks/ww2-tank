@@ -23,7 +23,7 @@ void FPatrolRuntime::StartPractice(bool Repeat,bool NextRole,bool WithSquad,int 
         Drill->seed=Seed;
         Drill->crewRole=Role;
         Bots=MakeUnique<Ambush::Squad>(Drill->match);
-        Bots->Start(Seed,Role);
+        Bots->Start(Seed,Role,AmbushChecking?0u:FPlatformTime::Cycles());
         Slot=Bots->human;
     }
     else Drill->Start(Seed,Role);

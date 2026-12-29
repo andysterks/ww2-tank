@@ -55,6 +55,7 @@ ROOM(init) uint32_t init(int mode,uint32_t seed,int previousLayout)
     // different dates, so keep the older road and movement together.
     GroundTravel=previousLayout ? TravelRules{0.,3.24,5.16,1.92,.87,14.,14.,14.} : TravelRules{};
     GroundTravel.legacyAmbush=mode==1;
+    GroundTravel.timberGates=mode==1 || mode==2;
     land.Generate();
     ambush=mode!=0;
     if (ambush) match.Init(seed);

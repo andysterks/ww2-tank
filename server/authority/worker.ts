@@ -32,7 +32,7 @@ interface Room {
   sim: Simulation
   layout: number
   // The creator selects one ruleset per room. Patrol has no Ambush capability.
-  ambush: 0 | 39 | 41
+  ambush: 0 | 39 | 41 | 43
   code: string
   slots: number[]
   advanced: number
@@ -129,11 +129,11 @@ export function serveRooms(bytes: Uint8Array<ArrayBuffer>) {
     if (data[0] !== hello || (!extended && data.length !== 6 && data.length !== 14))
       return reject(id, invalid)
     if (extended && data[6] === 33) return reject(id, mismatch)
-    // 38/39 are the previous Ambush handshake. 40/41 add the shared
-    // plume and the new footwork, stamina, sight drift and reload timers.
+    // 38/39 and 40/41 retain their original road, gun sites and combat.
+    // 42/43 use the open bend and the new shared pool of PaK sites.
     const capability = extended ? data[6] : 0
-    const create = capability === 39 || capability === 41
-    if (extended && ![32, 38, 40].includes(capability) && !(create && data.length === 7))
+    const create = capability === 39 || capability === 41 || capability === 43
+    if (extended && ![32, 38, 40, 42].includes(capability) && !(create && data.length === 7))
       return reject(id, invalid)
     const view = new DataView(data.buffer, data.byteOffset, data.length)
     const requested = view.getUint32(2, true)
@@ -158,9 +158,9 @@ export function serveRooms(bytes: Uint8Array<ArrayBuffer>) {
         code = Array.from(randomBytes(8), (n) => alphabet[n & 31]).join('')
       } while (rooms.has(code))
       const sim = load(module)
-      const ambush = capability === 41 ? 41 : capability === 39 ? 39 : 0
+      const ambush = create ? capability : 0
       const roomLayout = sim.init(
-        ambush === 41 ? 2 : ambush === 39 ? 1 : 0,
+        ambush === 43 ? 3 : ambush === 41 ? 2 : ambush === 39 ? 1 : 0,
         randomBytes(4).readUInt32LE(),
         Number(requested === previousLayout)
       )

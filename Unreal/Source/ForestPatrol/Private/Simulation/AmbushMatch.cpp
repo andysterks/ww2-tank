@@ -196,6 +196,17 @@ void Match::Arrange()
         });
         return free;
     };
+    // Draw without replacement, then number the guns in driving order.
+    // The approach and return legs are equally available to both draws.
+    int first=0, second=1;
+    if (!GroundTravel.timberGates)
+    {
+        const int count=int(GunSites.size());
+        first=int(dice.Unit()*count);
+        second=int(dice.Unit()*(count-1));
+        if (second>=first) ++second;
+        if (first>second) std::swap(first,second);
+    }
     // Both batteries must have a clear lane to a reachable bend, a safe
     // approach on foot and enough room at the side for the tank to pass.
     for (int g=0;g<GunCount;++g)
@@ -204,11 +215,14 @@ void Match::Arrange()
         gun.kind=Unit::Pak38;
         gun.hp=Stats(gun.kind).hp;
         gun.members=0;
-        gun.road=g ? 303. : 83.;
-        gun.p=Route(gun.road,g ? 4.45 : -4.4);
+        const auto site=GroundTravel.timberGates ? (g?GunSite{303.,4.45}:GunSite{83.,-4.4}) :
+            GunSites[g?second:first];
+        gun.road=site.road;
+        gun.p=Route(site.road,site.shoulder);
         for (int n=0;n<512;++n)
         {
-            const double road=g ? dice.Range(285.,328.) : dice.Range(67.,108.);
+            const double road=GroundTravel.timberGates ? (g?dice.Range(285.,328.):dice.Range(67.,108.)) :
+                site.road+dice.Range(-GunSiteSpread,GunSiteSpread);
             const Vec p=Route(road,(dice.Unit()>.5 ? -1. : 1.)*dice.Range(4.04,5.18));
             if (std::abs(p.x-TrailX)<2.88) continue;
             if (!ClearGround(land,p,1.53) || !openView(p)) continue;
@@ -221,6 +235,14 @@ void Match::Arrange()
             const Vec target=Route(road-29.)+Vec{0,0,1.39};
             const Vec delta=p-target;
             if (std::abs(delta.z)>5. || land.Trace(p+Vec{0,0,.94},target).hit) continue;
+            if (g && !GroundTravel.timberGates)
+            {
+                // The first carriage must not block the second gun's fire
+                // lane or overlap its mount and dismount area.
+                const Vec other=war.units[FirstGun].p;
+                const double along=Clamp((other-target).Dot(delta)/delta.Dot(delta));
+                if ((p-other).FlatSq()<Square(7.) || (target+delta*along-other).FlatSq()<Square(1.45)) continue;
+            }
             const Vec dir=Direction(std::atan2(delta.y,delta.x));
             // Use the exact dismount position. Keep the optical path clear
             // of low branches as well as checking the actual shell sweep.
@@ -254,6 +276,14 @@ void Match::Arrange()
         {
             const Vec p=i==2 ? Route(road+dice.Range(-6.,6.),dice.Range(2.63,4.77)) :
                 gun.p-Direction(gun.aim)*dice.Range(.83,1.58)+inward*dice.Range(1.49,2.14);
+            if (i!=2 && !GroundTravel.timberGates)
+            {
+                // Give the operator room to step back from the wheels,
+                // including when the barrel points across the bend.
+                const Vec axis=Direction(gun.aim), offset=p-gun.p;
+                if ((std::abs(offset.Dot(axis))<1.34 && std::abs(offset.Dot(axis.Right()))<1.54) ||
+                    !ClearGround(land,p-axis*.66,.32) || offset.FlatSq()>Square(3.05)) continue;
+            }
             if (ClearGround(land,p,.36) && openView(p) &&
                 (i==2 || !land.Trace(Surface(p.x,p.y)+Vec{0,0,1.1},gun.Breech()).hit))
             { e.p=Surface(p.x,p.y); break; }
@@ -268,6 +298,7 @@ void Match::Arrange()
 
 void Match::Restart(bool launch)
 {
+    mineStrike=0;
     const State old=state;
     state={};
     state.host=old.host;

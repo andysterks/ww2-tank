@@ -152,9 +152,9 @@ test('one life Ambush over real private rooms', { timeout: 94000 }, async (t) =>
   })
   await once(app.stdout, 'data', { signal: AbortSignal.timeout(7000) })
   const health = await fetch('http://127.0.0.1:' + port + '/healthz').then((r) => r.json())
-  assert.equal(health.ambush, 5)
-  const open = async (code = '', legacy = false, reject = 0, layout = 4036440004, version = 5) => {
-    const creator = version === 5 ? 41 : 39
+  assert.equal(health.ambush, 6)
+  const open = async (code = '', legacy = false, reject = 0, layout = 4036440004, version = 6) => {
+    const creator = version === 6 ? 43 : version === 5 ? 41 : 39
     const socket = new WebSocket('ws://127.0.0.1:' + port + '/patrol', {
       headers: { 'X-Forest-Patrol': 'windows' },
     })
@@ -221,7 +221,14 @@ test('one life Ambush over real private rooms', { timeout: 94000 }, async (t) =>
   await open(oldBuild.code, false, 1)
   await companion.quit()
   await oldBuild.quit()
+  const timber = await open('', false, 0, undefined, 5)
+  const partner = await open(timber.code, false, 0, undefined, 5)
+  await open(timber.code, false, 1)
+  await open(timber.code, false, 1, undefined, 4)
+  await partner.quit()
+  await timber.quit()
   const a = await open()
+  await open(a.code, false, 1, undefined, 5)
   await open(a.code, false, 1, undefined, 4)
   await open(a.code, false, 1, previous)
   a.act('start')

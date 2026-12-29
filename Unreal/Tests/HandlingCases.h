@@ -220,7 +220,8 @@ void HoldPosition()
 
 void FollowUp()
 {
-    SquadChecks::Scenario r(3,true,-2);
+    // This layout offers a second clear shot after the covered reload.
+    SquadChecks::Scenario r(13,true,-2);
     r.squad.SkipBriefing();
     const auto& mate=r.squad.defenders[1];
     const auto& man=r.war.units[1];

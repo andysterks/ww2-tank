@@ -20,6 +20,10 @@ Every crew station shows remaining hull strength as a percentage and points out 
 
 A crew without a spotter can still feel which plate took a hit. The gunner checks that sector and the driver tries to reverse while angling the front armor toward it, if the road allows. A visible launcher or field gun takes priority over rifle fire. A shot from cover can draw attention, but the crew needs a clear view to pick a target. When the siren starts, the computer driver tries to get moving. An exposed commander who sees the aircraft can call out its approach. The crew does not know the impact point in advance.
 
+The computer driver chooses a line before deployment and can change it on a retry of the same layout. The crew cannot see hidden mine positions. After a mine breaks a track, the driver tries a different line once repairs are complete.
+
+A visible Pak 38 is a threat even when nobody is behind it. The driver eases forward for a clear shot, brakes and angles the hull where there is room. The computer gunner fires HE and the driver resumes once the gun is destroyed. If you are the gunner, watch for the crew mark and press **G** to align. The driver gives you a short pause to fire. A dive warning or an urgent run to the checkpoint can take priority. When you drive, you keep control of the Sherman.
+
 If a track breaks, cover the crew member who goes out to fix it. The computer crew listens for nearby movement and waits after losing a repairer. If only one computer crew member remains in an immobilized Sherman, he heads for the flags on foot. If you take the wheel during a repair, hold still so the mechanic can climb back in. To fix the track yourself, climb out and hold **T** beside the damaged track.
 
 **F5** retries the same layout and **F6** gives you a new one. Both keep your original role. If you die, press **V** to follow another survivor and **Space** to switch between normal and 4× playback.
@@ -38,9 +42,9 @@ As scout, press **B** to raise your binoculars. Left click to share a sighting f
 
 A direct strike that destroys the Sherman tears through the deck and the adjacent turret armor. Look for peeled steel and fire inside the hull. A surviving Sherman can show scorch marks and a buckled mudguard. A later rocket kill leaves that deck intact. The wheels follow the ground under each track, so a centred blast drops the hull and a glancing hit can leave one track on the rim. If the match ends on impact, the server records the resting position and the client finishes the fall while the result banner is up.
 
-If you play scout, Emil is the engineer. If you play anti-tank, Otto is the engineer. During deployment, the computer engineer tries to plant one mine near the first gun before moving on. Look for **ENG · MINING** on the squad panel and a small red ring on the **N** map. An early cover order can interrupt that plan. Choose engineer yourself to decide where all three mines go.
+If you play scout, Emil is the engineer. If you play anti-tank, Otto is the engineer. During deployment, the computer engineer tries to plant one mine along the approach before moving on. Look for **ENG · MINING** on the squad panel and a small red ring on the **N** map. An early cover order can interrupt that plan. Choose engineer yourself to decide where all three mines go.
 
-Any defender can man a Pak 38. Press **N** to check your teammates' positions and planned destinations. **Enter** skips the briefing and preserves the 15-second deployment and full three-minute race.
+Each layout draws two different Pak 38 sites from 15 along the route. The exact position and side of the road vary where the terrain allows. The guns can be close together and stay fixed for the round. Any defender can man a Pak 38. Press **N** to check your teammates' positions and planned destinations. **Enter** skips the briefing and preserves the 15-second deployment and full three-minute race.
 
 | Key | Squad order |
 | --- | --- |
@@ -84,7 +88,7 @@ To try a crew drill, press **F7** or select **Training → Repair practice** at 
 1. Choose **Ambush → Create Ambush**. Press **C** to copy the private room code. Friends choose **Join crew**, paste it with **Ctrl + V** and press **Enter**.
 2. In the lobby, click a position or choose **1–3** for the Sherman and **4–6** for infantry. One to three people may join each side. The first two arrivals are assigned to opposite teams.
 3. The host selects **Start Ambush**. Both teams have 30 seconds to read separate maps. Defenders see their spawns and two randomly placed guns, which stay fixed throughout the round. The crew sees the route to the flags. Neither team sees the other side's starting positions.
-4. Defenders get 15 seconds to move, man a gun or plant mines while the crew waits. Weapons unlock when the full three-minute race starts. Follow the yellow road signs and slow down at the log barriers. Defenders can take the forest path to cut across the bend. Press **N** for the map.
+4. Defenders get 15 seconds to move, man a gun or plant mines while the crew waits. Weapons unlock when the full three-minute race starts. Follow the yellow signs through the open bend. Defenders can take the forest path to cut across the bend. Press **N** for the map.
 
 Everyone plays in first person with one life. **Every living crew member must reach the checkpoint.** Riding through in the Sherman counts. If the tank blows up, everyone still inside dies. Survivors who already got out can finish on foot. Defenders win when the last crew member dies or time runs out. Armed mines remain after the last defender falls. There are no computer players in an online Ambush.
 

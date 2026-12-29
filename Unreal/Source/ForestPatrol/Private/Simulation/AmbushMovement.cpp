@@ -18,9 +18,14 @@ void AddBarricades(Field& world)
         // Small roadside clearings give each random emplacement a usable
         // sight line without making its presence obvious on the crew map.
         if (prop.Tree() || prop.kind==Kind::Bush || prop.kind==Kind::Rock)
+        {
             for (double turnout:{71.,87.,103.,290.,306.,323.})
                 if (std::abs(s-turnout)<6. && (prop.base-Route(s)).FlatSq()<Square(8.32+prop.radius))
                     prop.footpath=true;
+            // Leave the same opening even when the bend gun wasn't drawn.
+            if (!GroundTravel.timberGates && s>142. && s<164. &&
+                (prop.base-Route(s)).FlatSq()<Square(8.32+prop.radius)) prop.footpath=true;
+        }
     }
     auto logs=[&](Vec p,double bearing,double scale) {
         auto& prop=world.objects[world.Add(Kind::Logs,p.x,p.y,bearing,scale)];
@@ -30,6 +35,8 @@ void AddBarricades(Field& world)
     {
         // A pedestrian gap cut through the log stack is too tight for tracks.
         logs({TrailX+sign*3.05,46.+Bend(TrailX)},.02*sign,1.);
+        // Older clients still draw the alternating stacks across the bend.
+        if (!GroundTravel.timberGates) continue;
         const double s=sign<0.?FirstGate:SecondGate;
         const double across=RouteHeading(s)+Pi*.5;
         for (double d:{1.52,5.11,8.7,-7.45})
@@ -51,8 +58,8 @@ void AddBarricades(Field& world)
 
 Vec Lane(double road)
 {
-    // A single left-right chicane. The tight entry and exit make the driver
-    // turn and brake without imposing an arbitrary speed limit on the road.
+    if (!GroundTravel.timberGates) return Route(road);
+    // Follow the gaps on the old map only.
     const double offset=2.84*(Smooth(FirstGate-19.,FirstGate-2.,road)
         -2.*Smooth(FirstGate+1.,SecondGate-1.,road)+Smooth(SecondGate+2.,SecondGate+19.,road));
     const Vec p=Route(road)+Direction(RouteHeading(road)).Right()*offset;

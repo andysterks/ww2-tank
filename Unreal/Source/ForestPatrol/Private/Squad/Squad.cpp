@@ -8,8 +8,25 @@ double Squad::Visibility(Vec from,Vec to) const
     return match.state.SmokeView(from,to)*Art::FoliageView(match.land,from,to);
 }
 
-void Squad::Start(uint32_t seed,int station)
+void Squad::Start(uint32_t seed,int station,uint32_t driverSeed)
 {
+    // Pick a path before generating either team. Use an independent stream
+    // so a retry can keep the same layout without repeating the same ruts.
+    Random driver{0x718af601u^(driverSeed?driverSeed:seed)};
+    if (!driver.seed) driver.seed=1;
+    // Mix consecutive layout numbers in deterministic headless games.
+    for (int i=0;i<8;++i) driver.Unit();
+    // Favour the edges of the worn wheel paths a little. Every line
+    // including the middle remains possible and nothing is scanned.
+    const auto chooseLine=[&] {
+        const double x=driver.Range(-1.,1.);
+        return x*LineLimit+.36*x*(1.-x*x);
+    };
+    approachLine=chooseLine();
+    returnLine=chooseLine();
+    changeAt=driver.Range(120.,242.);
+    struckAt=StartRoad-100.;
+    recoveryLine=0.;
     match.Init(seed);
     smokeSearch={};
     reportedRoad=StartRoad;
@@ -26,23 +43,24 @@ void Squad::Start(uint32_t seed,int station)
     match.Assign(1,duty==Specialty::AntiTank?Specialty::Engineer:Specialty::AntiTank);
     match.Assign(2,duty==Specialty::Scout?Specialty::Engineer:Specialty::Scout);
     dice.seed=s.seed^0x6d467441u;
-    // The first defender starts by the near gun. The other two are
-    // a short run from the trail.
+    // The first defender can operate the nearer gun. Even when both
+    // guns are at the finish, the rest of the squad covers the approach.
     const double first=match.war.units[FirstGun].road;
+    const double rally=first<=110.?first:dice.Range(71.,105.);
     for (int i=1;i<DefenderCount;++i)
     {
         auto& man=match.war.units[i];
         for (int n=0;n<42;++n)
         {
-            const Vec p=Route(first+6.*i+dice.Range(-1.9,1.9),dice.Range(1.65,4.4)*(i==1 ? -1. : 1.));
+            const Vec p=Route(rally+6.*i+dice.Range(-1.9,1.9),dice.Range(1.65,4.4)*(i==1 ? -1. : 1.));
             if (!ClearGround(match.land,p,.54)) continue;
             man.p=p;
             break;
         }
-        man.yaw=man.aim=s.feet[i].yaw=Wrap(RouteHeading(first)+Pi);
+        man.yaw=man.aim=s.feet[i].yaw=Wrap(RouteHeading(rally)+Pi);
         man.elevation=s.feet[i].pitch=0.;
     }
-    Plan(1,std::max(first+27.,dice.Range(116.,135.)));
+    Plan(1,std::max(rally+27.,dice.Range(116.,135.)));
     Plan(2,match.war.units[FirstGun+1].road,true);
     if (FirstBot()==0) Plan(0,first,true);
     for (int id=FirstBot();id<DefenderCount;++id)
@@ -50,13 +68,13 @@ void Squad::Start(uint32_t seed,int station)
         auto& mate=defenders[id];
         if (s.feet[id].specialty==Specialty::Engineer)
         {
-            const double road=first+(id==0?-6.:id==1?16.:19.);
+            const double road=id==0?first-6.:rally+(id==1?16.:19.);
             mate.trap=Route(road,(id==1?-1.:1.)*TrackHalf);
             mate.plantUntil=215;
         }
         // A scout needs a line of sight long before the far gun. Watch
         // the approach from cover, then retire to that emplacement.
-        if (s.feet[id].specialty==Specialty::Scout) Plan(id,first-17.);
+        if (s.feet[id].specialty==Specialty::Scout) Plan(id,rally-17.);
     }
 }
 
@@ -107,6 +125,16 @@ void Squad::Advance(const Input& input,const Orders& orders)
     std::vector<Event> commands;
     if (!events.empty()) commands.swap(events);
     match.Advance();
+    if (match.mineStrike)
+    {
+        // A real blast gives us the struck side and our own position.
+        // Leave that rut after repair, staying on the road if near an edge.
+        const Vec p=match.tank.hull.position;
+        struckAt=RoadAt(p);
+        const double across=(p-Lane(struckAt)).Dot(Direction(RouteHeading(struckAt)).Right());
+        recoveryLine=Clamp(across-match.mineStrike*.92,-LineLimit,LineLimit);
+        if (std::abs(across-recoveryLine)<.48) recoveryLine=0.;
+    }
     if (!commands.empty()) events.insert(events.begin(),commands.begin(),commands.end());
     for (const auto& e:events)
     {

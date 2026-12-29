@@ -13,7 +13,7 @@ The Windows development machine builds the licensed Unreal game and signs its ma
 
 ```powershell
 $folder = (Resolve-Path Unreal/Builds/Phase4).Path
-$version = '0.9.6'
+$version = '0.9.7'
 ./Unreal/Build.ps1 Zip -Archive $folder
 ./Unreal/Launcher/Release.ps1 Build -Archive $folder
 ./Unreal/Launcher/Release.ps1 Sign -Version $version -Archive $folder

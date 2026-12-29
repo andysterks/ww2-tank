@@ -57,7 +57,7 @@ void Squad::Intercept(int id,double road)
     mate.ordered=false;
     mate.plantUntil=mate.radioUntil=mate.shelter=-1;
     const bool gunReady=SecondGunFree(id,road);
-    // Skip the long S-bend. The navigation grid routes the soldier across
+    // Skip the long bend. The navigation grid routes the soldier across
     // the woods to the return lane instead of chasing the tracks up the road.
     const double returnLane=246.+Pi*46.-TrailX;
     // A straggler on the return leg can lose the engine in the distance.

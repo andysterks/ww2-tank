@@ -32,15 +32,28 @@ bool Run(int seed,int role)
     if (s.feet[1].specialty!=Specialty::AntiTank || !s.Deploying()) return false;
     int shots=0, hits=0, seen=0, first=-1, second=-1, third=-1, guns=0;
     int clouds=0, bursts=0, lastCloud=-1, lastBurst=-1;
+    int mineHits=0, tracked=-1, wrecked=-1;
+    int pakKills=0, unusedKills=0, brakeTicks=0;
+    std::array<bool,GunCount> staffed{};
     for (int i=0;!s.Finished() && i<=RoundTicks+DeployTicks;++i)
     {
         squad.Advance({});
+        for (int g=0;g<GunCount;++g) staffed[g]=staffed[g] || s.Gunner(g)>=0;
+        if (squad.tactic==Tactic::EngageGun) ++brakeTicks;
+        if (match.mineStrike) ++mineHits;
+        if (tracked<0 && (battle.damage&TrackFault)) tracked=s.ticks;
+        if (wrecked<0 && !battle.health) wrecked=int(std::round(RoadAt(tank.hull.position)-StartRoad));
         const auto& clue=squad.smokeSearch;
         if (clue.fired>lastCloud) { ++clouds; lastCloud=clue.fired; }
         if (clue.burst>lastBurst) { ++bursts; lastBurst=clue.burst; }
         for (const auto& e:tank.events)
         {
             if (e.type==EventType::EnemyShot && e.index>=FirstGun) ++guns;
+            if (e.type==EventType::Destroyed && e.index>=FirstGun && e.index<FirstGun+GunCount)
+            {
+                ++pakKills;
+                if (!staffed[e.index-FirstGun]) ++unusedKills;
+            }
             if (e.index<0 || e.index>=DefenderCount) continue;
             if (e.type==EventType::EnemyShot)
             {
@@ -57,8 +70,10 @@ bool Run(int seed,int role)
     }
     if (!s.Finished() || shots>RocketCount || hits>shots) return false;
     const char* idle=role==Squad::AllComputer?"none":role==2?"commander":role==-2?"engineer":"scout";
-    std::printf("%d,%s,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d\n", seed,idle,int(s.result),
+    std::printf("%d,%s,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,", seed,idle,int(s.result),
         s.ticks,battle.health,shots,hits,first,second,third,seen,int(battle.units[1].Up()),guns,int(world.crater.active),clouds,bursts);
+    std::printf("%d,%d,%d,%.2f,%.2f,%d,%d,%d\n",mineHits,tracked,wrecked,
+        battle.units[FirstGun].road,battle.units[FirstGun+1].road,pakKills,unusedKills,brakeTicks);
     std::fflush(stdout);
     return true;
 }
@@ -73,7 +88,8 @@ int main(int argc,char** argv)
         std::fprintf(stderr,"Usage: Balance.exe [first seed] [layout count] [full|idle|all]\n");
         return 2;
     }
-    std::puts("seed,idle,result,ticks,hull,shots,hits,first,second,third,seen,ottoAlive,pak,air,clouds,bursts");
+    std::puts("seed,idle,result,ticks,hull,shots,hits,first,second,third,seen,ottoAlive,pak,air,clouds,bursts,"
+        "mineHits,trackTick,wreckMetres,firstGun,secondGun,pakKills,unusedKills,brakeTicks");
     for (int seed=first;seed<first+count;++seed)
         for (int role:{Squad::AllComputer,-2,-3,2})
         {

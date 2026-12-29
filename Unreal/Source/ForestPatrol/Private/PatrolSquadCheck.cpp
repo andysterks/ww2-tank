@@ -173,8 +173,13 @@ bool FPatrolRuntime::SquadCheck(APlayerController& PC)
     if (T==91) Capture(TEXT("Squad-Deploy.png"));
     press(96,EKeys::F1);
     if (T==101) Expect(Bots->defenders[1].ordered || Bots->defenders[2].ordered,TEXT("F1 assigns cover"));
+    // The two guns and our spawn may now both be on the approach.
+    // Check the distance gained from this post, not a fixed map point.
+    if (T==104)
+        CheckAim.bearing=std::min(FinishRoad-7.,std::max(RoadAt(War.units[0].p)+63.,Bots->defenders[1].sector+35.));
     press(105,EKeys::F2);
-    if (T==111) Expect(!Bots->defenders[1].ordered && !Bots->defenders[2].ordered && Bots->defenders[1].sector>145.,TEXT("F2 orders a fallback"));
+    if (T==111) Expect(!Bots->defenders[1].ordered && !Bots->defenders[2].ordered &&
+        Bots->defenders[1].sector>=CheckAim.bearing-.01,TEXT("F2 orders a fallback from the current post"));
     press(119,EKeys::F3);
     press(126,EKeys::V);
     press(130,EKeys::F7);

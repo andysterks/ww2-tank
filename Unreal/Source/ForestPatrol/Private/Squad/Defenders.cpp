@@ -48,6 +48,9 @@ void Squad::Plan(int id,double sector,bool useGun)
     auto& mate=defenders[id];
     mate.sector=Clamp(sector,StartRoad,FinishRoad-7.);
     mate.gun=useGun;
+    // The two guns can now be on the same side of the bend.
+    if (useGun) mate.battery=std::abs(sector-match.war.units[FirstGun+1].road)<
+        std::abs(sector-match.war.units[FirstGun].road) ? 1 : 0;
     mate.intercepting=mate.prepareMine=false;
     mate.watch=Lane(mate.sector-(useGun?29.:17.))+Vec{0,0,1.4};
     const double side=dice.Unit()>.5 ? -1. : 1.;
@@ -157,7 +160,12 @@ void Squad::Defend(int id)
         return;
     }
     if (mate.gun && (!pak.Up() || (s.Gunner(emplacement)>=0 && s.Gunner(emplacement)!=id)))
-        Plan(id,pak.road+18.);
+    {
+        // If the Sherman destroyed the gun while we were on our way,
+        // keep falling back to intercept it, even after losing sight.
+        if (mate.intercepting && reportedAt>=0) Intercept(id,reportedRoad);
+        else Plan(id,pak.road+18.);
+    }
     // Release a fallen leader's hold. The precise location goes stale,
     // but the last known stretch still tells us our post was bypassed.
     // This survives a long wait for orders, aid or a covered reload.

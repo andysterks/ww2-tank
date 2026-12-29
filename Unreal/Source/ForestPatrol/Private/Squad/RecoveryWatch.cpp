@@ -99,7 +99,7 @@ double Squad::Detour(double road)
     if (!bypass)
     {
         // Compare smooth deviations from the centreline, including the
-        // swept width of the hull, guns and roadblocks. A tight chicane
+        // swept width of the hull, guns and roadblocks. A blocked verge
         // can make going slowly through the bowl the only valid route.
         double best=1.e8;
         for (double shift:{0.,-1.4,1.4,-2.74,2.74,-4.35,4.35,-5.36,5.36})
@@ -114,7 +114,7 @@ double Squad::Detour(double road)
                     if (p.Solid() && (q-p.base).FlatSq()<Square(2.18+p.radius)) cost+=40.;
                 });
                 for (int i=FirstGun;i<FirstGun+GunCount;++i)
-                    if ((q-match.war.units[i].p).FlatSq()<Square(3.66)) cost+=40.;
+                    if (contacts[i].identified && (q-contacts[i].point).FlatSq()<Square(3.66)) cost+=40.;
             }
             if (cost<best) { best=cost; bypass=shift==0.?.001:shift; }
         }

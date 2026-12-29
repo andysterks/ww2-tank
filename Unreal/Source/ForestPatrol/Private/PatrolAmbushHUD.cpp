@@ -18,6 +18,7 @@ const TCHAR* CrewStatus(const FPatrolRuntime& Game,int Station)
     if (Station==0)
     {
         if (Crew.hold || Game.OnFoot()) return TEXT("HOLDING");
+        if (Crew.tactic==Tactic::EngageGun) return TEXT("PAK 38");
         if (Crew.tactic==Tactic::Withdraw) return TEXT("REVERSING");
         if (Crew.tactic==Tactic::Face) return TEXT("FACING");
         if (Crew.escaping) return TEXT("BAIL OUT");
