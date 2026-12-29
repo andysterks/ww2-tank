@@ -75,6 +75,13 @@ double Foot::EyeHeight() const
 {
     return stance==Stance::Prone ? EyeProne : stance==Stance::Crouch ? EyeCrouch : EyeStand;
 }
+double Foot::LoadFraction() const
+{
+    // The tube weighs about as much as all three rounds. The AT operator
+    // keeps the empty tube. A teammate who salvages it discards it when empty.
+    if (!rockets && kit!=Kit::Launcher && !(kit==Kit::Rifle && specialty==Specialty::AntiTank)) return 0.;
+    return .53+.47*Clamp(double(rockets)/RocketCount);
+}
 double Foot::Duration() const
 {
     switch(task)
@@ -82,7 +89,8 @@ double Foot::Duration() const
         case Task::Plant: return PlantSeconds;
         case Task::Mount: return MountFieldGun;
         case Task::Leave: return LeaveFieldGun;
-        case Task::Reload: return kit==Kit::Launcher ? RocketLoad : kit==Kit::Pistol?1.89:Automatic(kit)?2.41:RifleLoad;
+        case Task::Reload: return kit==Kit::Launcher ? (GroundTravel.legacyAmbush?4.8:RocketLoad) :
+            kit==Kit::Pistol?1.89:Automatic(kit)?2.41:RifleLoad;
         case Task::Equip: return .68;
         case Task::Climb: return ClimbSeconds;
         case Task::Repair: return TrackSeconds;
@@ -136,12 +144,26 @@ bool CanPlant(const Field& world,const State& state,Vec point)
 }
 double WeaponSway(const Foot& body,double clock,bool side)
 {
-    if (body.gun>=0) return 0.;
-    const double phase=side ? .21 : 1.76;
+    if (body.gun>=0 || body.kit==Kit::Glasses) return 0.;
     const double weight=body.stance==Stance::Stand ? 1. : body.stance==Stance::Prone ? .27 : .58;
     const double shake=std::min(1.,body.velocity.Length()*.56);
-    const double amplitude=(.00265+.004*(1.-body.breath)+.009*shake+.019*body.shock)*weight;
-    return amplitude*(.65*std::sin(clock*3.+phase)+.35*std::sin(clock*5.14+phase*2.7));
+    if (GroundTravel.legacyAmbush)
+    {
+        const double phase=side ? .21 : 1.76;
+        const double amplitude=(.00265+.004*(1.-body.breath)+.009*shake+.019*body.shock)*weight;
+        return amplitude*(.65*std::sin(clock*3.+phase)+.35*std::sin(clock*5.14+phase*2.7));
+    }
+    // A slow breathing loop with a small, faster hand tremor. Changing
+    // stamina changes the envelope, never the phase of an in-progress aim.
+    const double cycle=clock*1.67+.12*std::sin(.83*clock)+body.travel*.036;
+    const double loop=side ? std::sin(cycle) : std::sin(2.*cycle+.11);
+    const double tremor=std::sin(clock*9.15+(side?.16:2.31));
+    const double mass=body.kit==Kit::Launcher?1.4:1.;
+    const double strain=body.kit==Kit::Launcher?Smooth(.21,1.,body.strain):0.;
+    const double held=1.-.68*body.steady*(1.-body.shock);
+    const double amplitude=(.00395+.0056*(1.-body.breath)+.0068*body.exertion+
+        .007*strain+.009*shake+.024*body.shock)*mass*held*weight;
+    return amplitude*((.89-.22*body.shock)*loop+(.11+.22*body.shock)*tremor);
 }
 
 static Vec DeckEdge(Vec local)
@@ -275,13 +297,24 @@ void Walk(const Field& world,const Battle& battle,const Sherman& tank,Enemy& man
     body.lean=Approach(body.lean,lean,dt*1.45);
     if (std::abs(body.lean)>.001 && world.Trace(head,head+r*(body.lean*1.52)).hit) body.lean=0.;
     const bool steady=input.steady && body.ads>.95 && !body.winded;
-    body.breath=Clamp(body.breath+dt*(body.running ? -.116 : steady ? -.24 : .134));
+    const double load=GroundTravel.legacyAmbush?0.:body.LoadFraction();
+    body.breath=Clamp(body.breath+dt*(body.running ? -.116*(1.+.25*load) : steady ? -.24 : .134));
     if (body.breath==0.) body.winded=2.65;
+    if (!GroundTravel.legacyAmbush)
+    {
+        const bool brace=steady && !body.winded && body.kit!=Kit::Glasses;
+        body.steady=Approach(body.steady,brace?1.:0.,dt*(brace?4.2:5.6));
+        // A depleted hold rebounds as the sights unbrace. It takes about
+        // four seconds to catch your breath after an all-out dash.
+        body.exertion=Clamp(body.exertion+dt*(body.running?.71:brace?.21:-.26));
+        const bool raised=body.kit==Kit::Launcher && body.ads>.9 && !body.Busy();
+        body.strain=Clamp(body.strain+dt*(raised?.135:-.36));
+    }
     double speed=body.stance==Stance::Prone ? GroundTravel.crawl : body.stance==Stance::Crouch ? GroundTravel.crouch :
         body.running ? GroundTravel.sprint : GroundTravel.walk;
     if (body.task==Task::Reload) speed*=.42;
     if (body.Riding()) speed=std::min(speed,1.69);
-    if (body.kit==Kit::Launcher) speed*=.94;
+    speed*=GroundTravel.legacyAmbush?(body.kit==Kit::Launcher?.94:1.):1.-load*(body.running?.15:.10);
     if (body.support==Support::Ground) speed*=1.-.27*world.crater.Drag(man.p);
     speed*=1.-body.ads*.63;
     if (input.forward<0.) speed*=.72;

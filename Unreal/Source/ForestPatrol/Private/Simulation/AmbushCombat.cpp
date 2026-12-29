@@ -121,7 +121,7 @@ void Match::Shoot(int slot)
             }
             return;
         }
-        const double steady=fresh && aim.foot.steady && !f.winded && f.ads>.95 ? .32+.68*f.shock : 1.;
+        const double steady=GroundTravel.legacyAmbush && fresh && aim.foot.steady && !f.winded && f.ads>.95 ? .32+.68*f.shock : 1.;
         const double spread=(1.-f.ads)*.054+.00066+.008*f.shock+.0015*f.velocity.Length()+
             (f.kit==Kit::MP40?.0075:f.kit==Kit::Thompson?.005:f.kit==Kit::Pistol?.003:0.);
         yaw+=steady*WeaponSway(f,war.elapsed,true)+dice.Range(-spread,spread);
@@ -136,6 +136,14 @@ void Match::Shoot(int slot)
                 f.kit==Kit::MP40?SmallArm::MP40:SmallArm::Rifle;
             war.RifleShot(land,tank,i,FootEye(man,f),Direction(yaw,pitch),weapon);
             return;
+        }
+        if (!GroundTravel.legacyAmbush)
+        {
+            // At most three rounds per team. Store the firing position,
+            // never a reference to the soldier who carried the launcher.
+            auto* oldest=&state.smoke[0];
+            for (auto& cloud:state.smoke) if (cloud.fired<oldest->fired) oldest=&cloud;
+            *oldest={FootEye(man,f),Wrap(yaw),state.ticks};
         }
         --f.rockets;
         f.loaded=false;
@@ -293,6 +301,7 @@ void Match::StepFoot(int slot)
             break;
         case Task::Mount:
             f.gun=f.target;
+            f.steady=f.strain=f.exertion=0.;
             f.target=-1;
             controls[slot].foot.yaw=war.units[FirstGun+f.gun].aim;
             controls[slot].foot.pitch=war.units[FirstGun+f.gun].elevation;

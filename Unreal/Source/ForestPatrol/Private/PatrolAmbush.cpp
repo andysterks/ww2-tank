@@ -378,7 +378,6 @@ void FPatrolRuntime::AmbushCamera(Vec& Eye,Vec& Facing,double& Field,double& Rol
         Roll=Kick*1.1;
         return;
     }
-    const double Steady=Body.kit==Kit::Glasses?0.:FootInput.steady && !Body.winded && Body.ads>.95?.32+.68*Body.shock:1.;
     if (Body.down)
     {
         Eye=Man.p+Vec{0,0,std::max(.18,StanceEye-.2)};
@@ -393,9 +392,9 @@ void FPatrolRuntime::AmbushCamera(Vec& Eye,Vec& Facing,double& Field,double& Rol
     Eye=Man.p+Side*(Body.lean+.018*Speed*std::sin(StepMotion)*Sway)+
         Vec{0,0,StanceEye-.14*std::abs(Body.lean)+Speed*Sway*.024*std::sin(2.*StepMotion)};
     const double Pull=Body.task==Task::Climb ? std::sin(Pi*Clamp(1.-Body.remaining/ClimbSeconds)) : 0.;
-    const double Vertical=Pitch+WeaponSway(Body,War.elapsed,false)*AimBlend*Steady+
+    const double Vertical=Pitch+WeaponSway(Body,War.elapsed,false)*AimBlend+
         (Automatic(Body.kit)?.022:.048)*Kick+Jolt-.19*Pull;
-    Facing=Direction(Yaw+WeaponSway(Body,War.elapsed,true)*AimBlend*Steady,Vertical);
+    Facing=Direction(Yaw+WeaponSway(Body,War.elapsed,true)*AimBlend,Vertical);
     Roll=Body.lean*24.+Speed*Sway*.63*std::sin(StepMotion)+Jolt*57.+Kick+Pull*3.9;
     Field=62.-AimBlend*(Body.kit==Kit::Glasses?50.:Body.kit==Kit::Rifle?26.:Body.kit==Kit::Pistol?13.:20.)+4.*Speed*Sway;
 }

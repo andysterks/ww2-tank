@@ -31,6 +31,10 @@ Passing bullets and shells can suppress exposed crew and infantry. Repeated fire
 
 **Watch the squad.** Otto and Emil look for a position behind a trunk or rock where they can crouch, then lean around the edge to see the road. Under fire they pull back behind cover. The scout can duck out of sight to finish a radio call before running to the next position.
 
+**Carry the launcher.** With a full tube and two spare rounds, you move 10% slower on foot, sprint 15% slower and use 25% more stamina when sprinting. Switching to the rifle keeps the weight. Each round fired lightens your load. Let your breathing settle after a sprint, crouch and briefly hold **Shift** while aiming to steady the sight. Long holds tire your arms. The sight moves with the aim of the shot.
+
+A rocket kicks up leaf litter and a drifting cloud of white smoke. The cloud is thickest in the first three seconds and fades within twelve. A crew that sees it may fire a short burst at the old position. Find fresh cover and press **R** for a six-second reload. Online Ambush players should use matching builds. Earlier clients can still play together in their own rooms.
+
 Choose Engineer to give Otto the Panzerschreck. After firing, he sprints to cover and checks that the hull and turret have lost their line of sight before reloading. Heavy suppression can interrupt him. He looks for a new firing angle while respecting your orders. An AI driver uses the bow .30 when a target is visible in the forward arc. The AI gunner can fire the coaxial .30 while the cannon reloads.
 
 **Ride in the Sherman.** Drive with **WASD** and brake with **Space**. As gunner, aim with **WASD**, hold **Shift** for precision, use **G** to align with a crew mark and click to fire. As commander, **F** requests a shot at your mark. Use **O** to open the hatch and **E** for the roof gun. Both gunner and commander can press **F1** to stop the computer driver and press it again to move.
@@ -163,6 +167,7 @@ python -m pip install -r Tools/requirements.txt
 ```
 
 * **Test** compiles the simulation and mesh tests with MSVC. The tests cover a complete patrol, impact locations, armor, repairs, rifle and shell exposure, HE cover, AP precision, falls against solid scenery, late joins, vehicle geometry, crew authority, input expiry and network state decoding.
+* Run `.\Tests\Run.cmd Balance 1 120 full` for deterministic six-bot Ambush matches on seeds 1 through 120. Use `all` to add three separate tests per layout with an idle engineer, scout or commander. The harness skips map study and keeps the 15-second deployment. Reuse `.\Intermediate\RoadTest\Balance.exe` with the same arguments to get just the CSV. Times are in hundredths of a second. A negative shot time means the team never fired that round. Only result 1 is a Sherman team win.
 * **Editor** builds the Unreal module. **Play** runs the game in a separate editor game window. The world is created at runtime, so the map is empty in the editor viewport before Play.
 * **Check** tests the original driving range with controller events in the rendered editor build.
 * **Package** creates a Shipping build in `Builds\Phase4\Windows`. Use `-Archive` for a different parent directory and pass the same directory to package checks and **Zip**.

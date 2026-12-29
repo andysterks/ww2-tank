@@ -390,7 +390,8 @@ void Scene::Uncover(const Field& Land, Vec Position, Vec Camera, bool Overhead, 
     Concealed = MoveTemp(Next);
 }
 
-void Scene::Update(const Field& Land, const Sherman& Tank, Vec Camera, bool Overhead, double Delta)
+void Scene::Update(const Field& Land, const Sherman& Tank, Vec Camera, bool Overhead, double Delta,
+    const Ambush::State* Raid,double Subframe)
 {
     if (Pit.active!=Land.crater.active || (Land.crater.active && (Land.crater.center-Pit.center).FlatSq()>.00001))
         Excavate(Land.crater);
@@ -445,6 +446,6 @@ void Scene::Update(const Field& Land, const Sherman& Tank, Vec Camera, bool Over
         if (T >= 1.) Changing.RemoveAtSwap(K);
     }
     Trails(Tank,Delta);
-    Effects(Camera,Delta);
+    Effects(Camera,Delta,Raid,Subframe);
 }
 }

@@ -90,11 +90,20 @@ bool FPatrolRuntime::BlastCheck(APlayerController& PC)
 
 // Observe a normal match, with the human engineer idle. Only the camera and
 // time step are controlled here. All movement, targeting and fire are AI.
-bool FPatrolRuntime::RocketCheck()
+bool FPatrolRuntime::RocketCheck(APlayerController& PC)
 {
-    const int Tick=TestTicks++;
-    if (!Tick)
+    const auto* Cmd=FCommandLine::Get();
+    const bool Audio=FParse::Param(Cmd,TEXT("DeterministicAudio"));
+    const bool Stills=FParse::Param(Cmd,TEXT("SmokeStills"));
+    int Angle=0;
+    FParse::Value(Cmd,TEXT("SmokeView="),Angle);
+    const int Hz=Audio?30:60;
+    const int Frame=(TestTicks++-Hz)*60/Hz;
+    // Allow enough lead-in and recovery for the longer reload on layout 3.
+    constexpr int Start=3170,End=1320;
+    if (Frame==-60)
     {
+        if (auto* Overlay=PC.GetHUD()) Overlay->bShowHUD=false;
         StartPractice(false,false,true,-2);
         Bots=MakeUnique<Ambush::Squad>(Drill->match);
         Bots->Start(3,-2);
@@ -106,16 +115,18 @@ bool FPatrolRuntime::RocketCheck()
         Mode=EPatrolView::Overhead;
         HideUI=true;
         TestStep=0;
-        while (Drill->match.state.ticks<2980 && !Drill->match.state.Finished()) Bots->Advance({});
+        while (Drill->match.state.ticks<Start && !Drill->match.state.Finished()) Bots->Advance({});
         PracticeEvents();
     }
+    if (Frame==0 && Audio) UAudioMixerBlueprintLibrary::StartRecordingOutput(&PC,23.f);
     const auto& Man=War.units[1];
     const auto& Friend=Bots->defenders[1];
-    for (int I=0;I<(Tick%3==0?1:2);++I)
+    while (Drill->match.state.ticks<Start+Frame*100/60 && !Drill->match.state.Finished())
     {
         Bots->Advance({});
         for (const auto& E:Tank.events) if (E.type==EventType::EnemyShot && E.index==1)
         {
+            UE_LOG(LogTemp,Display,TEXT("Rocket launch frame %d at simulation tick %d"),Frame/2,Drill->match.state.ticks);
             if (TestStep==0) TestStep=1;
             else if (TestStep==3) TestStep=4;
         }
@@ -130,16 +141,40 @@ bool FPatrolRuntime::RocketCheck()
         }
         if (TestStep==2 && Body.loaded) TestStep=3;
     }
-    Camera(1./60.);
-    const double Side=Smooth(130.,254.,Tick)*(1.-Smooth(501.,597.,Tick));
-    const Vec Eye=Man.p+Vec{4.4-1.4*Side,-.25-2.31*Side,2.15-.56*Side};
-    const Vec Target=Man.p+Vec{-.95,.74-.72*Side,.95};
+    Camera(1./Hz);
+    const double Side=Smooth(210.,322.,Frame)*(1.-Smooth(745.,910.,Frame));
+    Vec Eye=Man.p+Vec{4.4-1.4*Side,-.25-2.31*Side,2.15-.56*Side};
+    Vec Target=Man.p+Vec{-.95,.74-.72*Side,.95};
+    double Fov=58.;
+    const auto& Launch=Raid.smoke[0];
+    if (Angle)
+    {
+        const Vec FiringSpot=Launch.fired>=0?Launch.origin:FootEye(Man,Raid.feet[1]);
+        Target=FiringSpot;
+        if (Angle==1)
+        {
+            Eye=Tank.hull.Point({.4,-.15,2.98});
+            Fov=28.;
+        }
+        else
+        {
+            Eye=Target+Vec{7.63,-2.65,1.73};
+            Target=Target+Vec{-.52,.43,.42};
+        }
+    }
     Lens.Location=Patrol::View::Cm(Eye);
     Lens.Rotation=Patrol::View::Axis(Target-Eye).Rotation();
-    Lens.FOV=Lens.DesiredFOV=58.f;
-    if (Tick>=30 && Tick<810 && Tick%2==0)
-        Capture(*FString::Printf(TEXT("Withdrawal/Frame-%04d.png"),(Tick-30)/2));
-    if (Tick<812) return true;
+    Lens.FOV=Lens.DesiredFOV=float(Fov);
+    Sound.Listen(true,Eye);
+    if (Frame==420) Expect(Launch.Active(Raid.ticks) && (Launch.origin-Man.p).FlatSq()>Square(3.),
+        TEXT("smoke stays behind as the shooter withdraws"));
+    if (Frame==967) Expect(!Launch.Active(Raid.ticks),TEXT("smoke clears before the next launch"));
+    if (Frame>=0 && Frame<End && Frame%2==0 && (!Stills || Frame==120 || Frame==182 ||
+        Frame==202 || Frame==226 || Frame==284 || Frame==380 || Frame==604 || Frame==796 || Frame==1214))
+        Capture(*FString::Printf(TEXT("Withdrawal/Frame-%04d.png"),Frame/2));
+    if (Frame==End && Audio)
+        UAudioMixerBlueprintLibrary::StopRecordingOutput(&PC,EAudioRecordingExportType::WavFile,TEXT("Withdrawal"),TEXT(""));
+    if (Frame<End+6) return true;
     Expect(TestStep==4,TEXT("AI launcher clears the old position, reloads and fires again"));
     TestReport(true,TEXT("launch and withdrawal"));
     return false;

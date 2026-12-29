@@ -118,7 +118,7 @@ bool FPatrolRuntime::ShowReplay(double Dt)
         else Sound.OnEvent(Shown,E,false);
     }
     Scenery.Opposition(Stage,WarView,Shown,false,Delta,-1,-1,State);
-    Scenery.Update(Stage,Shown,CameraView.eye,true,Delta);
+    Scenery.Update(Stage,Shown,CameraView.eye,true,Delta,State,std::max(0.,Replay.Position()-Picture.time));
     Scenery.Roadblock(State);
     Sound.Update(Shown,false,Delta,!WarView.health);
     return true;

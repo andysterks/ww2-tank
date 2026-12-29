@@ -918,7 +918,9 @@ void FPatrolRuntime::Frame(APlayerController& PC, float Seconds)
         Infantry && !Roam.Active && EyeBody().gun>=0 && AimBlend>.18 ? Ambush::FirstGun+EyeBody().gun : -1,
         Ambushing?&Raid:nullptr);
     if (Page==EPanel::Game && DeathView()) FallCamera(Dt);
-    Scenery.Update(Land,ShownTank,Patrol::View::Metres(Lens.Location),Mode==EPatrolView::Overhead && !Servicing(),Dt);
+    const double SmokeTime=Raid.Finished()?DeathTime:Remote?Patrol::Clamp(NetTime-LastReceive,0.,.08):0.;
+    Scenery.Update(Land,ShownTank,Patrol::View::Metres(Lens.Location),Mode==EPatrolView::Overhead && !Servicing(),
+        Dt,Ambushing?&Raid:nullptr,SmokeTime);
     AmbushVisuals(Dt);
     Sound.Listen(Roam.Active || Infantry || Servicing(),Patrol::View::Metres(Lens.Location));
     Sound.Update(Tank,!Roam.Active && !Infantry && !Servicing() && Mode!=EPatrolView::Overhead,Dt,!War.health || (Ambushing && Raid.Briefing()));

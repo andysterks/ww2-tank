@@ -147,8 +147,8 @@ bool Squad::WithdrawLauncher(int id)
         if (delta.FlatSq()<Square(98.) && delta.Dot(Direction(f.yaw))>.28*std::sqrt(delta.FlatSq()))
         {
             const Vec crest=match.tank.hull.Point({0.,0.,2.71});
-            if (!match.land.Trace(eye,hull).hit) mate.threat=hull;
-            else if (!match.land.Trace(eye,crest).hit) mate.threat=crest-Vec{0.,0.,1.28};
+            if (!match.land.Trace(eye,hull).hit && Visibility(eye,hull)>.35) mate.threat=hull;
+            else if (!match.land.Trace(eye,crest).hit && Visibility(eye,crest)>.35) mate.threat=crest-Vec{0.,0.,1.28};
         }
     }
     const bool sheltered=moved && Screen(match.land,here,mate.threat,EyeCrouch)>0.;

@@ -31,7 +31,7 @@ try {
   const status = await res.json()
   assert.equal(status.ok, true)
   assert.equal(status.windows, 7)
-  assert.equal(status.ambush, 4)
+  assert.equal(status.ambush, 5)
   const installer = await fetch(base + '/download', { signal })
   assert.equal(installer.status, 200)
   const page = await installer.text()

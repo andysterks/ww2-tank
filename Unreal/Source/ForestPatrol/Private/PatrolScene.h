@@ -86,7 +86,8 @@ public:
     void EnterReplay(const Field& Stage);
     void LeaveReplay(const Field& Land);
     void FrameSubject(Vec Focus);
-    void Update(const Field& Land, const Sherman& Tank, Vec Camera, bool Overhead, double Delta);
+    void Update(const Field& Land, const Sherman& Tank, Vec Camera, bool Overhead, double Delta,
+        const Ambush::State* Raid=nullptr,double Subframe=0.);
     void Opposition(const Field& Land, const Battle& War, const Sherman& Tank, bool ObserverView, double Dt,
         int Operator=-1,int Gun=-1,const Ambush::State* Raid=nullptr);
     bool HasUniforms() const { return Wardrobe[0].Mesh && Wardrobe[1].Mesh && Wardrobe[2].Mesh && Wardrobe[3].Mesh; }
@@ -249,7 +250,7 @@ private:
     void Sky();
     void Uncover(const Field& Land, Vec Position, Vec Camera, bool Overhead, double Delta);
     void Trails(const Sherman& Tank, double Delta);
-    void Effects(Vec Camera, double Delta);
+    void Effects(Vec Camera, double Delta,const Ambush::State* Raid,double Subframe);
     void Puff(Vec Place, Vec Velocity, double Size, double Lifetime, Art::Color Color, bool Hot=false, bool Muzzle=false,
         double Delay=0., double Stretch=1.,double Density=1.);
     void ThrowEarth(Vec P,Vec V,double Size,double Life,bool Wood=false);

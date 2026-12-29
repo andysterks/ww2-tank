@@ -15,6 +15,7 @@ const actions = {
   shoot: 6,
   transfer: 12,
   use: 13,
+  reload: 14,
   equip: 15,
   crouch: 16,
   fire: 17,
@@ -38,11 +39,11 @@ function motion(rev, type, forward = 0, yaw = 0) {
   if (type === 9) m.writeFloatLE(yaw, 12)
   return m
 }
-function read(packet) {
+function read(packet, version) {
   const size = packet.readUInt16LE(1)
   assert.ok(size > 400 && size <= 2560 && size + 3 <= packet.length)
   const b = packet.subarray(3, 3 + size)
-  assert.equal(b[0], 4)
+  assert.equal(b[0], version)
   let offset = 19
   const people = Array.from({ length: 6 }, () => {
     const role = b[offset] - 1,
@@ -63,6 +64,8 @@ function read(packet) {
       gun: b[offset + 4] - 1,
       rockets: b[offset + 6],
       rounds: b[offset + 7],
+      loaded: b[offset + 9],
+      remaining: b.readFloatLE(offset + 11),
       travel: b.readFloatLE(offset + 31),
       yaw: b.readFloatLE(offset + 35),
     }
@@ -81,7 +84,27 @@ function read(packet) {
   offset += markedAt >= 0 && b.readUInt16LE(15) - markedAt < 600 ? 14 : 2
   const called = b.readUInt16LE(offset) - 1
   offset += called < 0 ? 2 : 18
+  const smoke = []
+  if (version >= 5) {
+    // v5 appends three handling values per player and up to three
+    // dated launch positions. The same position goes to both sides.
+    for (const f of feet) {
+      f.steady = b.readFloatLE(offset)
+      f.exertion = b.readFloatLE(offset + 4)
+      f.strain = b.readFloatLE(offset + 8)
+      offset += 12
+    }
+    for (let i = 0; i < 3; i++) {
+      const fired = b.readUInt16LE(offset) - 1
+      offset += 2
+      if (fired >= 0) {
+        smoke.push([fired, ...[0, 4, 8, 12].map((n) => b.readFloatLE(offset + n))])
+        offset += 16
+      }
+    }
+  }
   return {
+    smoke,
     dropped,
     markedAt,
     called,
@@ -129,8 +152,9 @@ test('one life Ambush over real private rooms', { timeout: 94000 }, async (t) =>
   })
   await once(app.stdout, 'data', { signal: AbortSignal.timeout(7000) })
   const health = await fetch('http://127.0.0.1:' + port + '/healthz').then((r) => r.json())
-  assert.equal(health.ambush, 4)
-  const open = async (code = '', legacy = false, reject = 0, layout = 4036440004) => {
+  assert.equal(health.ambush, 5)
+  const open = async (code = '', legacy = false, reject = 0, layout = 4036440004, version = 5) => {
+    const creator = version === 5 ? 41 : 39
     const socket = new WebSocket('ws://127.0.0.1:' + port + '/patrol', {
       headers: { 'X-Forest-Patrol': 'windows' },
     })
@@ -139,7 +163,7 @@ test('one life Ambush over real private rooms', { timeout: 94000 }, async (t) =>
     socket.on('message', (b) => {
       if (b[0] === 8) user.error = b[1]
       if (b[0] === 1) {
-        assert.equal(b[10], 39)
+        assert.equal(b[10], creator)
         user.code = b.subarray(2, 10).toString()
       }
       if (b[0] === 7) {
@@ -149,7 +173,7 @@ test('one life Ambush over real private rooms', { timeout: 94000 }, async (t) =>
           user.airBursts.push({ before: user.latest.tick })
       }
       if (b[0] === 5 || b[0] === 6) {
-        user.latest = read(b)
+        user.latest = read(b, version)
         const burst = user.airBursts.at(-1)
         if (burst && burst.after === undefined) burst.after = user.latest.tick
       }
@@ -160,7 +184,7 @@ test('one life Ambush over real private rooms', { timeout: 94000 }, async (t) =>
     hello[0] = 1
     hello[1] = health.windows
     hello.writeUInt32LE(layout, 2)
-    if (!legacy) hello[6] = code ? 38 : 39
+    if (!legacy) hello[6] = code ? creator - 1 : creator
     socket.send(Buffer.concat([hello, Buffer.from(code)]))
     user.wait = async (check, timeout = 3500) => {
       const until = performance.now() + timeout
@@ -187,12 +211,18 @@ test('one life Ambush over real private rooms', { timeout: 94000 }, async (t) =>
     return user
   }
   const previous = 2307142139
-  const older = await open('', false, 0, previous)
+  const older = await open('', false, 0, previous, 4)
   await open(older.code, false, 1)
-  const friend = await open(older.code, false, 0, previous)
+  const friend = await open(older.code, false, 0, previous, 4)
   await friend.quit()
   await older.quit()
+  const oldBuild = await open('', false, 0, undefined, 4)
+  const companion = await open(oldBuild.code, false, 0, undefined, 4)
+  await open(oldBuild.code, false, 1)
+  await companion.quit()
+  await oldBuild.quit()
   const a = await open()
+  await open(a.code, false, 1, undefined, 4)
   await open(a.code, false, 1, previous)
   a.act('start')
   const b = await open(a.code)
@@ -349,6 +379,32 @@ test('one life Ambush over real private rooms', { timeout: 94000 }, async (t) =>
   a.act('transfer', 0)
   await a.wait((s) => s.people[0].seat === 0)
   assert.equal(a.latest.feet[3].rounds, 6)
+  // Leave the field gun, shoulder the launcher and fire up and away
+  // from the crew. Validate a fresh plume through the packed authority,
+  // including the extended timer and the shared launch position.
+  b.act('use')
+  const unmounted = await b.wait((s) => s.feet[0].gun < 0 && !s.feet[0].task)
+  const hold = motion(unmounted.rev, 9, 0, 1.52)
+  hold[3] = 2 | 8
+  hold.writeFloatLE(1.18, 16)
+  for (let i = 0; i < 7; i++) {
+    b.socket.send(hold)
+    await delay(130)
+  }
+  const trained = await b.wait((s) => s.feet[0].steady > 0.8)
+  assert.ok(trained.feet[0].strain > 0 && trained.feet[0].exertion > 0)
+  b.act('fire')
+  const fired = await b.wait((s) => s.smoke.length === 1)
+  b.act('reload')
+  const reload = await b.wait((s) => s.feet[0].task === 2)
+  assert.ok(reload.feet[0].remaining > 5.5 && reload.feet[0].remaining <= 6)
+  assert.equal(reload.feet[0].rockets, 2)
+  const plume = await a.wait((s) => s.smoke.length === 1)
+  assert.deepEqual(plume.smoke, fired.smoke)
+  assert.ok(plume.smoke[0][0] <= fired.tick)
+  const loaded = await a.wait((s) => s.feet[0].loaded === 1, 7000)
+  assert.ok(Math.abs(loaded.tick - reload.tick - reload.feet[0].remaining * 100) <= 15)
+  assert.deepEqual(loaded.smoke, fired.smoke)
   // The server sends effects between snapshots. Verify that the first
   // snapshot after the explosion brackets the same impact on both teams.
   for (const client of [a, e]) {
@@ -358,6 +414,8 @@ test('one life Ambush over real private rooms', { timeout: 94000 }, async (t) =>
     assert.ok(burst.before < impactTick && burst.after >= impactTick)
   }
   assert.equal(b.latest.called, warning.called)
+  await a.wait((s) => s.tick >= fired.smoke[0][0] + 1200, 4500)
+  assert.deepEqual(a.latest.smoke, [])
   a.act('lobby')
   await delay(155)
   assert.equal(b.latest.active, 1)

@@ -34,6 +34,7 @@ struct Teammate
     Vec position, watch, order;
     double sector=0.;
     int shift=-1, contact=-1, shelter=-1, lastSeen=-10000, rethink=-10000;
+    int lockedSince=-1, lastAligned=-2;
     int shotsAtPost=0, plantUntil=-1, radioUntil=-1, laid=0;
     Vec trap, strike;
     Vec firedFrom, threat, hide;
@@ -59,8 +60,10 @@ struct Squad
     explicit Squad(Match& game) : match(game) {}
     Match& match;
     // Player slots stay fixed even when a tanker changes seats or climbs out.
+    static constexpr int AllComputer=-4; // Headless balance tests only.
     int human=-1;
     bool TankSide() const { return human>=0 && !match.state.people[human].Defender(); }
+    int FirstBot() const { return human<0 || TankSide()?0:1; }
     bool hold=false;
     std::array<Teammate,DefenderCount> defenders{};
     std::array<Sighting,DefenderCount> contacts{};
@@ -68,6 +71,14 @@ struct Squad
     Tactic tactic=Tactic::Advance;
     ShotRequest request=ShotRequest::None;
     int target=-1;
+    // Last visually located launch cloud, independent of soldier contacts.
+    // A crew can engage this patch even when nobody saw the shooter.
+    struct SmokeSearch
+    {
+        Vec point;
+        int fired=-1, observed=-1, burst=-1;
+        bool Recent(int now) const { return observed>=0 && now-observed<435 && now-fired<615; }
+    } smokeSearch;
     int mechanic=-1, safeAfter=0, heardUntil=-1, repairLoss=-1;
     bool escaping=false;
     void Start(uint32_t seed,int station=-1);
@@ -113,6 +124,9 @@ private:
     bool WorkPost(int id,Input& input,bool infantry);
     void Plan(int id,double sector,bool useGun=false);
     void DriveCrew();
+    double Visibility(Vec from,Vec to) const;
+    void CheckSmoke(bool driver,bool gunner,bool observer);
+    void SweepSmoke(Orders& order);
     void Observe();
     void Engage();
     Driver Steer();

@@ -196,6 +196,11 @@ bool FPatrolRuntime::AmbushCheck(APlayerController& PC)
 {
 #if WITH_EDITOR
     if (TestRole==TEXT("Replay")) return ReplayCheck(PC);
+    if (TestRole==TEXT("Figures") && FParse::Param(FCommandLine::Get(),TEXT("RocketSequence")))
+    {
+        if (!TestTicks && GShaderCompilingManager && GShaderCompilingManager->IsCompiling()) return true;
+        return RocketCheck(PC);
+    }
     if (TestRole==TEXT("Figures") && FParse::Param(FCommandLine::Get(),TEXT("BlastSequence")))
     {
         if (!TestTicks && GShaderCompilingManager && GShaderCompilingManager->IsCompiling()) return true;

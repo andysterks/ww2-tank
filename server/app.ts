@@ -20,7 +20,7 @@ export function createApp({ root, behindProxy, hosted, download, revision = 'dev
     platform: 'windows',
     revision,
     windows: hosted.version,
-    ambush: 4,
+    ambush: 5,
   })
   const server = createServer({ requestTimeout: 10_000, headersTimeout: 8_000 }, (req, res) => {
     const url = req.url?.split('?')[0]

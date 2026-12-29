@@ -63,6 +63,10 @@ bool State::Valid(int slot) const
         used<0 || used>MineCount || bodies<0 || bodies>7 || result>Result::Time ||
         spotted>ticks || air.called>ticks || (air.Spent() && (ready || air.target.x<MinX || air.target.x>MaxX ||
         air.target.y<MinY || air.target.y>MaxY))) return false;
+    for (const auto& cloud:smoke)
+        if (cloud.fired< -1 || cloud.fired>ticks || (cloud.fired>=0 &&
+            (!active || ready || !std::isfinite(cloud.origin.Dot(cloud.origin)) ||
+             !std::isfinite(cloud.yaw) || std::abs(cloud.yaw)>3.16))) return false;
     int claims=0;
     for (int i=0;i<Capacity;++i)
     {
@@ -81,6 +85,8 @@ bool State::Valid(int slot) const
     for (int i=0;i<Capacity;++i)
     {
         const auto& f=feet[i];
+        if (!(f.steady>=0. && f.steady<=1. && f.strain>=0. && f.strain<=1. &&
+              f.exertion>=0. && f.exertion<=1.)) return false;
         if (f.condition<0 || f.condition>SoldierHealth || f.bleed<0 || f.bleed>BleedTicks ||
             (f.down && (!f.bleed || f.bleed>RescueTicks || f.stance!=Stance::Prone)) ||
             f.patient<-1 || f.patient>=Capacity || f.Treating()!=(f.care>0) ||

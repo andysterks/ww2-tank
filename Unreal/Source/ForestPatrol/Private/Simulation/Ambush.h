@@ -14,7 +14,7 @@ constexpr double StartRoad=-26., FinishRoad=396., FinishRadius=8.25;
 constexpr double TrailX=86., FirstGate=176., SecondGate=196.;
 constexpr double ChangeSeconds=1.8, ClearSeconds=5.4, PlantSeconds=2.65;
 constexpr double BailSeconds=DoorSeconds, ClimbSeconds=1.18, GrabSpeed=1.2;
-constexpr double MountFieldGun=1.3, LeaveFieldGun=.95, RocketLoad=4.8, RifleLoad=3.15;
+constexpr double MountFieldGun=1.3, LeaveFieldGun=.95, RocketLoad=6., RifleLoad=3.15;
 constexpr int RocketCount=3, Magazine=5;
 constexpr int BleedTicks=3000, RescueTicks=1500, DressTicks=300, LiftTicks=500;
 constexpr double AidReach=2.15, LidSeconds=HatchSeconds;
@@ -66,6 +66,10 @@ struct Foot
     void StopAid() { patient=-1; care=0; }
     double remaining=0., delay=0., ads=0., lean=0., breath=1., travel=0.;
     double yaw=0., pitch=0., winded=0., shock=0.;
+    // Normalized and simulated on the host. The sight and the projectile
+    // share the same breath, recovery after a sprint, and shoulder fatigue.
+    double steady=0., exertion=0., strain=0.;
+    double LoadFraction() const;
     Vec velocity, plant;
     Support support=Support::Ground;
     Specialty specialty=Specialty::AntiTank;
@@ -107,6 +111,23 @@ struct Drop
     int rounds=0;
     bool loaded=false;
 };
+struct SmokeVolume
+{
+    Vec center;
+    double radius=0., height=0., density=0.;
+    double Transmission(Vec from,Vec to) const;
+};
+// One immutable world origin per round fired. This survives moving, dying,
+// changing kit, sharing the launcher and starting a replay mid-cloud.
+struct LaunchSmoke
+{
+    static constexpr int Lifetime=1200;
+    Vec origin;
+    double yaw=0.;
+    int fired=-1;
+    bool Active(int now) const { return fired>=0 && now>=fired && now-fired<Lifetime; }
+    SmokeVolume Volume(double age) const;
+};
 struct AirSupport
 {
     // A committed call stays fixed in the world, even if the scout dies.
@@ -147,6 +168,8 @@ struct State
     int Carer(int man) const;
     std::array<Mine,MineCount> mines{};
     Drop launcher;
+    std::array<LaunchSmoke,RocketCount> smoke{};
+    double SmokeView(Vec from,Vec to) const;
     AirSupport air;
     Vec spot;
     int spotted=-SpotTicks;
@@ -250,7 +273,7 @@ private:
 // and timed infantry state followed by the existing vehicle/impact data.
 struct Frame
 {
-    static constexpr int Version=4, Limit=2560;
+    static constexpr int Version=5, LegacyVersion=4, Limit=2560;
     State state;
     Snapshot scene;
     std::vector<uint8_t> Encode(int slot) const;

@@ -184,10 +184,11 @@ struct Packet
     void Skirmish(Ambush::Frame& frame,int& slot)
     {
         using namespace Ambush;
-        int format=Ambush::Frame::Version;
+        const int version=GroundTravel.legacyAmbush?Ambush::Frame::LegacyVersion:Ambush::Frame::Version;
+        int format=version;
         Number(format);
         Number(slot,0,Capacity-1);
-        if (format!=Ambush::Frame::Version || !ok) { ok=false; return; }
+        if (format!=version || !ok) { ok=false; return; }
         U(frame.scene.serial,4);
         auto& s=frame.state;
         Number(s.revision,0,65535); Number(s.round,0,65535);
@@ -229,6 +230,22 @@ struct Packet
         if (s.Marked()) Point(s.spot);
         Number(s.air.called,-1,RoundTicks);
         if (s.air.Spent()) { Point(s.air.target); Float(s.air.bearing,3.16); }
+        if (!GroundTravel.legacyAmbush)
+        {
+            for (auto& f:s.feet)
+            {
+                Float(f.steady,1.); Float(f.exertion,1.); Float(f.strain,1.);
+            }
+            for (auto& cloud:s.smoke)
+            {
+                if (!reading && !cloud.Active(s.ticks)) cloud={};
+                Number(cloud.fired,-1,RoundTicks);
+                if (cloud.fired<0) continue;
+                Point(cloud.origin);
+                Float(cloud.yaw,3.16);
+                if (!cloud.Active(s.ticks)) ok=false;
+            }
+        }
         if (!ok || !s.Valid(slot)) { ok=false;return; }
         Vehicle(frame.scene,Mission::Ambush);
         auto& battle=frame.scene.battle;

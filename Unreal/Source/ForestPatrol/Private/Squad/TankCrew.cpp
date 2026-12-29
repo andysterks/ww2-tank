@@ -1,6 +1,5 @@
 #include "Squad.h"
 #include "Art/AmbushArt.h"
-#include "Art/Forest.h"
 
 namespace Patrol::Ambush
 {
@@ -46,6 +45,7 @@ void Squad::Observe()
     else if (now%1200>930) look=2.82;
     else if (target>=0 && now-contacts[target].seen<140) look=Wrap(Yaw(contacts[target].point-h.position)-h.yaw);
     scan=Turn(scan,look,.176);
+    CheckSmoke(driver,gunner,observer);
     const Vec top=w.Outside()?w.CommanderEye(tank):h.Point({RingX,0.,2.65});
     const Vec driverEye=h.Point({1.94,-.63,1.69});
     const Vec gunEye=tank.Pivot();
@@ -96,7 +96,7 @@ void Squad::Observe()
                 // ducks. A muzzle flash never reveals an infantry position.
                 const auto hit=w.Trace(match.land,from,p,{},true,id);
                 if (hit.hit && !(flashAtGun && hit.actor==FirstGun+body.gun)) return 0.;
-                return Art::FoliageView(match.land,from,p);
+                return Visibility(from,p);
             };
             // A helmet in a gap is too little evidence for a centre-mass
             // shot. Each observer must independently see enough of the body.
@@ -316,7 +316,7 @@ void Squad::BowFire(Orders& order)
         if (std::abs(Yaw(sightLine))>28.*Deg || std::abs(sightLine.z)>.21*sightLine.x ||
             w.Trace(match.land,eye,sight.point,{},true,id).hit ||
             w.Trace(match.land,socket,targetPoint,{},true,id).hit ||
-            Art::FoliageView(match.land,eye,sight.point)<.36) continue;
+            Visibility(eye,sight.point)<.36) continue;
         const double priority=(sight.antiTank?42.:0.)+(bowFocus==id?11.:0.)-local.x;
         if (priority<=best) continue;
         best=priority;
@@ -370,6 +370,8 @@ void Squad::Engage()
     {
         const Sighting& sight=contacts[target];
         const double d=(sight.point-t.hull.position).Length();
+        const bool closeLauncher=sight.clear && sight.identified && sight.antiTank && !sight.emplacement && d<40.;
+        const int coaxDelay=closeLauncher?45:83;
         if (now>=aimAgain)
         {
             // A rushed first round is less precise, especially on the move.
@@ -392,12 +394,13 @@ void Squad::Engage()
         const int settle=sight.emplacement?186:now-sight.fired<235?157:257;
         shoot=live && now-focusSince>=settle && aligned && d>7. && d<103. && gun.reload==0. &&
             std::abs(t.hull.yawRate)<.19 && !match.land.Trace(t.Pivot(),aim).hit &&
-            Art::FoliageView(match.land,t.Pivot(),sight.point)>=.33;
+            Visibility(t.Pivot(),sight.point)>=.33;
         // Use the coaxial against exposed infantry between main rounds,
         // during the initial lay and at ranges too close for the cannon.
         const int tracking=now-focusSince;
         if (autoGun && sight.clear && !sight.emplacement && d>3.7 && d<98. && fireRequest<0 &&
-            tracking>=83 && (gun.reload>.36 || d<8. || (d<19. && tracking<146)) && !shoot)
+            tracking>=coaxDelay && ((closeLauncher && tracking<110) || gun.reload>.36 || d<8. ||
+            (d<19. && tracking<146)) && !shoot)
         {
             const Vec burst=sight.point+mgError*(1.+.21*std::abs(t.hull.speed))+
                 sight.velocity*(d/790.-(tracking<320?.19:.08));
@@ -406,9 +409,9 @@ void Squad::Engage()
             const double yaw=Wrap(Yaw(v)+.009);
             const double pitch=std::atan2(v.z,std::sqrt(v.FlatSq()))+.16/148.;
             order.gunner={yaw,Clamp(pitch,-10.*Deg,25.*Deg)};
-            order.coax=(tracking-83)%175<57 && std::abs(Wrap(yaw-gun.bearing))<.022 &&
+            order.coax=(tracking-coaxDelay)%175<57 && std::abs(Wrap(yaw-gun.bearing))<.022 &&
                 std::abs(pitch-gun.elevation)<.015 && !w.Trace(match.land,muzzle,burst,{},true,target).hit &&
-                Art::FoliageView(match.land,muzzle,sight.point)>=.33;
+                Visibility(muzzle,sight.point)>=.33;
         }
         // Pass along what the observer can actually see. Use the same
         // fixed world point and occlusion check as a player's mark.
@@ -433,9 +436,12 @@ void Squad::Engage()
                 burstNext=now+185;
             }
             order.spotter.fire=aimed && live && d>8. && now<burstEnd && !match.land.Trace(w.mg.Pivot(t),point).hit &&
-                Art::FoliageView(match.land,w.mg.Pivot(t),sight.point)>=.33;
+                Visibility(w.mg.Pivot(t),sight.point)>=.33;
         }
     }
+    // Visible threats and a human commander's orders take precedence.
+    if (autoGun && !shoot && fireRequest<0 && (target<0 || !contacts[target].clear) && smokeSearch.Recent(now))
+        SweepSmoke(order);
     const bool requested=autoGun && commander==human && s.Can(commander,2) && w.mark.time>0.;
     if (!requested)
     {
@@ -510,7 +516,7 @@ void Squad::Recover(int slot)
                 tools.aiming=true;
                 if (sight && sight->clear && body.ads>.9 && std::abs(Wrap(Yaw(v)-body.yaw))<.031 &&
                     v.FlatSq()<Square(26.) && !match.land.Trace(eye,origin).hit &&
-                    Art::FoliageView(match.land,eye,origin)>=.33)
+                    Visibility(eye,origin)>=.33)
                 {
                     match.Move(slot,s.revision,tools);
                     match.Command(slot,s.revision,body.rounds?Action::FireFoot:Action::Reload);
@@ -587,10 +593,10 @@ void Squad::DriveCrew()
         return;
     }
     const int driver=s.AtStation(0);
-    const auto& player=s.people[human];
-    if (!player.Alive() || driver==human || player.reached) hold=false;
-    const bool waitForPlayer=TankSide() && player.Alive() && !player.reached &&
-        (player.OnFoot() || player.next==ExitSeat);
+    const Player* player=human>=0?&s.people[human]:nullptr;
+    if (!player || !player->Alive() || driver==human || player->reached) hold=false;
+    const bool waitForPlayer=player && !player->Defender() && player->Alive() && !player->reached &&
+        (player->OnFoot() || player->next==ExitSeat);
     int outside=-1;
     for (int i=0;i<Capacity;++i)
     {

@@ -27,6 +27,7 @@ Mesh DiveBomber();
 Mesh Propeller();
 Mesh AirBomb();
 Mesh Rubble(const Crater& crater);
+void LaunchPlume(Mesh& mist,const Ambush::LaunchSmoke& shot,double age,Vec camera);
 struct AirPose { Pose plane, bomb; bool released; };
 AirPose Dive(const Ambush::AirSupport& raid,double seconds);
 }

@@ -257,7 +257,7 @@ struct FPatrolRuntime
     bool RecordPreview(APlayerController& PC);
     bool CasualtyCheck();
     bool BlastCheck(APlayerController& PC);
-    bool RocketCheck();
+    bool RocketCheck(APlayerController& PC);
     bool InterceptCheck();
 #endif
 };

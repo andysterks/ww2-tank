@@ -1,5 +1,4 @@
 #include "Squad.h"
-#include "Art/Forest.h"
 
 namespace Patrol::Ambush
 {
@@ -25,7 +24,7 @@ void Squad::WoundOrders()
         const Vec kneeling=location+Vec{0,0,EyeCrouch};
         const auto exposed=[&](Vec point) {
             return (point-kneeling).FlatSq()<Square(85.) && !match.land.Trace(kneeling,point).hit &&
-                Art::FoliageView(match.land,point,kneeling)>.39;
+                Visibility(point,kneeling)>.39;
         };
         if (s.ticks-reportedAt<350)
         {

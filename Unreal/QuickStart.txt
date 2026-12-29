@@ -42,6 +42,13 @@ DEFEND WITH OTTO AND EMIL
 6   Scout       MP 40, binoculars and one Stuka strike per round.
 The other two soldiers take the remaining jobs. Press X near a fallen
 launcher to pick it up with its remaining rockets. Anyone can man a Pak.
+
+The launcher slows you down even with your rifle out. Each shot lightens
+your load. Crouch, take a breath after sprinting and hold Shift briefly
+to steady the sights. Your aim drifts if you stay shouldered too long.
+A white smoke cloud marks where you fired for up to 12 seconds. Move to
+cover before pressing R for the six-second reload.
+
 As scout, press B to raise binoculars. Click to mark a sighting for six
 seconds. Once the race starts, look at ground or a target at least 11 m
 away. Hold G for 1.15 seconds to commit a strike. Release early to cancel.

@@ -63,6 +63,8 @@ struct TravelRules
     double shoulder=.3048;
     double walk=2.35, sprint=4.25, crouch=1.46, crawl=.64;
     double accelerate=5.4, brake=9., air=1.55;
+    // Older Store / launcher rooms retain their original handling and wire format.
+    bool legacyAmbush=false;
 };
 #if defined(__wasm__)
 inline TravelRules GroundTravel{};

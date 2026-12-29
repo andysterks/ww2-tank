@@ -1,19 +1,26 @@
 #include "Squad.h"
+#include "Art/Forest.h"
 
 namespace Patrol::Ambush
 {
+double Squad::Visibility(Vec from,Vec to) const
+{
+    return match.state.SmokeView(from,to)*Art::FoliageView(match.land,from,to);
+}
+
 void Squad::Start(uint32_t seed,int station)
 {
     match.Init(seed);
+    smokeSearch={};
     reportedRoad=StartRoad;
     reportedAt=-10000;
     for (int i=1;i<Capacity;++i) match.Join();
     auto& s=match.state;
     match.Command(s.host,s.revision,Action::Start);
-    human=s.AtRole(station>=0 && station<3?station:3);
+    human=station==AllComputer?-1:s.AtRole(station>=0 && station<3?station:3);
     // Preserve pawn identities, radio orders and planning positions when
     // choosing a different specialist. Otto takes the launcher if needed.
-    const auto duty=TankSide() || station==-2?Specialty::Engineer:
+    const auto duty=FirstBot()==0 || station==-2?Specialty::Engineer:
         station==-3?Specialty::Scout:Specialty::AntiTank;
     match.Assign(0,duty);
     match.Assign(1,duty==Specialty::AntiTank?Specialty::Engineer:Specialty::AntiTank);
@@ -37,8 +44,8 @@ void Squad::Start(uint32_t seed,int station)
     }
     Plan(1,std::max(first+27.,dice.Range(116.,135.)));
     Plan(2,match.war.units[FirstGun+1].road,true);
-    if (TankSide()) Plan(0,first,true);
-    for (int id=TankSide()?0:1;id<DefenderCount;++id)
+    if (FirstBot()==0) Plan(0,first,true);
+    for (int id=FirstBot();id<DefenderCount;++id)
     {
         auto& mate=defenders[id];
         if (s.feet[id].specialty==Specialty::Engineer)
@@ -60,9 +67,10 @@ void Squad::SkipBriefing()
 
 bool Squad::OrderDriver()
 {
+    if (!TankSide()) return false;
     const auto& s=match.state;
     const auto& player=s.people[human];
-    if (!TankSide() || !s.Mobile(player) || player.OnFoot() || player.station==0 ||
+    if (!s.Mobile(player) || player.OnFoot() || player.station==0 ||
         !s.Can(s.AtStation(0),0)) return false;
     hold=!hold;
     backing=reverseUntil=-1;
@@ -77,11 +85,14 @@ void Squad::Advance(const Input& input,const Orders& orders)
     match.tank.events.clear();
     if (!s.Briefing())
     {
-        if (s.people[human].OnFoot()) match.Move(human,s.revision,input);
-        else match.Sample(human,s.revision,orders);
+        if (human>=0)
+        {
+            if (s.people[human].OnFoot()) match.Move(human,s.revision,input);
+            else match.Sample(human,s.revision,orders);
+        }
         if (s.Fighting() && match.war.health && s.ticks%10==0) ListenForTank();
         WoundOrders();
-        for (int i=TankSide()?0:1;i<DefenderCount;++i)
+        for (int i=FirstBot();i<DefenderCount;++i)
         {
             const int slot=s.AtRole(i+DefenderCount);
             if (slot>=0 && assist[slot]) defenders[i].duty=Duty::Covering;

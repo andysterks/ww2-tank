@@ -363,6 +363,30 @@ void Scene::OnEvent(const Field& Land, const Sherman& Tank, const Battle& War, c
     const Vec Origin = What.point + Forward * .085;
     Light->SetWorldLocation(Cm(Origin));
     FlashTime = Shot ? .072 : .13;
+    if (EnemyFire && What.index>=0 && What.index<War.count &&
+        War.units[What.index].player && War.units[What.index].kind==Unit::Rocket)
+    {
+        // A brief rear jet scatters leaf litter and lifts dust locally.
+        // The lasting white cloud is reconstructed from the match frame.
+        const Vec Tube=What.point-Forward*1.84;
+        for (int I=0;I<16;++I)
+        {
+            const Vec Jet=Direction(What.direction+Pi+Seed.Range(-.38,.38),Seed.Range(-.19,.22));
+            Vec Ground=Tube+Jet*Seed.Range(.22,2.58);
+            Ground.z=Land.Elevation(Ground)+.035;
+            if (I<7)
+            {
+                Puff(Tube,Jet*Seed.Range(9.,19.),Seed.Range(.46,.81),Seed.Range(.085,.16),0xffab48,true);
+                Puff(Ground,Jet*Seed.Range(1.,4.7)+Vec{0,0,1.35},Seed.Range(.52,.95),
+                    Seed.Range(.81,1.78),0x958068);
+            }
+            if (Flecks.Num()<192)
+                Flecks.Add(Fragment{Ground,Jet*Seed.Range(1.2,6.2)+Vec{0,0,Seed.Range(1.7,5.4)},
+                    Seed.Range(.4,1.12),Seed.Range(.012,.036),false,Art::Tint(I%3?0x71622f:0x4b3623,Seed.Range(.51,1.36))});
+        }
+        Puff(Origin,Forward*11.,.53,.094,0xffd799,true);
+        return;
+    }
     const double Altitude = Origin.z - Land.Elevation(Origin);
     if (!Shot && Altitude < .91)
         Stamp(Craters,CraterCursor,36,Origin,What.direction,Seed.Range(.86,1.17),Pit);
@@ -419,7 +443,7 @@ void Scene::Trails(const Sherman& Tank, double Delta)
     }
 }
 
-void Scene::Effects(Vec Camera, double Delta)
+void Scene::Effects(Vec Camera, double Delta,const Ambush::State* Raid,double Subframe)
 {
     for (int I=PendingHits.Num()-1; I>=0; --I)
         if ((PendingHits[I].Delay-=Delta)<=0.)
@@ -465,6 +489,10 @@ void Scene::Effects(Vec Camera, double Delta)
     }
     Tracers(Flames,Camera,Delta);
     DrawMesh(Flashes,Flames);
+    if (Raid)
+        for (const auto& Launch:Raid->smoke)
+            if (Launch.Active(Raid->ticks))
+                Art::LaunchPlume(Mist,Launch,(Raid->ticks-Launch.fired)*Step+Subframe,Camera);
     Blood.DrawAir(Mist,Camera);
     DrawMesh(Smoke,Mist);
 }

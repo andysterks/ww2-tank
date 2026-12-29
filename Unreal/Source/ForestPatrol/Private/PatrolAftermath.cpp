@@ -26,6 +26,8 @@ void FPatrolRuntime::AftermathInput(APlayerController& PC,double Dt)
             const auto& Original=Soldier();
             Body.stance=Original.stance;
             Body.kit=Original.kit;
+            Body.specialty=Original.specialty;
+            Body.rockets=Original.rockets;
             Body.ads=Original.ads;
             Body.support=Original.support;
             Body.anchor=Original.Riding()?Hull.Inverse(Man.p-Hull.position):Original.anchor;
@@ -67,6 +69,7 @@ void FPatrolRuntime::AftermathInput(APlayerController& PC,double Dt)
             FootInput.yaw=Lens.Rotation.Yaw*Deg;
             FootInput.pitch=0.;
             Body.kit=Kit::Pistol;
+            Body.rockets=0;
         }
         Body.yaw=FootInput.yaw;
         Body.pitch=FootInput.pitch;

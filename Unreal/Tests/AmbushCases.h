@@ -191,7 +191,7 @@ void March()
     cmd.sprint=true;
     cmd.forward=1.;
     for (int n=0;n<28;++n) { r.game.Move(1,s.revision,cmd); r.Tick(4); }
-    CHECK(f.running && f.travel-before>3.65 && f.travel-before<4.06 && f.breath<1. && (man.p-p).FlatSq()>1.);
+    CHECK(f.running && f.travel-before>3.36 && f.travel-before<3.43 && f.breath<1. && (man.p-p).FlatSq()>1.);
     r.Tick(150);
     CHECK(!f.running && f.velocity.Length()<.01);
     r.game.Command(1,s.revision,Action::Posture,{2});
@@ -296,14 +296,23 @@ void Strikes()
     r.game.Move(1,s.revision,a);
     r.game.Command(1,s.revision,Action::FireFoot);
     CHECK(man.inFlight && !f.loaded && f.rockets==2);
+    const auto& launch=s.smoke[0];
+    CHECK(launch.fired==s.ticks && (launch.origin-FootEye(man,f)).Length()<.001 && s.smoke[1].fired<0);
+    CHECK(std::abs(Wrap(std::atan2(man.velocity.y,man.velocity.x)-launch.yaw))<1.e-6);
+    const Vec anchor=launch.origin;
     r.Tick(34);
+    CHECK((launch.origin-anchor).Length()==0.);
+    r.SnapshotTest(1);
+    s.smoke[1].fired=s.ticks+1;
+    CHECK(!s.Valid(1));
+    s.smoke[1]={};
     CHECK(!man.inFlight && w.health==MaxHealth-47 && s.people[0].dead && s.Blocked(0));
     r.game.Command(1,s.revision,Action::FireFoot);
     CHECK(man.shots==1);
     r.game.Command(1,s.revision,Action::Reload);
-    r.Tick(479);
-    CHECK(!f.loaded);
-    r.Tick(2);
+    r.Tick(599);
+    CHECK(!f.loaded && std::abs(f.remaining-Step)<1.e-6);
+    r.Tick(1);
     CHECK(f.loaded);
     r.game.Command(4,s.revision,Action::Hatch);
     r.game.Command(1,s.revision,Action::Equip,{1});
@@ -349,6 +358,9 @@ void FootPace()
         Foot foot;
         foot.stance=stance;
         foot.kit=Kit::Rifle;
+        foot.specialty=Specialty::Engineer;
+        foot.rockets=0;
+        foot.loaded=false;
         for (int i=0;i<ticks;++i) Walk(world,battle,tank,man,foot,motion,Step);
         return foot;
     };

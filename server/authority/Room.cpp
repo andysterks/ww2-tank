@@ -54,8 +54,9 @@ ROOM(init) uint32_t init(int mode,uint32_t seed,int previousLayout)
     // One simulation per room. The Store and launcher may update on
     // different dates, so keep the older road and movement together.
     GroundTravel=previousLayout ? TravelRules{0.,3.24,5.16,1.92,.87,14.,14.,14.} : TravelRules{};
+    GroundTravel.legacyAmbush=mode==1;
     land.Generate();
-    ambush=mode==1;
+    ambush=mode!=0;
     if (ambush) match.Init(seed);
     else reset();
     return land.LayoutId();

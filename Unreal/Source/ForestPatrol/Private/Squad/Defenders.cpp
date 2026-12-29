@@ -1,5 +1,4 @@
 #include "Squad.h"
-#include "Art/Forest.h"
 
 namespace Patrol::Ambush
 {
@@ -68,7 +67,7 @@ void Squad::Plan(int id,double sector,bool useGun)
 int Squad::Order(Directive directive,Vec point)
 {
     auto& s=match.state;
-    if (TankSide() || !s.Mobile(s.people[human])) return 0;
+    if (human<0 || TankSide() || !s.Mobile(s.people[human])) return 0;
     // A high or outward look near the boundary can miss the ground.
     // Keep the search for cover on playable terrain.
     point=Surface(Clamp(point.x,MinX+3.,MaxX-3.),Clamp(point.y,MinY+3.,MaxY-3.));
@@ -130,8 +129,18 @@ void Squad::Defend(int id)
         // An engine can draw attention up close, but only a clear line
         // from the soldier's own eyes can supply a firing solution.
         const bool aware=range<37. || std::abs(Wrap(Heading(center-eye)-f.yaw))<1.28;
-        mate.seen=s.Fighting() && match.war.health && aware && range<98. && !match.land.Trace(eye,center).hit &&
-            Art::FoliageView(match.land,eye,center)>=.35;
+        const bool launcher=!mounted && f.rockets>0;
+        const auto open=[&](Vec point) {
+            return !match.land.Trace(eye,point).hit && Visibility(eye,point)>=(launcher?.60:.35);
+        };
+        mate.seen=s.Fighting() && match.war.health && aware && range<98. && open(center);
+        if (launcher && mate.seen)
+        {
+            // A gap just wide enough to see a sliver of steel isn't a
+            // reliable shot. Check both sides of the hull from this lean.
+            const Vec across=Direction(Heading(center-eye)).Right()*.72;
+            mate.seen=open(center-across) && open(center+across);
+        }
         if (mate.seen)
         {
             if (now-mate.lastSeen>45) mate.contact=now;
@@ -152,7 +161,7 @@ void Squad::Defend(int id)
     // Release a fallen leader's hold. The precise location goes stale,
     // but the last known stretch still tells us our post was bypassed.
     // This survives a long wait for orders, aid or a covered reload.
-    if (mate.ordered && !s.people[human].Alive()) mate.ordered=false;
+    if (mate.ordered && (human<0 || !s.people[human].Alive())) mate.ordered=false;
     const bool passed=reportedAt>=0 && reportedRoad>mate.sector+6.;
     // Once a rifleman has fired on exposed crew, the tank normally
     // buttons up. Get ahead via the trail while there is still time to
@@ -220,7 +229,7 @@ void Squad::Defend(int id)
             const double t=Clamp((hull.position-eye).Dot(v)/std::max(1.,v.Dot(v)));
             if ((eye+v*t-hull.position).FlatSq()<Square(1.83) ||
                 std::abs(Wrap(Heading(v)-f.yaw))>1.52 || match.land.Trace(eye,p).hit ||
-                Art::FoliageView(match.land,eye,p)<.45) continue;
+                Visibility(eye,p)<.45) continue;
             infantry=p;
             rifle=true;
             break;
@@ -229,7 +238,7 @@ void Squad::Defend(int id)
             range<(f.specialty==Specialty::Scout?18.:49.))
         {
             infantry=match.war.CommanderEye(match.tank);
-            rifle=!match.land.Trace(eye,infantry).hit && Art::FoliageView(match.land,eye,infantry)>=.45;
+            rifle=!match.land.Trace(eye,infantry).hit && Visibility(eye,infantry)>=.45;
         }
     }
     const bool holding=nearCover && WorkPost(id,input,rifle);
@@ -274,8 +283,24 @@ void Squad::Defend(int id)
         const double pitch=std::atan2(v.z,std::sqrt(v.FlatSq()));
         const bool lined=std::abs(Wrap(Heading(v)-f.yaw))<(rifle?.008:.018) &&
                          std::abs(pitch-f.pitch)<(rifle?.007:.012);
-        if (lined && !f.Busy() && f.ads>.95 && !f.running && !source.inFlight && source.reload<=0. &&
-            !f.delay && now-mate.contact>(mounted?143:104) && f.shock<.49 && !match.land.Trace(eye,aim).hit &&
+        const bool stable=lined && !f.Busy() && f.ads>.95 && !f.running && f.shock<.49 &&
+            !match.land.Trace(eye,aim).hit;
+        if (rocket && f.rockets<RocketCount)
+        {
+            // Any tick spent ducking, moving to cover, losing the lane
+            // or being suppressed breaks a follow-up's one-second hold.
+            if (stable)
+            {
+                if (mate.lastAligned+1!=now) mate.lockedSince=now;
+                mate.lastAligned=now;
+            }
+            if (!stable || now-mate.lockedSince+1<100)
+            {
+                match.Move(slot,s.revision,input);
+                return;
+            }
+        }
+        if (stable && !source.inFlight && source.reload<=0. && !f.delay && now-mate.contact>(mounted?143:104) &&
             (mounted || f.kit!=Kit::MP40 || (now-mate.contact-104)%129<53))
         {
             match.Move(slot,s.revision,input);

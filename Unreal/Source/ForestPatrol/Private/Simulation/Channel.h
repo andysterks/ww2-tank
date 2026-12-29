@@ -9,7 +9,8 @@ namespace Patrol::Channel
 {
 enum Message : uint8_t { Hello=1, Leave, Motion, Order, Baseline, State, Effect, Error, FootMotion };
 enum ErrorCode : uint8_t { Mismatch=1, Missing, Full, Capacity, Expired, Unavailable, Invalid, InProgress };
-constexpr int AmbushCapability=38;
+// 38/39 are reserved for launchers and Store builds using Ambush v4.
+constexpr int AmbushCapability=40;
 constexpr int MaxFrame=16384;
 constexpr int CodeSize=8;
 constexpr int MotionSize=36, FootMotionSize=28, OrderSize=16, EffectSize=28;

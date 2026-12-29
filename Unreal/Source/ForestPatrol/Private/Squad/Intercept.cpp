@@ -12,7 +12,7 @@ void Squad::ListenForTank()
     const double speed=std::abs(hull.speed);
     const double hearing=Clamp(22.+speed*6.5,22.,55.);
     bool heard=false;
-    for (int i=TankSide()?0:1;i<DefenderCount;++i)
+    for (int i=FirstBot();i<DefenderCount;++i)
     {
         const auto& man=match.war.units[i];
         const auto& mate=defenders[i];

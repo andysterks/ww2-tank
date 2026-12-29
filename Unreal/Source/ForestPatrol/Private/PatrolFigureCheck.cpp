@@ -15,7 +15,6 @@ bool FPatrolRuntime::FigureCheck()
 #if WITH_EDITOR
     if (TestTicks<50 && GShaderCompilingManager && GShaderCompilingManager->IsCompiling()) return true;
     if (FParse::Param(FCommandLine::Get(),TEXT("InterceptSequence"))) return InterceptCheck();
-    if (FParse::Param(FCommandLine::Get(),TEXT("RocketSequence"))) return RocketCheck();
     if (FParse::Param(FCommandLine::Get(),TEXT("CasualtySequence"))) return CasualtyCheck();
 #endif
     const int T=TestTicks++;

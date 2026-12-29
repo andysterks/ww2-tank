@@ -238,7 +238,8 @@ void ReachTree()
     const auto& otto=r.war.units[1];
     const Vec goal=mate.position;
     const int tree=mate.post.shield;
-    r.StepFor(DeployTicks+500);
+    // The loaded launcher now arrives later than the rifleman.
+    r.StepFor(DeployTicks+700);
     CHECK(tree>=0 && mate.post.shield==tree && (otto.p-goal).FlatSq()<Square(.08));
     CHECK(mate.duty==Duty::Covering && !otto.shots && r.s.feet[1].stance==Stance::Crouch);
     while (!r.s.Finished() && r.s.ticks<3800 && !otto.shots) r.StepFor(1);
