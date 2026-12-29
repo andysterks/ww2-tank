@@ -132,7 +132,13 @@ void FinalReplay::Direct()
     }
     // Let the largest vent and its follow-up clear. Keep the shorter
     // endings for men on foot, field guns and older abandoned wrecks.
-    if (tankKill) stop=last.time+Cookoff::ReplayTail;
+    if (tankKill)
+    {
+        const auto* victim=moment.subject<0?nullptr:&battle.units[moment.subject];
+        moment.ejected=TurretFlight::Select(victim?victim->kind:Patrol::Unit::Sherman,
+            victim?victim->wear:battle.wear)!=0;
+        stop=last.time+(moment.ejected?TurretFlight::ReplayTail:Cookoff::ReplayTail);
+    }
     // Match impact to source by projectile owner, so a rifle firing across
     // the same engagement cannot steal the rocket's lead-in.
     const Cue* impact=nullptr;
@@ -155,7 +161,7 @@ void FinalReplay::Direct()
             const bool torn=moment.subject==ShermanId &&
                 BlastArmor::From(battle.wear,!battle.health,last.gun.bearing).Torn();
             if (torn) start=std::max(start,last.time-2.18);
-            stop=last.time+(torn?5.05:tankKill?Cookoff::ReplayTail:2.18);
+            stop=last.time+(moment.ejected?TurretFlight::ReplayTail:torn?5.05:tankKill?Cookoff::ReplayTail:2.18);
             return;
         }
         if (hit.amount==int(Burst::Mine)) return;
@@ -423,7 +429,7 @@ FinalReplay::Viewpoint FinalReplay::Camera(const Picture& picture,const Field& f
         {
             // Approach from the torn side. Leave the crater in frame while
             // the hull falls, then close in as the dust lifts.
-            const double reveal=Smooth(moment.impact+3.01,stop-.42,position);
+            const double reveal=moment.ejected?0.:Smooth(moment.impact+3.01,stop-.42,position);
             const double rise=Smooth(moment.impact+.03,moment.impact+1.13,position)*(1.-reveal);
             const Vec front=along*(hit.Front()?1.:-1.);
             const Vec side=along.Right()*hit.Side();

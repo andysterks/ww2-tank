@@ -110,6 +110,7 @@ public:
     bool HasStains(bool Hatch) const;
 #if WITH_EDITOR
     bool ShowsBlast(Art::BlastArmor Expected) const;
+    bool ShowsTurretLoss(int Index) const;
 #endif
     bool HasBeltTrace() const
     {
@@ -143,6 +144,16 @@ private:
     UPointLightComponent* DeckLight=nullptr;
     using Wrecks=std::array<Art::Cookoff,MaxEnemies+1>;
     Wrecks Fires{};
+    struct Bearing
+    {
+        Unit Kind=Unit::Sherman;
+        UProceduralMeshComponent* Seat=nullptr;
+        UProceduralMeshComponent* Basket=nullptr;
+    };
+    Bearing Rings[MaxEnemies+1]{};
+    FTransform TurretShift=FTransform::Identity;
+    void HideRing(int Index);
+    FTransform ReleaseTurret(int Index,Unit Kind,const Wear& Hits,const Field& Land,const FTransform& Mounted);
     void Vent(int Index,Unit Kind,const FTransform& Hull,const FTransform& Top);
     // Reuse the volume components across shots, replay and new rounds.
     // Match the source indices in Tools/Fire.ush.
@@ -258,7 +269,7 @@ private:
         Art::Formation Rig;
         Enemy Last;
         Ambush::Kit Held=Ambush::Kit::Rifle;
-        bool Built=false, Visible=false;
+        bool Built=false, Visible=false, Loose=false;
     };
     Defender Opponents[MaxEnemies];
     Random Seed{Art::CoverSeed};

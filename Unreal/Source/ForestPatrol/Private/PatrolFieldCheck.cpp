@@ -50,7 +50,9 @@ bool FPatrolRuntime::BlastCheck(APlayerController& PC)
     const int Tick=DiveTicks-105+FMath::Max(Frame,0)*100/60;
     while (Game.state.ticks<Tick && !Game.state.Finished())
     {
+        const bool Intact=War.health>0;
         Game.Advance();
+        if (Intact && !War.health) CheckTurretHistory(Unit::Sherman,War.wear);
         PracticeEvents();
     }
     if (Game.state.Finished()) Replay.Dismiss();
@@ -82,6 +84,8 @@ bool FPatrolRuntime::BlastCheck(APlayerController& PC)
         const double LookUp=Smooth(64.,145.,Frame)*(1.-Smooth(252.,362.,Frame));
         Target=Base+Vec{0.,0.,1.34+2.34*LookUp};
         Fov=48.+28.*LookUp;
+        const auto& Fire=Scenery.Cookoffs()[0];
+        Fire.flight.Follow(Land,Fire.age,Eye,Target,Fov);
     }
     Lens.Location=Patrol::View::Cm(Eye);
     Lens.Rotation=Patrol::View::Axis(Target-Eye).Rotation();
@@ -91,6 +95,9 @@ bool FPatrolRuntime::BlastCheck(APlayerController& PC)
     {
         const auto& Fire=Scenery.Cookoffs()[0];
         Expect(Fire.Active()==Fatal && (Fire.Hatch()>1.9)==Fatal,TEXT("Only a destroyed Sherman vents through the hatch"));
+        if (Frame==442 && FParse::Param(Cmd,TEXT("ThrowTurret")))
+            Expect(Scenery.ShowsTurretLoss(0) && Fire.flight.landing>0. && Fire.flight.landing<Fire.age,
+                TEXT("The detached turret has landed"));
         if (Fatal && Frame==182)
             Expect((Fire.roof.p-Tank.hull.position).Length()<3.3 && Fire.roof.axis.z>.45 &&
                 Fire.sources[0].axis.Length()>.99,TEXT("Ignition anchored on the settling turret"));
@@ -103,7 +110,7 @@ bool FPatrolRuntime::BlastCheck(APlayerController& PC)
     }
     if (Frame>=0 && Frame<486 && Frame%2==0 && (Film || Frame==40 || Frame==72 ||
         Frame==98 || Frame==114 || Frame==174 || Frame==208 || Frame==218 ||
-        Frame==226 || Frame==234 || Frame==242 || Frame==252 || Frame==296 || Frame==334 || Frame==466))
+        Frame==226 || Frame==234 || Frame==242 || Frame==252 || Frame==272 || Frame==296 || Frame==316 || Frame==334 || Frame==348 || Frame==368 || Frame==414 || Frame==466))
         Capture(*FString::Printf(TEXT("Replay/Frame-%04d.png"),Frame/2));
     if (Frame==486 && Film && Audio)
         UAudioMixerBlueprintLibrary::StopRecordingOutput(&PC,EAudioRecordingExportType::WavFile,TEXT("Replay"),TEXT(""));

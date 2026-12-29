@@ -110,12 +110,19 @@ Mesh BodyMesh()
         {-2.79,2.67,.972,1.19,.065}}, Green);
     m.Tube({2.46,-.97,.876},{2.46,.97,.876},.425,ArmorGreen,24);
     m.Armor({{-2.78,2.806,1.281,1.105,.086},{-2.76,2.62,1.285,1.264,.064},
-        {-2.646,2.156,1.28,1.69,.08},{-.88,2.089,1.267,1.739,.057}},ArmorGreen);
+        {-2.646,2.156,1.28,1.69,.08},{-.88,2.089,1.267,1.739,.057}},ArmorGreen,.82,RingX);
     m.Box({2.781,0,1.131},{.126,1.91,.074},Olive);
     for (int i=-8; i<=8; ++i)
         m.Tube({2.781,.111*i,1.154},{2.781,.111*i,1.19},.021,Steel,6);
-    m.Tube({.28,0,1.68},{.28,0,1.791},1.084,Crease,36);
-    m.Tube({.28,0,1.74},{.28,0,1.797},1.04,Olive,36);
+    m.Tube({.28,0,1.68},{.28,0,1.791},1.084,Crease,36,-1.,false);
+    m.Tube({.28,0,1.74},{.28,0,1.797},1.04,Olive,36,-1.,false);
+    for (int i=0;i<36;++i)
+    {
+        const Vec u=Direction(2.*Pi*i/36.),v=Direction(2.*Pi*(i+1)/36.);
+        const Vec hub{RingX,0,1.797};
+        m.Quad(hub+u*.802,hub+u*1.084,hub+v*1.084,hub+v*.802,Olive);
+        m.Quad(hub+u*.802,hub+v*.802,hub+v*.802-Vec{0,0,.072},hub+u*.802-Vec{0,0,.072},Crease);
+    }
 
     // Service deck. The slatted grilles remain legible from the high camera.
     for (double s : {-1.,1.})

@@ -330,6 +330,8 @@ void Scene::Reset(const Field& Land)
     for (auto& Row:Troops) for (auto& Man:Row) Man.Hide();
     Collapse=-1.;
     Fires={};
+    TurretShift=FTransform::Identity;
+    for (int I=0;I<=MaxEnemies;++I) HideRing(I);
     ActiveBurners=0;
     EndVolumes({});
     VentLight->SetIntensity(0.f);
@@ -443,7 +445,9 @@ void Scene::Update(const Field& Land, const Sherman& Tank, Vec Camera, bool Over
     for (int Id=1; Id<Art::PartCount; ++Id)
     {
         Poses.Reset();
-        for (const Pose& Position : Gear[Id]) Poses.Add(Transform(Position));
+        const bool Moves=Id==int(Art::Part::Turret) || Id==int(Art::Part::Mantlet) || Id==int(Art::Part::Gun);
+        for (const Pose& Position : Gear[Id])
+            Poses.Add(Moves?Transform(Position)*TurretShift:Transform(Position));
         Parts[Id]->BatchUpdateInstancesTransforms(0,MakeArrayView(Poses),false,true,true);
     }
 

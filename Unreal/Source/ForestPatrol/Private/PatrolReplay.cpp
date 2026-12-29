@@ -58,7 +58,7 @@ bool FPatrolRuntime::ReplayInput(APlayerController& PC)
             // player's own view before changing to the replay camera.
             bool Venting=false;
             for (const auto& Fire:Scenery.Cookoffs())
-                if (Fire.Active() && Fire.age+.42>=DeathTime && Fire.age<Art::Cookoff::ReplayTail) Venting=true;
+                if (Fire.Active() && Fire.age+.42>=DeathTime && Fire.age<Fire.Tail()) Venting=true;
             if (!Venting) BeginReplay();
         }
         // In Ambush the live camera remains under local control during
@@ -93,7 +93,12 @@ bool FPatrolRuntime::ShowReplay(double Dt)
     Vehicle.gun=Picture.gun;
     const auto* State=Picture.raid.active?&Picture.raid:nullptr;
     const auto& Shown=Shot.Landing.Present(Vehicle,Stage.crater,State && State->Finished(),Delta);
-    const auto CameraView=Replay.Camera(Picture,Stage);
+    auto CameraView=Replay.Camera(Picture,Stage);
+    if (Replay.Story().ejected)
+    {
+        const auto& Fire=Scenery.Cookoffs()[Replay.Story().subject+1];
+        Fire.flight.Follow(Stage,Fire.age,CameraView.eye,CameraView.focus,CameraView.fov);
+    }
     Lens.Location=View::Cm(CameraView.eye);
     Lens.Rotation=View::Axis(CameraView.focus-CameraView.eye).Rotation();
     Lens.FOV=Lens.DesiredFOV=float(CameraView.fov);

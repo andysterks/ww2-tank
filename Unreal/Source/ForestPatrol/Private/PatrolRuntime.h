@@ -60,6 +60,7 @@ struct FPatrolRuntime
     bool AmbushStudy();
 #if WITH_EDITOR
     bool ReplayCheck(APlayerController& PC);
+    void CheckTurretHistory(Patrol::Unit Type,Patrol::Wear& Hits);
 #endif
     bool FigureCheck();
     void StartPractice(bool Repeat=false,bool NextRole=false,bool WithSquad=false,int Station=-1);

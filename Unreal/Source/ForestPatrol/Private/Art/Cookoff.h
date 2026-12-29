@@ -1,7 +1,6 @@
 #pragma once
 
-#include "Art/Form.h"
-#include "Simulation/Battle.h"
+#include "Art/TurretFlight.h"
 
 namespace Patrol::Art
 {
@@ -12,7 +11,7 @@ struct Cookoff
     struct Charge { double time,power; bool side; };
     static constexpr std::array<Charge,7> charges{{
         {.68,.79,false}, {.97,.36,true}, {1.58,.43,false},
-        {2.28,1.,false}, {2.46,.67,true}, {3.69,.38,true}, {4.41,.29,false}
+        {TurretFlight::Release,1.,false}, {2.46,.67,true}, {3.69,.38,true}, {4.41,.29,false}
     }};
     static constexpr double Duration=7.5;
     static constexpr double ReplayTail=charges[4].time+.62;
@@ -21,6 +20,8 @@ struct Cookoff
 
     // A first sighting of a pre-existing wreck skips the ignition. A real
     // destruction event also arms the effect if there was no living frame.
+    TurretFlight flight;
+    double Tail() const { return flight.seed?TurretFlight::ReplayTail:ReplayTail; }
     bool primed=false;
     double age=-1.,previous=-1.;
     void Advance(bool wreck,double dt);

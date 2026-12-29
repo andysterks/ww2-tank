@@ -147,6 +147,21 @@ void Scene::ShowWreck(bool Wreck,Art::BlastArmor Hit)
 }
 
 #if WITH_EDITOR
+bool Scene::ShowsTurretLoss(int Index) const
+{
+    const auto& Fire=Fires[Index];
+    if (!Fire.flight.Loose(Fire.age) || !Rings[Index].Seat || !Rings[Index].Seat->IsVisible() ||
+        !Rings[Index].Basket->IsVisible()) return false;
+    const auto At=Fire.flight.At(Fire.age);
+    const auto* Casting=Index?Opponents[Index-1].Pieces[int(Art::Layer::BurntTurret)]:Parts[int(Art::Part::Turret)];
+    const auto* Tube=Index?Opponents[Index-1].Pieces[int(Art::Layer::BurntBarrel)]:Parts[int(Art::Part::Gun)];
+    FTransform A,B;
+    return Casting && Tube && Casting->GetInstanceTransform(0,A,true) && Tube->GetInstanceTransform(0,B,true)
+        && (Metres(A.GetLocation())-At.p).Length()<.03 && (Metres(B.GetLocation())-At.p).Length()<1.5
+        && (Metres(Rings[Index].Basket->GetComponentLocation())-At.p).Length()<.03
+        && (Metres(Rings[Index].Seat->GetComponentLocation())-At.p).Length()>2.;
+}
+
 bool Scene::ShowsBlast(Art::BlastArmor Expected) const
 {
     if (Expected!=StrikeFinish || (Firelight->Intensity>0.f)!=Expected.Torn()) return false;

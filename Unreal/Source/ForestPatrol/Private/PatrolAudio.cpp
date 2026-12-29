@@ -357,6 +357,17 @@ void Soundscape::Update(const Sherman& Tank, bool Inside, double Delta,bool Wrec
             Nearest=Distance;
             Source=int(Index);
         }
+        if (Fire.flight.Landed(Fire.previous,Fire.age))
+        {
+            const auto At=Fire.flight.strike;
+            const double Range=(At-Ear).Length();
+            const double Delay=std::max(0.,Range/343.-(Fire.age-Fire.flight.landing));
+            const double Gain=(Inside?.53:.89)/(1.+Range*.022);
+            const double Speed=Slow?.88:1.;
+            Schedule(Cue::Crash,At,Delay,.88*Gain,Speed*.65,Inside);
+            Schedule(Cue::Dirt2,At,Delay+.019,Gain,Speed*.64,Inside);
+            Schedule(Cue::Clank,At,Delay+.165,.66*Gain,Speed*.69,Inside);
+        }
         for (size_t I=0;I<Fire.charges.size();++I)
         {
             const auto C=Fire.charges[I];
@@ -366,6 +377,8 @@ void Soundscape::Update(const Sherman& Tank, bool Inside, double Delta,bool Wrec
             const double Delay=std::max(0.,Range/343.-(Fire.age-C.time));
             const double Gain=(Inside?.61:.91)*C.power/(1.+Range*.025);
             const double Speed=Slow?.86:1.;
+            if (C.time==Art::TurretFlight::Release && Fire.flight.seed)
+                Schedule(Cue::CookoffLid,At,Delay+.03,.94*Gain,Speed*.56,Inside);
             if (I==0) Schedule(Cue::CookoffLid,At,Delay,.68*Gain,Speed*.79,Inside);
             if (C.power>.72)
                 Schedule(I==0?Cue::Cookoff:Cue::CookoffBlast,At,Delay,Gain,Speed*(I==0?.91:.83),Inside);

@@ -22,6 +22,75 @@ static void Run()
 
     Field land;
     const auto base=land.Ground({});
+    using Toss=Art::TurretFlight;
+    for (Unit type:{Unit::Sherman,Unit::Panzer,Unit::Tiger,Unit::Panther,Unit::Luchs})
+    {
+        Wear history;
+        CHECK(!Toss::Select(type,history));
+        int selected=0;
+        for (int zone=0;zone<5000;++zone)
+        {
+            Wear hit;
+            hit.Record({(zone%100-50)*.01,(zone/100-25)*.01,.52},ScarType::Breach,true);
+            if (Toss::Select(type,hit)) { ++selected; history=hit; }
+        }
+        CHECK(selected>417 && selected<583);
+        CHECK(!Toss::Select(Unit::Pak38,history) && !Toss::Select(Unit::Gun88,history) && !Toss::Select(Unit::Rocket,history));
+        const Toss::Frame mounted{base+Vec{0.,0.,Stats(type).bodyHeight},Direction(.32)};
+        Toss live,late;
+        live.Prepare(type,history,land,mounted,Toss::Release-.01);
+        CHECK(live.seed!=0 && live.path.empty() && !live.Loose(Toss::Release-.01));
+        live.Prepare(type,history,land,mounted,Toss::Release);
+        late.Prepare(type,history,land,mounted,Burn::Duration);
+        CHECK(live.Loose(Toss::Release) && (live.At(Toss::Release).p-mounted.p).Length()<1.e-6);
+        CHECK(live.At(Toss::Release+.92).p.z>mounted.p.z+2.6);
+        CHECK(live.landing>Toss::Release+1. && live.landing<Toss::ReplayTail-.55);
+        if (live.landing<Toss::Release+1.3)
+        {
+            // The long gun can hit a bank while the casting is still falling.
+            const auto contact=live.At(live.landing);
+            const double h=Stats(type).height-Stats(type).bodyHeight;
+            const Vec tip=contact.Point(Vec{1.03,0.,.42*h}+Direction(0.,-.005)*4.04);
+            CHECK((tip-live.strike).Length()<.16 && contact.p.z>land.Elevation(contact.p)+2.);
+        }
+        CHECK(live.Landed(live.landing-.01,live.landing) && !live.Landed(live.landing,live.landing+.01));
+        CHECK(std::abs(live.strike.z-land.Elevation(live.strike))<.001);
+        CHECK(live.path.size()==late.path.size() && live.landing==late.landing);
+        const auto rest=live.At(Toss::ReplayTail);
+        CHECK((rest.p-mounted.p).FlatSq()>16. && (rest.p-late.At(Burn::Duration).p).Length()<.001);
+        CHECK(std::abs(rest.x.Dot(rest.z))<.001 && std::abs(rest.z.Length()-1.)<.001);
+        CHECK((rest.p-live.At(18.).p).Length()<.001);
+        for (double t:{Toss::Release,Toss::Release+.65,live.landing,Toss::ReplayTail})
+        {
+            Vec eye=mounted.p+Vec{14.,-4.,3.},focus=mounted.p+Vec{0.,0.,3.};
+            double fov=70.;
+            live.Follow(land,t,eye,focus,fov);
+            CHECK(eye.z>land.Elevation(eye) && fov>=55. && fov<=71.);
+            const Vec forward=Art::Unit(focus-eye);
+            CHECK(forward.Dot(Art::Unit(live.At(t).p-eye))>std::cos(fov*Deg*.5));
+            CHECK(forward.Dot(Art::Unit(mounted.p-eye))>std::cos(fov*Deg*.5));
+        }
+        Art::Mesh seat,basket;
+        Toss::BuildRings(type,seat,basket);
+        CHECK(seat.vertices.size()>100 && basket.vertices.size()>100);
+        for (ScarType last:{ScarType::Spall,ScarType::Track,ScarType::Scorch})
+        {
+            history.Record({.37,.13,1.46},last,false);
+            CHECK(!Toss::Select(type,history));
+        }
+        live.Prepare(type,history,land,mounted,0.);
+        CHECK(live.path.empty() && !live.seed && live.landing<0.);
+    }
+    int direct=0;
+    for (int j=0;j<400;++j)
+    {
+        Wear dive;
+        dive.Record({(j-200)*.01,.37,1.773},ScarType::Scorch,false);
+        dive.Record({0.,.6,1.03},ScarType::Scorch,true);
+        direct+=Toss::Select(Unit::Sherman,dive)!=0;
+        CHECK(!Toss::Select(Unit::Panzer,dive));
+    }
+    CHECK(direct>16 && direct<72);
     const Burn::Vent roof{base+Vec{0.,0.,2.79},{0,0,1}};
     const Burn::Vent seam{base+Vec{0.,-1.,1.65},Art::Unit({-.32,-.74,.19})};
     for (const int hz:{20,30,60,144})

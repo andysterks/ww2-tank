@@ -146,7 +146,7 @@ void Mesh::Ellipsoid(Vec center, Vec radius, Color color, int slices, int stacks
     }
 }
 
-void Mesh::Armor(std::initializer_list<Section> sections, Color color)
+void Mesh::Armor(std::initializer_list<Section> sections, Color color, double opening, double centreX)
 {
     std::array<Vec,8> previous{};
     int k = 0;
@@ -161,7 +161,26 @@ void Mesh::Armor(std::initializer_list<Section> sections, Color color)
                 Tri({(lo+hi)*.5,0,z},ring[next],ring[i],Tint(color,.63));
             else
                 Quad(previous[i],previous[next],ring[next],ring[i],Tint(color, i%2 ? 1.045 : 1.));
-            if (k+1 == static_cast<int>(sections.size())) Tri({(lo+hi)*.5,0,z},ring[i],ring[next],Tint(color,1.035));
+            if (k+1 != static_cast<int>(sections.size())) continue;
+            const Color top=Tint(color,1.035);
+            if (opening<=0.) { Tri({(lo+hi)*.5,0,z},ring[i],ring[next],top); continue; }
+
+            // Leave an actual opening below the turret. Subdivide long deck
+            // edges to make a round, lined recess inside the bevelled hull.
+            const Vec hub{centreX,0,z},down{0,0,-.48};
+            const int spans=i%2?1:16;
+            const Vec edge=ring[next]-ring[i];
+            Vec a=ring[i],inner=hub+Unit(a-hub)*opening;
+            for (int j=1;j<=spans;++j)
+            {
+                const Vec outer=ring[i]+edge*(double(j)/spans);
+                const Vec end=hub+Unit(outer-hub)*opening;
+                Quad(inner,a,outer,end,top);
+                Quad(inner,end,end+down,inner+down,0x181511);
+                Tri(hub+down,inner+down,end+down,0x070605);
+                a=outer;
+                inner=end;
+            }
         }
         previous = ring;
         ++k;

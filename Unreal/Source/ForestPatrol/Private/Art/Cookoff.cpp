@@ -6,6 +6,7 @@ void Cookoff::Advance(bool wreck,double dt)
 {
     if (!wreck)
     {
+        if (flight.seed) flight={};
         primed=true;
         previous=age=-1.;
         return;
@@ -125,6 +126,8 @@ Cookoff::Flow Cookoff::Jet(bool seam,uint32_t seed) const
         jet.power=strength*pressure;
         jet.width=(seam?.55:.72)+strength*pressure*.28;
     }
+    if (!seam && flight.Loose(age))
+        jet.width*=1.+.57*Smooth(TurretFlight::Release,TurretFlight::Release+.13,age);
     return jet;
 }
 

@@ -11,6 +11,33 @@
 using namespace Patrol;
 using namespace Patrol::Ambush;
 
+// Exercise the rare branch with a real finishing hit. Vary only a
+// pre-existing scratch in this editor fixture. No override in gameplay.
+void FPatrolRuntime::CheckTurretHistory(Unit Type,Wear& Hits)
+{
+    const auto* Cmd=FCommandLine::Get();
+    const bool Throw=FParse::Param(Cmd,TEXT("ThrowTurret"));
+    if (!Throw && !FParse::Param(Cmd,TEXT("KeepTurret"))) return;
+    int Variant=0;
+    FParse::Value(Cmd,TEXT("FlightVariant="),Variant);
+    for (int I=-200;I<200;++I)
+    {
+        Wear Candidate;
+        Candidate.Record({I*.01,1.24,1.34},ScarType::Spall,false);
+        for (int J=0;J<Hits.count;++J)
+        {
+            const auto& Mark=Hits.spots[J];
+            Candidate.Record(Mark.p,Mark.type,Mark.turret);
+        }
+        if ((Art::TurretFlight::Select(Type,Candidate)!=0)==Throw && Variant--<=0)
+        {
+            Hits=Candidate;
+            return;
+        }
+    }
+    Expect(false,TEXT("A qualifying impact history exists for this fixture"));
+}
+
 // End-to-end editor check. The simulation fires the weapon or drives over
 // the line. The regular recorder, camera, HUD and controls own playback.
 bool FPatrolRuntime::ReplayCheck(APlayerController& PC)
@@ -36,6 +63,7 @@ bool FPatrolRuntime::ReplayCheck(APlayerController& PC)
             Order.gunner=Tank.Lay(Panzer.AimAt());
             Order.gunner.fire=I==467;
             Advance(Step);
+            if (!Panzer.hp) CheckTurretHistory(Panzer.kind,Panzer.wear);
             RecordFrame();
         }
         Expect(War.outcome==Outcome::Won && Replay.Available(),TEXT("Patrol recorded the final AP shot"));
@@ -130,7 +158,9 @@ bool FPatrolRuntime::ReplayCheck(APlayerController& PC)
                 Drill->match.Command(Practice::Defender,S.revision,Action::FireFoot);
                 PracticeEvents();
             }
+            const bool Intact=War.health>0;
             Drill->Advance(Aim);
+            if (Intact && !War.health) CheckTurretHistory(Unit::Sherman,War.wear);
             PracticeEvents();
         }
         Expect(S.Finished() && Replay.Available(),TEXT("Match ended with a playable history"));
@@ -163,6 +193,9 @@ bool FPatrolRuntime::ReplayCheck(APlayerController& PC)
     const int Frequency=OfflineAudio?30:60;
     const bool ArmorKill=!Crossing && !Dismounted;
     const auto& Fire=Scenery.Cookoffs()[PatrolEnd?1:0];
+    const bool Thrown=Replay.Story().ejected;
+    if (Thrown && Fire.age>4.85 && Fire.previous<=4.85)
+        Expect(Scenery.ShowsTurretLoss(PatrolEnd?1:0),TEXT("The cast turret and gun follow the same path onto the ground"));
     if (ArmorKill && !TestStep && T==Frequency*2)
         Expect(Fire.Active() && Fire.Hatch()>1.9,TEXT("Hatch opens before automatic replay"));
     if (ArmorKill && Replay.Playing() && TestFlags==4)
@@ -171,8 +204,10 @@ bool FPatrolRuntime::ReplayCheck(APlayerController& PC)
         Expect(Fire.age>2. && Fire.Hatch()>1.9,TEXT("Replay repeats the ammunition cook-off"));
     if (!TestStep && Replay.Playing())
     {
-        if (Audio) UAudioMixerBlueprintLibrary::StartRecordingOutput(&PC,10.f);
-        const double Lead=ArmorKill?Art::Cookoff::ReplayTail:Art::FinalReplay::Lead;
+        if (Audio) UAudioMixerBlueprintLibrary::StartRecordingOutput(&PC,16.f);
+        const double Lead=Thrown?Art::TurretFlight::ReplayTail:ArmorKill?Art::Cookoff::ReplayTail:Art::FinalReplay::Lead;
+        if (FParse::Param(FCommandLine::Get(),TEXT("ThrowTurret")))
+            Expect(Thrown,TEXT("The rare turret loss is present in the recorded knockout"));
         Expect(std::abs(double(T)/Frequency-Lead)<.15,TEXT("The original hit is visible before the replay"));
         Expect(!Crossing || Replay.Story().finish==Art::FinalReplay::Finish::Checkpoint,TEXT("Follow the crossing tank"));
         Expect(!Dive || Replay.Story().strike,TEXT("Identify the air strike"));
@@ -191,15 +226,16 @@ bool FPatrolRuntime::ReplayCheck(APlayerController& PC)
             const int Skip=Frequency/30;
             // The largest jet falls between the one-second snapshots.
             const bool Peak=ArmorKill && Fire.age>2.57 && Fire.age<2.81 && (N/Skip)%6==0;
-            if (N%Skip==0 && (CaptureFilm || N%Frequency==0 || Peak))
+            if (N%Skip==0 && (CaptureFilm || N%Frequency==0 || Peak || (Thrown && Fire.age>=2.27 && N%(Frequency/5)==0)))
                 Capture(*FString::Printf(TEXT("Replay/Frame-%04d.png"),N/Skip));
         }
         else
         {
             if (Audio) UAudioMixerBlueprintLibrary::StopRecordingOutput(&PC,EAudioRecordingExportType::WavFile,TEXT("Replay"),TEXT(""));
             if (ArmorKill)
-                Expect(Fire.age>=Art::Cookoff::ReplayTail && Fire.age<3.4,TEXT("Return to the original wreck after the main burst"));
-            Expect(TestFlags>=Frequency*5 && TestFlags<Frequency*10,TEXT("Moderately slowed playback with a short tail"));
+                Expect(Fire.age>=Fire.Tail() && Fire.age<Fire.Tail()+.32 && Fire.flight.Loose(Fire.age)==Thrown,
+                    TEXT("Return to the original wreck after the main burst or landing"));
+            Expect(TestFlags>=Frequency*5 && TestFlags<Frequency*(Thrown?16:10),TEXT("Moderately slowed playback with a short tail"));
             Expect(Raid.ticks==TestStamp && !Playback && WatchingFinish()==!PatrolEnd,TEXT("Correct post-match screen restored"));
             if (!PatrolEnd) TestKey(PC,EKeys::M,true);
             TestStep=T;
@@ -224,7 +260,7 @@ bool FPatrolRuntime::ReplayCheck(APlayerController& PC)
         if (N==20) TestKey(PC,EKeys::SpaceBar,false);
         if (N==23)
         {
-            if (ArmorKill) Expect(Fire.age>=Art::Cookoff::ReplayTail && Fire.Hatch()>1.9,TEXT("Skip preserves the open hatch"));
+            if (ArmorKill) Expect(Fire.age>=Fire.Tail() && Fire.Hatch()>1.9,TEXT("Skip preserves the open hatch"));
             Expect(!Replay.Playing() && !Playback && !WatchingFinish() && Raid.ticks==TestStamp,
                 TEXT("Space skips without starting another round"));
             const auto Items=Buttons();
@@ -244,7 +280,7 @@ bool FPatrolRuntime::ReplayCheck(APlayerController& PC)
             return false;
         }
     }
-    if (T<850) return true;
+    if (T<Frequency*23+35) return true;
     TestReport(false,TEXT("Replay timeout"));
     return false;
 }

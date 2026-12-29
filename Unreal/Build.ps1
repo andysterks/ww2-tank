@@ -207,14 +207,21 @@ if ($Task -eq "Assets" -or ($CharacterAssets | Where-Object {
 if ($Task -eq "ReplayCheck") {
     # Exercise the regular clock, input, HUD and renderer, using isolated
     # editor profiles. These fixtures are excluded from the public build.
-    $Scenes = @("Rocket", "Sherman", "Stuka", "Runner", "Rifle", "Patrol")
+    $Scenes = @("Rocket", "Sherman", "Stuka", "Runner", "Rifle", "Patrol", "ShermanLoss", "PanzerLoss")
     $Options = if ($ReplayFilm) { @("-ReplayFilm","-DeterministicAudio","-FPS=30") } else { @("-nosound","-FPS=60") }
     for ($i=0; $i -lt $Scenes.Count; ++$i) {
+        $Case = switch ($Scenes[$i]) {
+            "ShermanLoss" { 2 }
+            "PanzerLoss" { 5 }
+            default { $i }
+        }
+        $Branch = if ($Scenes[$i].EndsWith("Loss")) { "-ThrowTurret" }
+                  elseif ($Case -in 2,5) { "-KeepTurret" } else { "" }
         $Profile = Join-Path $PSScriptRoot "Saved\ReplayCheck\$($Scenes[$i])"
         [void][IO.Directory]::CreateDirectory($Profile)
         $Report = Join-Path $Profile "Saved\PatrolAmbushCheck.txt"
         $Started = [DateTime]::UtcNow
-        $Arguments = '"{0}" -game -PatrolAmbushCheck=Replay -ReplayCase={1} -MULTIHOME=127.0.0.1 -UserDir="{2}" -RenderOffscreen -d3d11 -unattended -nop4 -nosplash -windowed -ResX=1440 -ResY=810 -ForceRes -NoVSync -corelimit=4 -UseFixedTimeStep {3} -abslog="{2}\Capture.log"' -f $Project,$i,$Profile,($Options -join ' ')
+        $Arguments = '"{0}" -game -PatrolAmbushCheck=Replay -ReplayCase={1} -MULTIHOME=127.0.0.1 -UserDir="{2}" -RenderOffscreen -d3d11 -unattended -nop4 -nosplash -windowed -ResX=1440 -ResY=810 -ForceRes -NoVSync -corelimit=4 -UseFixedTimeStep {3} -abslog="{2}\Capture.log"' -f $Project,$Case,$Profile,(($Options -join ' ') + ' ' + $Branch)
         $Game = Start-Process -FilePath "$Bin\UnrealEditor-Cmd.exe" -ArgumentList $Arguments -WindowStyle Hidden -PassThru
         if (-not $Game.WaitForExit(240000)) {
             Stop-Process -InputObject $Game -ErrorAction SilentlyContinue
@@ -222,7 +229,7 @@ if ($Task -eq "ReplayCheck") {
         }
         if ($Game.ExitCode -ne 0) { throw "Replay capture exited with code $($Game.ExitCode). Inspect $Profile." }
         if (-not (Test-Path -LiteralPath $Report) -or (Get-Item -LiteralPath $Report).LastWriteTimeUtc -lt $Started -or
-            -not (Select-String -LiteralPath $Report -Pattern "^PatrolAmbushCheck PASS Replay case $i " -Quiet)) {
+            -not (Select-String -LiteralPath $Report -Pattern "^PatrolAmbushCheck PASS Replay case $Case " -Quiet)) {
             throw "Replay check failed. Inspect $Profile."
         }
         if ($ReplayFilm) {

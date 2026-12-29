@@ -51,7 +51,7 @@ struct Mesh
     void Beam(Vec a, Vec b, double width, double height, Color color);
     void Tube(Vec a, Vec b, double radius, Color color, int sides = 12, double endRadius = -1., bool caps = true);
     void Ellipsoid(Vec center, Vec radius, Color color, int slices = 10, int stacks = 6, double yaw = 0.);
-    void Armor(std::initializer_list<Section> sections, Color color);
+    void Armor(std::initializer_list<Section> sections, Color color, double opening = 0., double centreX = 0.);
     void Cast(std::initializer_list<Band> bands, Color color, int sides = 24);
     void Append(const Mesh& source, Vec location, double yaw = 0., double scale = 1.);
 };

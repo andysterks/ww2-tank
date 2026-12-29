@@ -9,6 +9,7 @@
 #include "Art/Impact.h"
 #include "Art/AmbushArt.h"
 #include "Art/CharacterPose.h"
+#include "Art/TurretFlight.h"
 #include <cstdio>
 
 using namespace Patrol;
@@ -1327,6 +1328,22 @@ static void CrewTest()
     CHECK(copy.battle.mg.closeAfter && copy.battle.mg.rounds==41 && copy.battle.mg.remaining>.88);
     CHECK(copy.battle.wear==frame.battle.wear && copy.battle.units[0].wear==frame.battle.units[0].wear);
     CHECK(std::abs(copy.battle.repair-12.75)<.001);
+    // The same replicated finishing hit must select the same animation
+    // and tumble variant without adding any bytes to the wire format.
+    {
+        auto sample=frame;
+        int losses=0;
+        for (int n=-120;n<=120;++n)
+        {
+            auto& hit=sample.battle.wear.spots.back();
+            hit.p.y=n*.01;
+            const auto seed=Art::TurretFlight::Select(Unit::Sherman,sample.battle.wear);
+            CHECK(copy.Decode(sample.Encode(2),slot) && seed==Art::TurretFlight::Select(Unit::Sherman,copy.battle.wear));
+            losses+=seed!=0;
+        }
+        CHECK(losses>0 && losses<50);
+        CHECK(copy.Decode(full,slot));
+    }
     CHECK(copy.battle.units[1].fallen[1].cause==Fall::Blast);
     CHECK(copy.battle.units[1].fallen[0].tube && copy.battle.units[1].fallen[0].age==Casualty::Duration);
     CHECK(copy.battle.units[3].fallen[0].crouching && !copy.battle.units[3].fallen[1].tube);

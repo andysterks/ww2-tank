@@ -48,7 +48,7 @@ static Mesh Vehicle(Model type)
     m.Armor({{-l+.35,l-.32,w-tread-.06,.35,.09},{-l+.15,l-.04,w-tread,.83,.08},
         {-l+.2,l-.12,w-tread,st,.08}},Tint(paint,.67));
     m.Armor({{-l+.18,l-.07,w*.9,st-.105,.13},{-l+.21,nose,deck*w,h-.041,.143},
-        {-l+.27,nose-.024,deck*w,h,.143}},paint);
+        {-l+.27,nose-.024,deck*w,h,.143}},paint,spec.width*.23);
     // Differential housing, inspection panels, headlamps, hull gun and driver's port.
     const double dz=(h-st+.1);
     const double tilt=std::atan2(dz,glacis-.07);
