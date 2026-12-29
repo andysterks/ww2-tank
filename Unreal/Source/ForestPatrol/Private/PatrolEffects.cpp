@@ -1,9 +1,72 @@
 #include "PatrolScene.h"
+#include "Materials/MaterialInstanceDynamic.h"
+#include "ProceduralMeshComponent.h"
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Components/PointLightComponent.h"
 
 namespace Patrol::View
 {
+
+// Box faces point inward. Each visible pixel integrates the gas up to the
+// nearest opaque surface. This keeps the barrel, hatch and trees in front.
+void Scene::FlameVolume(Art::Cookoff::Vent Port,const Art::Cookoff::Flow& Shape,
+    double Clock,FlameSource Model,int Variation)
+{
+    if (Shape.height<.02 && Shape.smoke<.02) return;
+    if (ActiveBurners==Burners.Num())
+    {
+        auto& New=Burners.AddDefaulted_GetRef();
+        New.Shell=Procedural(Art::SurfaceType::Fire,false);
+        New.Shader=New.Shell->CreateDynamicMaterialInstance(0);
+        New.Shell->SetTranslucentSortPriority(1);
+        Art::Mesh Box;
+        Box.Box({0,0,.5},{2.,2.,1.},0xffffff);
+        for (size_t I=0;I<Box.indices.size();I+=3) std::swap(Box.indices[I],Box.indices[I+1]);
+        DrawMesh(New.Shell,Box);
+    }
+    auto& Proxy=Burners[ActiveBurners++];
+    Proxy.Mouth=Port.p;
+    Proxy.DeckGlow=Model==FlameSource::Deck ? Shape.heat*Shape.height : 0.;
+    const auto AxisZ=Axis(Port.axis);
+    const FQuat Spin=FQuat::FindBetweenNormals(FVector::UpVector,AxisZ);
+    const auto Bounds=Shape.Bounds();
+    const FTransform Space(Spin,Cm(Port.p-Port.axis*Bounds.z),FVector(Bounds.x,Bounds.x,Bounds.y+Bounds.z));
+    Proxy.Shell->SetWorldTransform(Space);
+    if (!Proxy.Shell->IsVisible()) Proxy.Shell->SetVisibility(true);
+    auto* Mat=Proxy.Shader;
+    Mat->SetVectorParameterValue(TEXT("VentAxis"),FLinearColor(AxisZ.X,AxisZ.Y,AxisZ.Z));
+    Mat->SetVectorParameterValue(TEXT("Travel"),FLinearColor(Shape.height,Shape.lift,Shape.width));
+    Mat->SetVectorParameterValue(TEXT("Fuel"),FLinearColor(Shape.heat,Shape.smoke,Shape.power));
+    Mat->SetVectorParameterValue(TEXT("FireClock"),FLinearColor(Clock,Variation,int(Model)));
+    Mat->SetVectorParameterValue(TEXT("Bounds"),FLinearColor(Bounds.x,Bounds.y,Bounds.z));
+}
+
+void Scene::EndVolumes(Vec Camera)
+{
+    // Only light the nearest wreck's engine bay. The short-lived pressure
+    // jet and the hot edge of a torn hatch have independent lights.
+    double Nearest=48.;
+    double Intensity=0.;
+    for (int32 I=0;I<Burners.Num();++I)
+    {
+        const auto& Burner=Burners[I];
+        if (I>=ActiveBurners)
+        {
+            if (Burner.Shell->IsVisible()) Burner.Shell->SetVisibility(false);
+            continue;
+        }
+        const Vec Eye=Camera-Burner.Mouth;
+        Burner.Shader->SetVectorParameterValue(TEXT("EyeMetres"),FLinearColor(Eye.x,Eye.y,Eye.z));
+        if (Burner.DeckGlow>0. && Eye.Length()<Nearest)
+        {
+            Nearest=Eye.Length();
+            Intensity=Burner.DeckGlow*2650.*(1.-Smooth(33.,48.,Nearest));
+            DeckLight->SetWorldLocation(Cm(Burner.Mouth+Vec{0.,0.,.41}));
+        }
+    }
+    DeckLight->SetIntensity(float(Intensity));
+}
+
 static void Stamp(UInstancedStaticMeshComponent* Marks, int32& Cursor, int32 MaxCount, Vec P, double Heading, double Size,const Crater& Pit)
 {
     const Vec X = Direction(Heading)*.13, Y = X.Right();
@@ -301,13 +364,19 @@ void Scene::OnEvent(const Field& Land, const Sherman& Tank, const Battle& War, c
     const bool Shot=What.type==EventType::Shot || EnemyFire;
     if (What.type==EventType::Destroyed || What.type==EventType::CrewLost)
     {
-        if (What.type==EventType::CrewLost) Fires[0].primed=true;
-        else if (What.index>=0 && What.index<War.count && War.units[What.index].Tank())
-            Fires[What.index+1].primed=true;
+        const bool Crew=What.type==EventType::CrewLost;
+        const bool TankFire=Crew || (What.index>=0 && What.index<War.count && War.units[What.index].Tank());
+        if (TankFire) Fires[Crew?0:What.index+1].primed=true;
         Scatter(What.point+Vec{0,0,1.14},What.direction,Burst::Armor,true);
-        for (int I=0; I<31; ++I)
+        for (int I=0; I<(TankFire?12:31); ++I)
         {
             const Vec V=Direction(Seed.Range(0.,2.*Pi),Seed.Range(.21,1.52))*Seed.Range(1.7,7.9);
+            // On a vehicle the flare grows out of the hull in Scene::Vent.
+            if (TankFire)
+            {
+                Puff(What.point+Vec{0.,0.,1.35},V*.48,Seed.Range(.85,1.68),Seed.Range(.85,1.92),0x463f34);
+                continue;
+            }
             Puff(What.point+Vec{0.,0.,1.2},V*1.18,Seed.Range(.96,2.6),Seed.Range(.22,.68),I%2 ? 0xff6a10 : 0xffbd38,true);
             Puff(What.point+Vec{0.,0.,1.35},V*.56,Seed.Range(1.3,2.4),Seed.Range(1.6,3.1),0x413b34);
         }
@@ -496,15 +565,16 @@ void Scene::Effects(const Field& Land,Vec Camera, double Delta,const Ambush::Sta
     }
     // These bursts have their own bounded geometry. A large bomb can fill
     // both transient particle pools before the first charge ignites.
+    EndVolumes(Camera);
     Art::Cookoff::Light Glow;
     for (size_t I=0;I<Fires.size();++I)
     {
         if (!Fires[I].Active()) continue;
-        const auto BurstLight=Fires[I].Draw(Flames,Mist,Land,Camera,uint32(I));
+        const auto BurstLight=Fires[I].Draw(Flames,Land,Camera,uint32(I));
         if (BurstLight.intensity>Glow.intensity) Glow=BurstLight;
     }
     if (Glow.intensity>0.) VentLight->SetWorldLocation(Cm(Glow.p));
-    VentLight->SetIntensity(float(Glow.intensity*17500.));
+    VentLight->SetIntensity(float(Glow.intensity*90500.));
     Tracers(Flames,Camera,Delta);
     DrawMesh(Flashes,Flames);
     if (Raid)

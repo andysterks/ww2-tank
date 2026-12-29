@@ -423,30 +423,48 @@ FinalReplay::Viewpoint FinalReplay::Camera(const Picture& picture,const Field& f
         {
             // Approach from the torn side. Leave the crater in frame while
             // the hull falls, then close in as the dust lifts.
-            const double reveal=Smooth(moment.impact+1.93,stop-.42,position);
+            const double reveal=Smooth(moment.impact+3.01,stop-.42,position);
             const double rise=Smooth(moment.impact+.03,moment.impact+1.13,position)*(1.-reveal);
             const Vec front=along*(hit.Front()?1.:-1.);
             const Vec side=along.Right()*hit.Side();
             const Vec gap=hull.Point(hit.InQuarter({1.29,-.76,1.67}));
-            const Vec focus=Blend(tankCenter,gap,.89*reveal)+up*(.51*rise);
+            const Vec focus=Blend(tankCenter,gap,.89*reveal)+up*(3.34*rise);
             const Vec offset=front*(7.1-4.76*reveal-1.06*glide)+side*(9.5-5.43*reveal)
                 +up*(4.36+1.6*glide-2.55*reveal);
-            return lens(focus+offset*(1.+.055*rise),focus,56.-8.*reveal);
+            return lens(focus+offset*(1.+.55*rise)-up*(4.61*rise),focus,56.+12.*rise-8.*reveal);
         }
     }
     const auto* actor=subject?&war.units[moment.subject]:nullptr;
     const Vec p=actor?Midpoint(*actor):tankCenter;
     const Vec toward=Direction(subject?finish.battle.units[moment.subject].yaw:endBearing);
     const auto& finalBattle=finish.battle;
-    const double sign=ValidActor(finalBattle,moment.shooter) &&
+    double sign=ValidActor(finalBattle,moment.shooter) &&
         (finalBattle.units[moment.shooter].p-moment.point).Dot(toward.Right())>0.?1.:-1.;
+    // Prefer the clear side of the telephone line when both sides of
+    // a wreck are available. Use only the final pose, so this choice cannot
+    // oscillate while the target moves or the replay camera pulls back.
+    if (actor && actor->Tank() && !finalBattle.units[moment.subject].Up())
+    {
+        double closest=Square(23.);
+        const Vec spot=finalBattle.units[moment.subject].p;
+        field.Nearby(spot,23.,[&](int,const Prop& prop) {
+            if (prop.kind!=Kind::Post || prop.broken) return;
+            const Vec delta=spot-prop.base;
+            if (delta.FlatSq()>=closest) return;
+            closest=delta.FlatSq();
+            const Vec normal=Direction(prop.yaw).Right();
+            const double side=normal.Dot(toward.Right())*normal.Dot(delta);
+            if (std::abs(side)>.05) sign=side>0.?1.:-1.;
+        });
+    }
     const double arc=moment.strike?1.2:1.;
     const double tail=Smooth(moment.impact-.13,stop,position);
     const Vec eye=p+toward*(6.9-2.3*glide)+toward.Right()*(sign*(8.4-1.2*glide)*arc)
         +up*(1.74+1.6*glide+1.18*tail+(moment.strike?2.75:0.));
-    const bool venting=moment.finish==Finish::Armor && (actor?actor->Tank() && !actor->Up():!war.health);
-    const double rise=venting?Smooth(moment.impact,moment.impact+.87,position):0.;
-    const double room=actor?.227:.185;
-    return lens(eye+(eye-p)*(room*rise),p+up*(.24+.27*tail+.48*rise),57.+4.*rise);
+    const bool venting=moment.finish==Finish::Armor && (actor?actor->Tank() && !finalBattle.units[moment.subject].Up():!finalBattle.health);
+    const double rise=venting?.21+.79*Smooth(moment.impact-.05,moment.impact+.92,position):0.;
+    // Pull back without climbing so high that we lose the tracks.
+    const double room=moment.strike?.81:.976;
+    return lens(eye+(eye-p-up*2.67)*(room*rise),p+up*(.24+.27*tail+3.04*rise),57.+12.5*rise);
 }
 }

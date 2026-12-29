@@ -143,7 +143,6 @@ void Scene::ShowWreck(bool Wreck,Art::BlastArmor Hit)
     }
     BurntOut=Wreck;
     StrikeFinish=Hit;
-    EmberTime=0.;
     if (!Hit.Torn()) Firelight->SetIntensity(0.f);
 }
 
@@ -151,6 +150,20 @@ void Scene::ShowWreck(bool Wreck,Art::BlastArmor Hit)
 bool Scene::ShowsBlast(Art::BlastArmor Expected) const
 {
     if (Expected!=StrikeFinish || (Firelight->Intensity>0.f)!=Expected.Torn()) return false;
+    // Rewind and restart reuse the volume components. An intact tank
+    // may have a small leak, but must never keep a wreck's engine fire.
+    bool Deck=false;
+    for (int32 I=0;I<Burners.Num();++I)
+    {
+        const auto& Proxy=Burners[I];
+        if (Proxy.Shell->IsVisible()!=(I<ActiveBurners)) return false;
+        if (I<ActiveBurners)
+        {
+            if (!Proxy.Shader) return false;
+            Deck|=Proxy.DeckGlow>0.;
+        }
+    }
+    if ((Fires[0].age>.15 && !Deck) || (!BurntOut && (Deck || DeckLight->Intensity>0.f))) return false;
     const UStaticMesh* Hull=Parts[int(Art::Part::Body)]->GetStaticMesh();
     const UStaticMesh* Top=Parts[int(Art::Part::Turret)]->GetStaticMesh();
     if (Expected.Torn())

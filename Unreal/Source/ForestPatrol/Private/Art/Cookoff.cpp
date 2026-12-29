@@ -57,56 +57,6 @@ void Wisp(Mesh& mesh,Vec camera,Vec p,Vec along,double width,double height,
     mesh.Card(p-x-y,p+x-y,p+x*taper+y,p-x*taper+y,base|opacity,tip|opacity,normal);
 }
 
-// The flash opens into separate tongues. Their tips cool, billow and lean
-// upward after the initial pressure has vented.
-void VentFire(Mesh& flame,Mesh& smoke,Vec eye,const Cookoff::Vent& nozzle,
-    const Cookoff::Vent& origin,double t,double strength,Random dice)
-{
-    const double size=.32+.68*strength;
-    const Vec up{0.,0.,1.};
-    const Vec flow=origin.axis;
-    const double hot=1.-Smooth(.036,.21,t);
-    Wisp(flame,eye,nozzle.p+nozzle.axis*(.17*size),nozzle.axis,.46*size,.84*size,
-        0xffcc73,0xff6412,hot*.86);
-    for (int i=0;i<19;++i)
-    {
-        const double age=t-dice.Range(0.,.17);
-        const double life=dice.Range(.23,.54)*(.73+.27*size);
-        const double speed=dice.Range(5.9,14.1);
-        const Vec curl=Direction(dice.Range(-Pi,Pi));
-        const double offset=dice.Range(.09,.59);
-        const double width=dice.Range(.15,.39)*size;
-        if (age<0. || age>life) continue;
-        const double k=age/life;
-        const Vec axis=Unit(flow+curl*(offset*(.44+k))+up*(k*.67));
-        const Vec p=origin.p+axis*(size*speed*(1.-std::exp(-4.5*age))/4.5)+curl*.076;
-        const double heat=(1.-k*k)*(.91-.44*k);
-        const Color core=Mix(0xffce6c,0xe13705,k);
-        const Vec swirl=Unit(axis+curl.Right()*(k*std::sin(age*18.+i)));
-        const double r=width*(.7+1.24*k);
-        Wisp(flame,eye,p,swirl,r,size*(.66+.11*k),core,Mix(0xff7614,0xc72104,k),heat*.43,.83);
-        Wisp(flame,eye,p+curl*(r*.53),swirl,r*1.38,r*1.53,0xf03805,0x9a1e07,heat*.29);
-    }
-    for (int i=0;i<14;++i)
-    {
-        const double age=t-dice.Range(.044,.31);
-        const double life=dice.Range(1.14,2.62);
-        const double speed=dice.Range(1.12,3.15);
-        const Vec curl=Direction(dice.Range(-Pi,Pi));
-        const double breadth=dice.Range(.19,.72);
-        const double radius=dice.Range(.41,.88);
-        const double light=dice.Range(.65,1.23);
-        if (age<0. || age>=life) continue;
-        const double k=age/life;
-        const Vec p=origin.p+(flow*speed+curl*breadth)*(size*(1.-std::exp(-4.7*age)))+
-            (up*1.95+Vec{.53,.12,0})*age+curl*(.45*k);
-        const Color soot=Tint(Mix(0x7c401d,0x302f2d,Smooth(0.,.33,age)),light);
-        const double width=radius*size*(.55+1.76*k);
-        Wisp(smoke,eye,p,Unit(up+curl*.47),width,width*1.28,soot,Tint(soot,1.42),
-            .69*Smooth(0.,.13,age)*Square(1.-k));
-    }
-}
-
 // Evaluate drag and gravity at the current time. In slow motion the same
 // sparks trace the same arcs, with shorter trails as they lose speed.
 void Sparks(Mesh& flame,Vec eye,const Field& field,const Cookoff::Vent& vent,
@@ -140,42 +90,80 @@ void Sparks(Mesh& flame,Vec eye,const Field& field,const Cookoff::Vent& vent,
 }
 }
 
-Cookoff::Light Cookoff::Draw(Mesh& flames,Mesh& smoke,const Field& field,Vec camera,uint32_t seed) const
+// Flame height and the cooling wake are independent. A charge throws a
+// short jet from the mouth of the vent. Once the charge is spent, its top
+// continues upward while the bottom lifts off and air mixes into the gas.
+Cookoff::Flow Cookoff::Jet(bool seam,uint32_t seed) const
+{
+    Flow jet;
+    if (!Active()) return jet;
+    const double idle=seam?0.:Smooth(charges.front().time,.87,age)*(1.-Smooth(4.03,6.01,age));
+    jet.height=idle*(.99+.14*std::cos(age*17.));
+    jet.heat=.75*idle;
+    jet.width=seam?.64:.72;
+    for (size_t i=0;i<charges.size();++i)
+    {
+        const auto c=charges[i];
+        const double t=age-c.time;
+        if (c.side!=seam || t<=0. || t>2.3) continue;
+        const double strength=c.power;
+        const double peak=seam?1.+3.85*strength:1.31+7.58*strength*strength;
+        const double size=1.+.048*std::sin(i*4.1+seed*17.7);
+        const double life=.39+.51*strength;
+        const double u=t/life;
+        const double front=peak*size*(1.-std::exp(-5.83*t));
+        const double smokeFront=(front*.91+2.62*t)*(1.-Smooth(.82,2.28,t));
+        jet.smoke=std::max(jet.smoke,smokeFront);
+        if (u>=1.) continue;
+        const double pressure=Smooth(0.,.065,t)*(1.-Smooth(.46,.99,u));
+        const double tail=Smooth(.51,1.,u);
+        const double height=front*(1.-tail*.034);
+        if (height<=jet.height) continue;
+        jet.height=height;
+        jet.lift=front*tail*.56;
+        jet.heat=pressure;
+        jet.power=strength*pressure;
+        jet.width=(seam?.55:.72)+strength*pressure*.28;
+    }
+    return jet;
+}
+
+Cookoff::Flow Cookoff::Bed(double clock,double age,bool breach)
+{
+    const double start=Smooth(.04,.42,age);
+    const double flicker=.93+.11*std::sin(clock*12.6)+.07*std::sin(clock*19.83);
+    Flow flame;
+    flame.height=(breach?.95:1.88)*start*flicker;
+    flame.width=breach?.49:.91;
+    flame.heat=start*(breach?.76:.95);
+    flame.smoke=breach?1.27*start:11.2*(1.-std::exp(-age*.81));
+    return flame;
+}
+
+Cookoff::Light Cookoff::Draw(Mesh& sparks,const Field& field,Vec camera,uint32_t seed) const
 {
     Light result;
     if (!Active()) return result;
-    // A guttering flame connects the bursts. The engine fire continues once
-    // the last drifting embers of the ammunition have gone out.
-    const double glow=Smooth(.56,.81,age)*(1.-Smooth(4.1,6.82,age));
-    const double flutter=.76+.11*std::sin(age*34.)+.13*std::cos(age*17.);
-    if (glow>0.)
+    // Each ignition starts with a sharp flash. The hot column keeps the
+    // steel lit while it burns and the light climbs above the hatch.
+    for (const bool seam:{false,true})
     {
-        const double height=glow*flutter;
-        const Vec n=Unit(roof.axis+Vec{.12*std::sin(age*13.),.09*std::cos(age*23.),.33});
-        Wisp(flames,camera,roof.p+n*(.18*height),n,.268,.32*height+.081,
-            0xff8723,0xff3807,glow*.53,.74);
-        for (int i=0;i<6;++i)
-        {
-            const double k=std::fmod(age*(2.58+.17*i)+i*.382,1.);
-            const Vec swirl=Direction(i*3.81+age*2.1);
-            const Vec axis=Unit(n+swirl*(.36*k));
-            const Vec p=roof.p+swirl*.12+axis*((.14+.87*k)*height);
-            Wisp(flames,camera,p,axis,.105+.035*k,.22+.09*k,0xff7b16,0xcb2e08,
-                glow*(.76-.66*k)*Smooth(0.,.23,k)*(1.-Smooth(.72,1.,k)),.72);
-        }
-        result={roof.p+roof.axis*.32,.058*height};
+        const auto& vent=seam?side:roof;
+        const auto jet=Jet(seam,seed);
+        const double glow=jet.heat*(.03+.56*jet.power)*(.88+.12*std::sin(41.*age));
+        if (glow>result.intensity)
+            result={vent.p+vent.axis*(.29+.064*jet.height),glow};
     }
     for (size_t i=0;i<charges.size();++i)
     {
         const auto c=charges[i];
         const double t=age-c.time;
-        if (t<0. || t>2.94) continue;
+        if (t<0. || t>2.2) continue;
         const auto& vent=c.side?side:roof;
-        const double pulse=c.power*std::exp(-t*6.3)*(.86+.14*std::cos(t*46.));
+        const double pulse=c.power*std::exp(-t*8.1);
         if (pulse>result.intensity) result={vent.p+vent.axis*.45,pulse};
         const uint32_t bits=0x9373bc61u+uint32_t(i)*173651u+seed*437489u;
-        VentFire(flames,smoke,camera,vent,sources[i],t,c.power,Random{bits});
-        Sparks(flames,camera,field,sources[i],t,c.power,Random{bits^0x7cd8f309u});
+        Sparks(sparks,camera,field,sources[i],t,c.power,Random{bits^0x7cd8f309u});
     }
     return result;
 }

@@ -108,7 +108,8 @@ REPLAY
 At the end of Ambush or Forest Patrol, the camera follows the final
 moments at 75% speed. Press Space to skip, or M to go to results.
 On a tank kill, watch the turret hatch open as ammunition cooks off.
-The fire and secondary blasts cause no extra damage.
+The tallest burst peaks just before the replay. Smoke and a smaller
+engine fire linger on the wreck. The flames cause no extra damage.
 Choose Replay or press P on the results screen to watch again.
 The replay stays on your PC until you leave or start the next round.
 

@@ -13,6 +13,7 @@
 
 class APatrolTank;
 class UMaterialInterface;
+class UMaterialInstanceDynamic;
 class UStaticMesh;
 class UInstancedStaticMeshComponent;
 class UProceduralMeshComponent;
@@ -139,15 +140,29 @@ private:
     Art::BlastArmor StrikeFinish;
     UPointLightComponent* Firelight=nullptr;
     UPointLightComponent* VentLight=nullptr;
+    UPointLightComponent* DeckLight=nullptr;
     using Wrecks=std::array<Art::Cookoff,MaxEnemies+1>;
     Wrecks Fires{};
-    void Vent(Art::Cookoff& Fire,Unit Kind,const FTransform& Hull,const FTransform& Top);
-    double EmberTime=0.;
+    void Vent(int Index,Unit Kind,const FTransform& Hull,const FTransform& Top);
+    // Reuse the volume components across shots, replay and new rounds.
+    // Match the source indices in Tools/Fire.ush.
+    enum class FlameSource { Roof, Seam, Deck, Leak, Flare };
+    struct FireProxy
+    {
+        Vec Mouth;
+        double DeckGlow=0.;
+        UProceduralMeshComponent* Shell=nullptr;
+        UMaterialInstanceDynamic* Shader=nullptr;
+    };
+    TArray<FireProxy> Burners;
+    int32 ActiveBurners=0;
+    void FlameVolume(Art::Cookoff::Vent Port,const Art::Cookoff::Flow& Shape,
+                     double Clock,FlameSource Model,int Variation);
+    void EndVolumes(Vec Camera);
     bool BurntOut=false;
     void CacheArmor(const Art::Mesh& Shape,Art::Part Part);
     void ShowWreck(bool Wreck,Art::BlastArmor Hit={});
-    void InsideFire(const Chassis& Hull,double Dt);
-    void WreckFire(Vec P,double Size);
+    void InsideFire(const Chassis& Hull);
     UStaticMesh* BuildShape(const Art::Mesh& Shape,Art::SurfaceType Material);
     UInstancedStaticMeshComponent* Fitting(Art::Mesh Shape,Art::Part Part);
     UProceduralMeshComponent* WireMesh = nullptr;
@@ -243,7 +258,6 @@ private:
         Art::Formation Rig;
         Enemy Last;
         Ambush::Kit Held=Ambush::Kit::Rifle;
-        double Embers=0.;
         bool Built=false, Visible=false;
     };
     Defender Opponents[MaxEnemies];

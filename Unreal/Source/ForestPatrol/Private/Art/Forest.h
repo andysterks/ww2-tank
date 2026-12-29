@@ -16,7 +16,7 @@ inline Vec TerrainVertex(int x,int y,const Crater& crater)
     return point;
 }
 
-enum class SurfaceType { Paint, Floor, Bark, Needles, Leaves, Grass, Smoke, Flash, Solid, Count };
+enum class SurfaceType { Paint, Floor, Bark, Needles, Leaves, Grass, Smoke, Flash, Solid, Fire, Count };
 struct Feature
 {
     Mesh hard;

@@ -35,6 +35,18 @@ struct Cookoff
     Vent roof,side;
     std::array<Vent,charges.size()> sources{};
     void Place(Vent top,Vent seam);
-    Light Draw(Mesh& flames,Mesh& smoke,const Field& field,Vec camera,uint32_t seed) const;
+    // Axial dimensions are metres. Smoke can outlive a detached flame.
+    struct Flow
+    {
+        double height=0.,lift=0.,width=0.,heat=0.,smoke=0.,power=0.;
+        Vec Bounds() const
+        {
+            const double top=std::max(height*1.13,smoke);
+            return {1.22*width+.185*top, top+.08,.11*width};
+        }
+    };
+    Flow Jet(bool seam,uint32_t seed) const;
+    static Flow Bed(double clock,double age,bool breach);
+    Light Draw(Mesh& sparks,const Field& field,Vec camera,uint32_t seed) const;
 };
 }

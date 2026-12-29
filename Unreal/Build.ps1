@@ -167,6 +167,21 @@ if ($Task -eq "Assets" -or ($RequiredAssets | Where-Object {
         }
     }
 }
+# Rebuild the fire material if either its graph or the embedded HLSL changed.
+# This path doesn't require the character or texture preparation toolchain.
+$FireSource = Get-Item -LiteralPath "$PSScriptRoot\Tools\BakeFire.py", "$PSScriptRoot\Tools\Fire.ush"
+$FireWrite = ($FireSource | Sort-Object LastWriteTimeUtc -Descending | Select-Object -First 1).LastWriteTimeUtc
+$FireAssets = 'M_Fire','T_Eddies' | ForEach-Object { "$PSScriptRoot\Content\Patrol\$_.uasset" }
+if ($Task -eq "Assets" -or ($FireAssets | Where-Object {
+    $Item = Get-Item -LiteralPath $_ -ErrorAction SilentlyContinue
+    -not $Item -or $Item.LastWriteTimeUtc -lt $FireWrite
+})) {
+    & "$Bin\UnrealEditor-Cmd.exe" $Project -run=pythonscript "-script=$PSScriptRoot\Tools\BakeFire.py" -unattended -nop4 -nosplash -nullrhi -corelimit=4 -nosound -stdout -FullStdOutLogOutput
+    Confirm-PatrolCommand "Fire material"
+    foreach ($Path in $FireAssets) {
+        if (-not (Test-Path -LiteralPath $Path)) { throw "Missing fire asset $Path." }
+    }
+}
 $CharacterFolder = Join-Path $PSScriptRoot "Content\Patrol\Characters"
 $CharacterAssets = @("SK_Otto", "SK_Commander", "SK_Otto_Loose", "SK_Commander_Loose") | ForEach-Object {
     "$_\SkeletalMeshes\$_.uasset"

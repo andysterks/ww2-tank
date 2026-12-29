@@ -69,9 +69,20 @@ bool FPatrolRuntime::BlastCheck(APlayerController& PC)
         Fov=46.;
     }
     // Leave headroom for the roof vent before pushing in on the breach.
-    const double Rise=Smooth(62.,129.,Frame)*(1.-Smooth(257.,323.,Frame));
-    Eye=Eye+(Eye-Target)*(.096*Rise);
-    Target.z+=.63*Rise;
+    const double Rise=Fatal?Smooth(65.,126.,Frame)*(1.-Smooth(248.,323.,Frame)):0.;
+    Eye=Eye+(Eye-Target-Vec{0.,0.,1.91})*(.58*Rise);
+    Target.z+=3.04*Rise;
+    Fov+=12.7*Rise;
+    // A fixed-height view makes the height of the jets and any clipping
+    // against the turret or ground easier to judge than an orbit.
+    if (FParse::Param(Cmd,TEXT("FireProfile")))
+    {
+        const double Track=Smooth(0.,488.,Frame);
+        Eye=Land.Ground(Base+F*(14.85-.92*Track)-R*(2.78+1.02*Track))+Vec{0.,0.,1.58};
+        const double LookUp=Smooth(64.,145.,Frame)*(1.-Smooth(252.,362.,Frame));
+        Target=Base+Vec{0.,0.,1.34+2.34*LookUp};
+        Fov=48.+28.*LookUp;
+    }
     Lens.Location=Patrol::View::Cm(Eye);
     Lens.Rotation=Patrol::View::Axis(Target-Eye).Rotation();
     Lens.FOV=Lens.DesiredFOV=float(Fov);
@@ -92,7 +103,7 @@ bool FPatrolRuntime::BlastCheck(APlayerController& PC)
     }
     if (Frame>=0 && Frame<486 && Frame%2==0 && (Film || Frame==40 || Frame==72 ||
         Frame==98 || Frame==114 || Frame==174 || Frame==208 || Frame==218 ||
-        Frame==226 || Frame==252 || Frame==296 || Frame==334 || Frame==466))
+        Frame==226 || Frame==234 || Frame==242 || Frame==252 || Frame==296 || Frame==334 || Frame==466))
         Capture(*FString::Printf(TEXT("Replay/Frame-%04d.png"),Frame/2));
     if (Frame==486 && Film && Audio)
         UAudioMixerBlueprintLibrary::StopRecordingOutput(&PC,EAudioRecordingExportType::WavFile,TEXT("Replay"),TEXT(""));

@@ -65,7 +65,8 @@ void Scene::Sky()
     Firelight->SetMobility(EComponentMobility::Movable);
     Firelight->SetCastShadows(false);
     Firelight->SetIntensity(0.f);
-    Firelight->SetAttenuationRadius(107.f);
+    Firelight->SetAttenuationRadius(167.f);
+    Firelight->SetSourceRadius(9.f);
     Firelight->SetLightColor(FLinearColor(1.f,.203f,.044f));
     Firelight->RegisterComponent();
 
@@ -73,9 +74,19 @@ void Scene::Sky()
     VentLight->SetMobility(EComponentMobility::Movable);
     VentLight->SetCastShadows(false);
     VentLight->SetIntensity(0.f);
-    VentLight->SetAttenuationRadius(635.f);
+    VentLight->SetAttenuationRadius(825.f);
+    VentLight->SetSourceRadius(16.f);
     VentLight->SetLightColor(FLinearColor(1.f,.268f,.036f));
     VentLight->RegisterComponent();
+
+    DeckLight=NewObject<UPointLightComponent>(&Owner);
+    DeckLight->SetMobility(EComponentMobility::Movable);
+    DeckLight->SetCastShadows(false);
+    DeckLight->SetIntensity(0.f);
+    DeckLight->SetAttenuationRadius(298.f);
+    DeckLight->SetSourceRadius(12.f);
+    DeckLight->SetLightColor(FLinearColor(1.f,.247f,.032f));
+    DeckLight->RegisterComponent();
 }
 
 static FTransform Standing(const Prop& Obj, double Visibility = 1.)
@@ -152,7 +163,7 @@ void Scene::Populate(const Field& Land)
 void Scene::Start(const Field& Land, const Sherman& Tank)
 {
     const TCHAR* Names[] = {TEXT("Paint"),TEXT("Floor"),TEXT("Bark"),TEXT("Needles"),TEXT("Leaves"),
-        TEXT("Grass"),TEXT("Smoke"),TEXT("Flash"),TEXT("Solid")};
+        TEXT("Grass"),TEXT("Smoke"),TEXT("Flash"),TEXT("Solid"),TEXT("Fire")};
     static_assert(UE_ARRAY_COUNT(Names)==int(SurfaceType::Count));
     for (int Id=0; Id<int(SurfaceType::Count); ++Id)
     {
@@ -199,7 +210,7 @@ void Scene::Start(const Field& Land, const Sherman& Tank)
     HatchStains=Procedural(SurfaceType::Paint,false);
     FallenMesh = Procedural(SurfaceType::Paint);
     Flashes = Procedural(SurfaceType::Flash,false);
-    Flashes->SetTranslucentSortPriority(1);
+    Flashes->SetTranslucentSortPriority(2);
     Art::Mesh Print, Crater;
     Print.Box({0,0,0},{.118,.422,.009},0x513928);
     Print.Box({0,0,.005},{.047,.384,.008},0x38281b);
@@ -319,6 +330,8 @@ void Scene::Reset(const Field& Land)
     for (auto& Row:Troops) for (auto& Man:Row) Man.Hide();
     Collapse=-1.;
     Fires={};
+    ActiveBurners=0;
+    EndVolumes({});
     VentLight->SetIntensity(0.f);
     FallStyle=0;
     if (FallenLookout) FallenLookout->SetVisibility(false);
@@ -336,7 +349,6 @@ void Scene::Reset(const Field& Land)
         State.Heat=State.SmokeTime=State.Drift=0.;
         State.Leaking[0]=State.Leaking[1]=false;
     }
-    for (auto& Side:Opponents) Side.Embers=0.;
     for (auto& Person:FallenViews) Person.Hide();
     FallenCrew.Reset();
     EyeLoss=LastEyeLoss=-1;

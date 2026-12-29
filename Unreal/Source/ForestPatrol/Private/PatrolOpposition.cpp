@@ -37,7 +37,7 @@ void Scene::Armor(DamageView& State,Unit Kind,const Wear& Hits,int Health,uint8 
         if (!Skin) continue;
         if (!Skin->IsVisible()) Skin->SetVisibility(true);
         Skin->SetWorldTransform(Parent,false,nullptr,ETeleportType::TeleportPhysics);
-        if (State.Leaking[I] && State.SmokeTime<=0. && State.Heat>0.)
+        if (!Wreck && State.Leaking[I] && State.SmokeTime<=0. && State.Heat>0.)
         {
             const Vec P=Metres(Parent.TransformPosition(Cm(State.Vent[I])));
             Puff(P,{.28,.27,Seed.Range(1.6,3.9)},.21+.126*State.Heat,.98,0x372f27);
@@ -45,40 +45,33 @@ void Scene::Armor(DamageView& State,Unit Kind,const Wear& Hits,int Health,uint8 
         }
     }
     if (State.SmokeTime<=0.) State.SmokeTime=.067;
-    if (FieldGun(Kind) || (Wreck && !ShermanHull)) return;
+    if (FieldGun(Kind) || Wreck) return;
     const auto& Spec=Stats(Kind);
     const double Severity=1.-double(Health)/Spec.hp;
     const bool Engine=Faults&EngineFault;
-    if (!Wreck && !Engine && !Hits.Pierced() && Severity<.43) return;
+    if (!Engine && !Hits.Pierced() && Severity<.43) return;
+    const Vec P=Metres(Hull.TransformPosition(Cm({-.343*Spec.length,-.58,Spec.bodyHeight+.081})));
+    if (Severity>.67 || Engine)
+    {
+        auto Leak=Art::Cookoff::Bed(CrewTime,1.,true);
+        Leak.height*=.72;
+        Leak.width*=.80;
+        Leak.smoke=0.;
+        FlameVolume({P,{0.,0.,1.}},Leak,CrewTime,FlameSource::Leak,136+int(Kind));
+    }
     State.Drift-=Dt;
     if (State.Drift>0.) return;
     const double Density=Engine ? .86 : std::max(.27,Severity);
     State.Drift=Seed.Range(.113,.167)/(Density+.35);
-    // A rear strike has torn away part of the engine deck. Vent the
-    // large plume through the remaining grille, clear of the open bay.
-    const bool SplitRear=ShermanHull && Wreck && StrikeFinish.Torn() && !StrikeFinish.Front();
-    const double VentY=SplitRear ? -.64*StrikeFinish.Side() : -.58;
-    const Vec P=Metres(Hull.TransformPosition(Cm({-.343*Spec.length,VentY,Spec.bodyHeight+.081})));
     const auto Tint=Art::Mix(0x797972,0x21201d,Clamp(Density*1.21+Seed.Range(-.13,.13)));
     Puff(P,{.31,-.72,Seed.Range(2.1,3.2)+Density*4.8},(.43+Density*.71)*Seed.Range(.76,1.22),
         Seed.Range(1.65,2.41)+Density*1.3,Tint);
-    if (Wreck) WreckFire(P,SplitRear?.74:1.);
-    else if (Severity>.67 || Engine)
-        Puff(P+Vec{0,0,.06},{0.,-.25,1.5},Seed.Range(.21,.44),.48,0xff6812,true);
 }
 
-// Keep the low engine fire distinct from the brighter, faster vent jets.
-void Scene::WreckFire(Vec P,double Size)
+void Scene::Vent(int Index,Unit Kind,const FTransform& Hull,const FTransform& Top)
 {
-    const double Flame=Size*(.56+.09*std::sin(13.7*CrewTime)+.07*std::cos(23.6*CrewTime));
-    Puff(P+Vec{0.,0.,.08},{.12,-.08,1.28},Flame,.49,0xff6413,true,false,0.,1.,.7);
-    const Vec Offset{.16*std::sin(9.*CrewTime),.3*std::cos(16.*CrewTime),.15};
-    Puff(P+Offset*Size,Offset+Vec{.12,.1,2.19},Flame*.61,.59,0xe44309,true,false,0.,1.65,.58);
-}
-
-void Scene::Vent(Art::Cookoff& Fire,Unit Kind,const FTransform& Hull,const FTransform& Top)
-{
-    if (!Fire.Active()) return;
+    auto& Fire=Fires[Index];
+    if (Fire.age<0.) return;
     const auto Port=[](const FTransform& Frame,Vec P,Vec Axis)
     {
         return Art::Cookoff::Vent{Metres(Frame.TransformPosition(Cm(P))),
@@ -86,26 +79,41 @@ void Scene::Vent(Art::Cookoff& Fire,Unit Kind,const FTransform& Hull,const FTran
     };
     const auto Roof=Port(Top,Art::Cookoff::Roof(Kind),{-.075,.124,1.});
     const auto& Spec=Stats(Kind);
-    // A torn Sherman vents directly through the open magazine bay. With
-    // intact upper plates the smaller jets escape along the turret ring.
-    const auto Seam=Kind==Unit::Sherman && StrikeFinish.Torn() ?
+    const bool Torn=Kind==Unit::Sherman && StrikeFinish.Torn();
+    const auto Seam=Torn ?
         Port(Hull,StrikeFinish.InQuarter({1.38,-.82,1.48}),StrikeFinish.InQuarter({.25,-.68,.81})) :
         Port(Top,{-.31,-.33*Spec.width,.048},{-.41,-1.,.42});
-    Fire.Place(Roof,Seam);
+    const Vec Up{0.,0.,1.};
+    if (Fire.age<.45)
+    {
+        const double T=Fire.age;
+        const Art::Cookoff::Flow Flare{.69+2.61*Smooth(0.,.19,T),0.,
+            .86+1.55*Smooth(0.,.105,T),1.-Smooth(.09,.45,T),0.,0.};
+        const Vec Center=Metres(Hull.TransformPosition(Cm({-.41,0.,Spec.bodyHeight-.13})));
+        FlameVolume({Center,Up},Flare,T,FlameSource::Flare,Index+93);
+    }
+    if (Fire.Active())
+    {
+        Fire.Place(Roof,Seam);
+        FlameVolume({Roof.p,Art::Unit(Roof.axis+Up*.79)},Fire.Jet(false,Index),Fire.age,FlameSource::Roof,Index);
+        FlameVolume({Seam.p,Art::Unit(Seam.axis+Up*.29)},Fire.Jet(true,Index),Fire.age,FlameSource::Seam,Index+29);
+    }
+
+    // Lower, lingering engine fire and a separate flame inside a torn deck.
+    const double Y=Torn && !StrikeFinish.Front()?-.64*StrikeFinish.Side():-.46;
+    const Vec Rear=Metres(Hull.TransformPosition(Cm({-.343*Spec.length,Y,Spec.bodyHeight+.032})));
+    FlameVolume({Rear,Up},Art::Cookoff::Bed(CrewTime,Fire.age,false),CrewTime,FlameSource::Deck,Index+51);
+    if (Torn)
+    {
+        const auto Hole=Port(Hull,StrikeFinish.InQuarter({1.455,-.884,1.226}),Up);
+        FlameVolume(Hole,Art::Cookoff::Bed(CrewTime,Fire.age,true),CrewTime,FlameSource::Leak,78);
+    }
 }
 
-void Scene::InsideFire(const Chassis& Hull,double Dt)
+void Scene::InsideFire(const Chassis& Hull)
 {
-    const auto Point=[&](Vec P){ return Hull.Point(StrikeFinish.InQuarter(P)); };
-    Firelight->SetWorldLocation(Cm(Point({1.481,-.862,1.396})));
-    Firelight->SetIntensity(float(188.+std::sin(CrewTime*14.2)*29.+std::sin(CrewTime*32.8)*21.));
-    EmberTime-=Dt;
-    if (EmberTime>0.) return;
-    EmberTime=.095;
-    const Vec Ember=Point({1.43+.236*std::sin(9.*CrewTime),-.935,1.22+.055*std::sin(18.*CrewTime)});
-    Puff(Ember,{.025,-.01,.298},.146,.395,0xff5714,true);
-    Puff(Ember+Hull.Local(StrikeFinish.InQuarter({-.26,0.,.011})),{-.019,-.1,.471},.063,.44,0xff9318,true);
-    if (Seed.Unit()<.34) Puff(Ember+Vec{0,0,.16},{-.52,-.17,1.19},.249,1.025,0x35312c);
+    Firelight->SetWorldLocation(Cm(Hull.Point(StrikeFinish.InQuarter({1.481,-.862,1.54}))));
+    Firelight->SetIntensity(float(2430.+std::sin(CrewTime*14.2)*385.+std::sin(CrewTime*32.8)*263.));
 }
 
 void Scene::Opposition(const Field& Land, const Battle& War, const Sherman& Tank, bool ObserverView, double Dt,
@@ -117,9 +125,11 @@ void Scene::Opposition(const Field& Land, const Battle& War, const Sherman& Tank
     BrokenSide=(War.damage&TrackFault) ? War.wear.TrackSide() : 0;
     ShowWreck(!War.health,Art::BlastArmor::From(War.wear,!War.health,Tank.gun.bearing));
     if (BurntOut && !BrokenSide && StrikeFinish.Bent()) BrokenSide=StrikeFinish.Side();
+    ActiveBurners=0;
+    CrewTime+=Dt;
     Armor(Damage[0],Unit::Sherman,War.wear,War.health,War.damage,Hull,Top,Dt);
     Fires[0].Advance(BurntOut,Dt);
-    Vent(Fires[0],Unit::Sherman,Hull,Top);
+    Vent(0,Unit::Sherman,Hull,Top);
     // The hinged door is mounted on the turret. Look through the glass
     // without drawing the observer's own face or visor in front of the lens.
     const FTransform Ring=Transform({{RingX,0,TurretBase},Tank.gun.bearing});
@@ -139,8 +149,7 @@ void Scene::Opposition(const Field& Land, const Battle& War, const Sherman& Tank
     HatchStains->SetWorldTransform(Top);
     Lid->UpdateInstanceTransform(0,Hinge,false,true,true);
     Lid->SetVisibility(!ObserverView || War.Outside());
-    CrewTime+=Dt;
-    if (StrikeFinish.Torn()) InsideFire(H,Dt);
+    if (StrikeFinish.Torn()) InsideFire(H);
     const double Amount=War.mg.Raised();
     const double Traverse=Tank.gun.bearing+Amount*Wrap(War.mg.bearing-Tank.gun.bearing);
     const double Pitch=Amount*War.mg.elevation;
@@ -297,17 +306,14 @@ void Scene::Opposition(const Field& Land, const Battle& War, const Sherman& Tank
         const bool Burning=E.kind!=Unit::Rocket && !E.Up();
         const bool Abandoned=FieldGun(E.kind) && E.fallen[0].cause==Fall::Shot &&
             E.fallen[1].cause==Fall::Shot && !E.wear.count;
-        if (Burning && !Abandoned && (D.Embers-=Dt)<0.)
+        if (Burning && FieldGun(E.kind) && !Abandoned)
         {
-            D.Embers=Seed.Range(.095,.155);
-            const auto& Spec=Stats(E.kind);
-            const Vec P=E.p-Direction(E.yaw)*(Spec.length*.34)
-                +Vec{0.,0.,FieldGun(E.kind) ? .83 : Spec.bodyHeight+.21};
-            Puff(P,{.22,.46,Seed.Range(4.8,7.4)},Seed.Range(1.2,1.82),Seed.Range(2.6,4.8),
-                Seed.Unit()>.5?0x252522:0x403934);
-            if (E.Tank()) WreckFire(P,1.23);
-            else Puff(P+Vec{Seed.Range(-.21,.21),Seed.Range(-.21,.21),.092},{.09,.17,Seed.Range(1.4,3.3)},
-                Seed.Range(.86,1.46),Seed.Range(.35,.72),Seed.Unit()>.4?0xff6412:0xffb028,true);
+            // Only the carriage burns on a destroyed field gun. No hatch
+            // jet, secondary charge or engine light on an emplacement.
+            const Vec P=E.p-Direction(E.yaw)*(Stats(E.kind).length*.34)+Vec{0.,0.,.83};
+            auto Coals=Art::Cookoff::Bed(CrewTime,1.,true);
+            Coals.smoke=4.2;
+            FlameVolume({P,{0.,0.,1.}},Coals,CrewTime,FlameSource::Leak,194+Id);
         }
         if (std::abs(E.drive)>1.4 && E.Tank() && Seed.Unit()<Dt*6.)
             Puff(E.p+Direction(E.yaw)*(E.drive>0.?2.6:-2.6)+Vec{0,0,.32},
@@ -340,7 +346,7 @@ void Scene::Opposition(const Field& Land, const Battle& War, const Sherman& Tank
             Armor(Damage[Id+1],E.kind,E.wear,E.hp,E.damage,RootPose,TurretPose,Dt);
             if (E.Tank())
             {
-                Vent(Fire,E.kind,RootPose,TurretPose);
+                Vent(Id+1,E.kind,RootPose,TurretPose);
                 auto* CoverPlate=D.Pieces[int(Art::Layer::BurntLid)];
                 if (!Burning)
                 {

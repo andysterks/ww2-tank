@@ -1,0 +1,173 @@
+// Custom material body. Positions and optical distances are in metres.
+// A pair of bilinear samples in each texel gives two smooth 3D fields.
+// The Z stride must match the two successor channels in BakeFire.py.
+struct Turbulence
+{
+    float2 noise(Texture2D tex, SamplerState filt, float3 p)
+    {
+        float3 cell = floor(p);
+        float3 f = p - cell;
+        f *= f * (3.0 - 2.0 * f);
+        float2 uv = cell.xy + cell.z * float2(37.,17.) + f.xy;
+        float4 r = Texture2DSampleLevel(tex, filt, (uv + .5) / 256., 0.);
+        return lerp(r.rb, r.ga, f.z) * 2. - 1.;
+    }
+
+    // Approximate emissive radiance, from a dull, smoky red to incandescent
+    // gas. Opacity is integrated separately so the edges stay translucent.
+    float3 radiance(float heat)
+    {
+        float h = saturate(heat);
+        float3 emission = float3(1.4, .097, .009) * smoothstep(.015, .32, h);
+        emission += float3(3.8, .91, .037) * smoothstep(.16, .64, h);
+        emission += float3(4.9, 3., .69) * smoothstep(.43, .88, h);
+        emission += float3(9., 7., 4.9) * smoothstep(.74, 1., h);
+        return emission;
+    }
+};
+Turbulence turbulence;
+
+// Same rotation as FQuat::FindBetweenNormals(UpVector, VentAxis). The
+// projected exit face bounds the shader even when we're inside a plume.
+float3 axis = normalize(VentAxis.xyz);
+float3 crossX = float3(1,0,0) - (axis + float3(0,0,1)) * (axis.x / (1. + axis.z));
+float3 crossY = cross(axis, crossX);
+float3x3 basis = float3x3(crossX, crossY, axis);
+float3 eye = mul(basis, EyeMetres.xyz);
+float3 dir = mul(basis, -ToEye.xyz);
+float3 inv = rcp(lerp(min(dir, -.00001), max(dir, .00001), step(0., dir)));
+float3 t1 = (-float3(Bounds.xx, Bounds.z) - eye) * inv;
+float3 t2 = ( float3(Bounds.xx, Bounds.y) - eye) * inv;
+float3 nearT = min(t1, t2), farT = max(t1, t2);
+float beginT = max(.055, max(nearT.x, max(nearT.y, nearT.z)));
+float endT = min(farT.x, min(farT.y, farT.z));
+float wall = .01 * OpaqueDepth.x / max(.10, dot(-ToEye.xyz, ResolvedView.ViewForward));
+endT = min(endT, wall);
+if (endT <= beginT) return 0.;
+
+float clock = FireClock.x;
+float seed = FireClock.y;
+float mode = FireClock.z;
+// 0 roof, 1 seam, 2 engine, 3 breach or small leak, 4 initial flare.
+bool engine = mode > 1.5;
+bool blast = mode > 3.5;
+float top = max(Travel.x,.01);
+float lift = Travel.y;
+float spread = max(Travel.z,.001);
+float heat = Fuel.x;
+float sootTop = Fuel.y;
+float jet = Fuel.z;
+
+// Clip the empty space around the narrow base of a tall smoke column
+// against the four sloping sides of a truncated pyramid.
+float4 planes = float4(eye.xy, -eye.xy) - .45 * eye.z - (blast?1.46:1.08) * spread;
+float4 rates = float4(dir.xy, -dir.xy) - .45 * dir.z;
+float4 exitT = -planes / lerp(min(rates,-.00001),max(rates,.00001),step(0.,rates));
+float4 enter = lerp(0.,exitT,step(rates,0.));
+float4 leave = lerp(exitT,endT,step(rates,0.));
+beginT = max(beginT,max(max(enter.x,enter.y),max(enter.z,enter.w)));
+endT = min(endT,min(min(leave.x,leave.y),min(leave.z,leave.w)));
+if (endT <= beginT) return 0.;
+
+// Account for the monitor footprint and shorten the march for distant
+// vehicles. Stable per-pixel jitter avoids slices when looking down the bore.
+float span = endT - beginT;
+float detail = 1. - smoothstep(19., 78., beginT);
+// Concentrate the extra samples on the bright pressure pulse.
+float fidelity = smoothstep(.08,.76,jet) * detail;
+float stride = max(spread/(3.5 + 6.*detail + 2.5*fidelity),span/(13. + 22.*detail + 8.*fidelity));
+float wake = smoothstep(.01, .65, lift);
+float hotTop = max(heat>.007 ? top*1.16 : 0., wake>0.?spread*.70:0.);
+float sootBase = engine?.55:.23;
+float2 pixel = floor(Parameters.SvPosition.xy);
+float dither = Texture2DSampleLevel(Eddies,EddiesSampler,(pixel+.5)/256.,0.).r;
+float cursor = beginT;
+float offset = lerp(.35,.65,dither);
+float3 rgb = 0.;
+float transmittance = 1.;
+float3 phase = float3(seed * 19.71, -7.243 * seed, 1.14 * seed);
+float3 wind = mul(basis, float3(.058, -.078, 0.));
+float flow = (blast ? 4.75 : engine ? 1.91 : 5.43) * clock;
+float extinctionScale = (engine ? 3.9 : 4.6) / spread;
+[loop]
+for (int i=0; i<44 && cursor<endT; ++i)
+{
+    // Use long steps in the cooling smoke. Shorten them again before
+    // reaching the detailed flame, including on downward-looking rays.
+    float startHeight = eye.z + dir.z*cursor;
+    float stepSize = min(endT-cursor,stride*(1. + 2.45*smoothstep(.17,1.68,(startHeight-hotTop)/spread)));
+    float distanceT = cursor + offset*stepSize;
+    cursor += stepSize;
+    float3 p = eye + dir * distanceT;
+    float z = max(0., p.z);
+    float h = z / spread;
+    float flameU = z / top;
+    float sootU = z / max(.01,sootTop);
+    float growth = saturate(.82*h);
+    float fireRadius = blast ? .56 + .31*growth : engine ? .49 + .09*growth : .187 + (.34 + .14*jet)*growth + .045*h;
+    float smokeRadius = sootBase + .204*h;
+    float2 radial = p.xy / spread - wind.xy*h*(engine ? 1.13 : .53);
+    float wallFade = 1.-smoothstep(.80*Bounds.x, Bounds.x, max(abs(p.x),abs(p.y)));
+    float inside = smoothstep(-Bounds.z, .03, p.z) * wallFade;
+    if (inside < .001 || length(radial) > smokeRadius*2.3 + .38) continue;
+
+    float flame = 0., temperature = 0., edge = 2., detailNoise = 0.;
+    [branch]
+    if (z<hotTop)
+    {
+        // Advect the gas in rising, rolling eddies. Small structures stretch
+        // into streaks at the mouth, then fold into the slower mushroom of soot.
+        float k = blast ? 1.12 : engine ? .88 : .62;
+        float3 q = float3(radial, h*k - flow) + phase;
+        float2 roll = turbulence.noise(Eddies, EddiesSampler, q*.96 + float3(clock*.57,0.,0.));
+        float2 curl = turbulence.noise(Eddies, EddiesSampler, q*2.08 + float3(roll*.76,-clock*1.7));
+        float2 warped = radial + (roll*.5 + curl*.14)*(.16 + .72*growth + .072*h);
+        // Turn the fine eddies off the axes of the large ones. Otherwise
+        // the upper tongues streak along the same columns of noise.
+        float3 folded = float3(warped*1.46, q.z*.96) + float3(curl,roll.r)*.31;
+        folded = (2.*(folded+folded.zxy)-folded.yzx)/3. + phase;
+        float2 fine = turbulence.noise(Eddies, EddiesSampler, folded*2.59);
+        float2 strand = turbulence.noise(Eddies, EddiesSampler, folded*5.63 + .26*float3(fine, curl.g));
+        float2 grain = turbulence.noise(Eddies, EddiesSampler, folded*12.87 + .4*float3(strand, roll.g));
+        float turbulenceF = dot(float4(curl.g, fine.g, strand.g, grain.g), float4(.28,.31,.21,.105));
+        float radialF = length(warped + fine * (.024+.048*growth));
+        // As a pulse runs out of fuel it narrows and cools back toward
+        // the rim. A few threads keep feeding the rising flame.
+        float pulled = 1. - smoothstep(-.85*spread,.94*spread,z-lift+spread*(curl.r*.61 + fine.r*.54));
+        edge = radialF / max(.06, fireRadius*(1.-.61*pulled*wake));
+        float plume = 1. - edge*.79 + turbulenceF*((blast?.98:.39)+.96*growth) - (.18+.92*flameU)*flameU;
+        float pull = 1.-.71*wake*pulled;
+        flame = smoothstep(.015, .33, plume)*pull*heat;
+        temperature = saturate(.09+.93*plume + .18*strand.r + .055*grain.g + .06*curl.r);
+        temperature *= (.66+.34*heat)*(blast?1.06:engine?.84:1.)*(1.-.37*pulled*wake);
+        // The still-hot rim is visible as the pocket of gas slows above it.
+        float rim = (mode < .5 ? 1. : 0.) * saturate(1.-h*1.47) * smoothstep(.09,.34,plume);
+        flame = max(flame, rim*wake*.68);
+        temperature = max(temperature,rim*wake*.58);
+        detailNoise = .16*fine.r + .085*strand.r + .06*grain.r;
+    }
+    else if (sootU>1.07) continue;
+    // Dark turbulent billows continue to rise above the bright front.
+    // Modulate their lighting across each curl so smoke has internal depth.
+    float3 s = float3(radial*.89, h*.76-clock*(engine?1.64:3.95)) + phase;
+    float2 billow = turbulence.noise(Eddies,EddiesSampler,s*.83);
+    float2 body = turbulence.noise(Eddies,EddiesSampler,s*1.62 + float3(billow,.17*clock));
+    float smokeR = length(radial + (.51*billow+.21*body)*(.31+h*.18));
+    if (z>=hotTop) detailNoise = .196*turbulence.noise(Eddies,EddiesSampler,s*3.9 + float3(body,.37*clock)).x;
+    float density = 1. - smokeR/max(.1,smokeRadius) + .44*body.x + .28*billow.y + detailNoise;
+    float cap = 1.-smoothstep(.58,1.,sootU-.07*body.y);
+    float soot = smoothstep(.02,.66,density)*cap * (engine ? .76 : .42) *
+        smoothstep(.08, engine?.82:1.62,h) * (1.-.89*flame);
+    float soft = inside*smoothstep(.06,1.03,distanceT);
+    float extinction = soft*(soot+flame);
+    if (extinction < .0005) continue;
+    float shade = saturate(.42+.26*body.y+.18*billow.x+.21*detailNoise+.10*radial.x-.32*density);
+    float3 smokeColour = lerp(float3(.009,.007,.006),float3(.23,.22,.203),shade*shade);
+    smokeColour += float3(.63,.128,.014)*heat*saturate(1.1-.98*flameU)*saturate(1.3-edge);
+    float3 hot = turbulence.radiance(temperature);
+    float opacity = 1. - exp2(-extinction * extinctionScale * stepSize);
+    rgb += transmittance * opacity * (soot*smokeColour + flame*hot) / max(.001,soot+flame);
+    transmittance *= 1. - opacity;
+    if (transmittance<.015) break;
+}
+return float4(rgb, 1. - transmittance);

@@ -189,7 +189,9 @@ bool FPatrolRuntime::ReplayCheck(APlayerController& PC)
         {
             const int N=TestFlags++;
             const int Skip=Frequency/30;
-            if (N%Skip==0 && (CaptureFilm || N%Frequency==0))
+            // The largest jet falls between the one-second snapshots.
+            const bool Peak=ArmorKill && Fire.age>2.57 && Fire.age<2.81 && (N/Skip)%6==0;
+            if (N%Skip==0 && (CaptureFilm || N%Frequency==0 || Peak))
                 Capture(*FString::Printf(TEXT("Replay/Frame-%04d.png"),N/Skip));
         }
         else

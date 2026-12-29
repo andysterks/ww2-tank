@@ -57,7 +57,7 @@ Both sides play in first person with one life each. Every surviving crew member 
 
 Ambush and Forest Patrol automatically replay the last few seconds at **0.75×** speed. The camera can start beside a shooter, turn to the impact, or follow the last survivor or Sherman across the checkpoint. If a direct Stuka hit ends the round by destroying the tank, the camera swings toward the torn side and holds as the dust clears. **Space** skips the replay. **M** jumps to results. Use **P** or the **Replay** button on the results screen to see the same finish again. In Ambush, the thirty-second local walkaround timer pauses during playback.
 
-When a tank is destroyed, the turret hatch kicks open as ammunition starts cooking off. Flames vent from the turret and, on a torn Sherman, through the damaged armor. The strongest burst follows about two seconds after the hit. The camera stays with a fresh tank kill for about three seconds before replay. These effects add no damage and leave nearby survivors free to move.
+When a tank is destroyed, watch the turret hatch kick open. The first flare dies back, then burning ammunition sends a tall jet through the hatch. It peaks about 2.7 seconds after the hit. A torn Sherman also vents fire through the damaged armor. Dark smoke and a smaller engine fire linger after the ammunition burns out. The camera stays with a fresh tank kill for about three seconds before replay. These effects add no damage and leave nearby survivors free to move.
 
 Each PC keeps a short history of the match in memory. A replay never changes the score or sends actions to the server. Starting another round or leaving the session clears it. There is no replay file to download.
 
@@ -190,6 +190,8 @@ python -m pip install -r Tools/requirements.txt
 * **Preview** optionally records 29 seconds of scripted gameplay in the renderer, including the game audio mix. Supply a Python environment with `imageio-ffmpeg` using `.\Build.ps1 Preview -Python path\to\python.exe`. The raw frames use about 2–3 GB under `Saved\PatrolFootage2`.
 
 The repository includes the artwork generators and original sound clips. The five steel impact cues and the fire crackle in `Tools/Audio` were created with Sound and edited for in-game layering. **Assets** creates the textures, materials and sounds in `Content/Patrol`. Pass `-Python path\to\python.exe` for an alternate Python environment. A first **Package** or **Play** also runs the generators if needed. The game contains its assets and works offline in solo mode.
+
+For tank fires, `Tools/BakeFire.py` builds the 3D noise lookup texture and the material that uses `Tools/Fire.ush`. The shader integrates fire and smoke up to the nearest opaque surface so trees, hatches and armor can obscure the plume.
 
 ## Implementation
 

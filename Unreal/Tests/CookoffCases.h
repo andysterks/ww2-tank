@@ -65,8 +65,45 @@ static void Run()
     CHECK((fire.sources[0].p-born.p).Length()<.0001 && fire.roof.p.z<born.p.z);
     CHECK(saved.age<fire.age && (saved.roof.p-roof.p).Length()<.0001);
 
-    // Traverse the whole effect with a view straight down the vent and a
-    // side view. The geometry budget is independent of the display rate.
+    // Walk the entire burn in slow and fast clients. The hottest part of
+    // the main jet should arrive above the hatch well after ignition. The
+    // shorter side vent and the slower cooling wake have separate clocks.
+    for (const int hz:{20,30,60,144})
+    {
+        fire={};
+        fire.Advance(false,0.);
+        double peak=0.,peakTime=0.,side=0.,first=0.;
+        bool contained=true,detached=false,cooling=false;
+        for (int frame=1;frame<=hz*8;++frame)
+        {
+            fire.Advance(true,1./hz);
+            const auto main=fire.Jet(false,0);
+            const auto secondary=fire.Jet(true,0);
+            for (const auto& body:{main,secondary,Burn::Bed(fire.age,fire.age,false),Burn::Bed(fire.age,fire.age,true)})
+            {
+                const auto box=body.Bounds();
+                contained&=box.x>=body.width && box.y>body.height && box.y>body.smoke &&
+                    box.z>=0. && body.heat>=0. && body.heat<=1. && body.height>=0. && body.lift>=0.;
+            }
+            if (main.heat>.79 && main.height>peak) { peak=main.height; peakTime=fire.age; }
+            if (fire.age<1.44) first=std::max(first,main.height);
+            side=std::max(side,secondary.height);
+            detached|=main.lift>.7 && main.heat>.12;
+            cooling|=main.smoke>5. && main.heat<.21;
+            if (fire.age<=Burn::charges.front().time || !fire.Active())
+                contained&=!main.height && !secondary.height && !main.smoke && !secondary.smoke;
+        }
+        CHECK(contained);
+        CHECK(detached);
+        CHECK(cooling);
+        CHECK(peak>7. && peak<9.6 && peakTime>2.51 && peakTime<Burn::ReplayTail);
+        CHECK(first>4. && first<peak && side>1. && side<4.);
+        const auto tail=Burn::Bed(9.,fire.age,false);
+        CHECK(tail.height<2.4 && tail.smoke>8.);
+    }
+
+    // Only sparks use the particle mesh. It stays finite when viewed from
+    // the side and straight down the hatch.
     fire={};
     fire.Advance(false,0.);
     size_t peak=0;
@@ -74,20 +111,17 @@ static void Run()
     {
         fire.Advance(true,1./30.);
         fire.Place(roof,seam);
-        Art::Mesh flames,smoke;
-        auto lamp=fire.Draw(flames,smoke,land,roof.p+(step%2?Vec{0.,0.,8.}:Vec{7.,-4.,0.}),1);
-        peak=std::max(peak,flames.vertices.size());
+        Art::Mesh sparks;
+        auto lamp=fire.Draw(sparks,land,roof.p+(step%2?Vec{0.,0.,8.}:Vec{7.,-4.,0.}),1);
+        peak=std::max(peak,sparks.vertices.size());
         bool valid=lamp.intensity>=0. && lamp.intensity<=1.;
-        for (const auto* mesh:{&flames,&smoke})
-        {
-            valid&=mesh->vertices.size()<2400 && mesh->indices.size()*2==mesh->vertices.size()*3;
-            for (const auto& v:mesh->vertices)
-                valid&=std::abs(v.Normal().Length()-1.)<.001 && (v.Point()-base).Length()<35. && (v.color>>24)>0;
-        }
+        valid&=sparks.vertices.size()<1800 && sparks.indices.size()*2==sparks.vertices.size()*3;
+        for (const auto& v:sparks.vertices)
+            valid&=std::abs(v.Normal().Length()-1.)<.001 && (v.Point()-base).Length()<35. && (v.color>>24)>0;
         CHECK(valid);
         if (fire.age<.55 || !fire.Active())
-            CHECK(flames.vertices.empty() && smoke.vertices.empty() && !lamp.intensity);
-        if (step==69) CHECK(lamp.intensity>.52 && !smoke.vertices.empty() && !flames.vertices.empty());
+            CHECK(sparks.vertices.empty() && !lamp.intensity);
+        if (step==69) CHECK(lamp.intensity>.52 && !sparks.vertices.empty());
     }
     CHECK(peak>380);
     for (const auto type:{Unit::Panzer,Unit::Luchs,Unit::Tiger,Unit::Panther})
