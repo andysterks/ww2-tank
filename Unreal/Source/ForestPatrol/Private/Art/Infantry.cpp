@@ -239,9 +239,22 @@ void Assemble(const Enemy& e, Formation& rig,bool includePeople)
         add(wreck?Layer::BurntHull:Layer::Hull,root);
         if (!gun) Wheels(e,rig,root);
         const Vec turret=center+Vec{0,0,gun?0.:spec.bodyHeight};
-        add(wreck?Layer::BurntTurret:Layer::Turret,{turret,e.aim,wreck ? -.172 : pitch*.32,wreck ? .116 : 0.});
-        const Vec socket=e.Breech()-Direction(e.aim,e.elevation)*e.recoil;
-        add(Layer::Barrel,{socket-Vec{0,0,wreck?.345:0.},e.aim,wreck ? -.261 : e.elevation});
+        if (wreck && !gun)
+        {
+            // The damaged mantlet follows the ring down. Stop the tube
+            // against the deck, including when aimed across a slope.
+            const double deck=pitch*std::cos(e.aim-e.yaw);
+            const double tilt=deck-.064;
+            add(Layer::BurntTurret,{turret,e.aim,tilt,.081});
+            const Vec trunnion=turret+Direction(e.aim,tilt)*1.03+Vec{0.,0.,.42*(spec.height-spec.bodyHeight)};
+            add(Layer::BurntBarrel,{trunnion,e.aim,deck-.069});
+        }
+        else
+        {
+            add(wreck?Layer::BurntTurret:Layer::Turret,{turret,e.aim,wreck ? -.172 : pitch*.32,wreck ? .116 : 0.});
+            const Vec socket=e.Breech()-Direction(e.aim,e.elevation)*e.recoil;
+            add(Layer::Barrel,{socket-Vec{0,0,wreck?.345:0.},e.aim,wreck ? -.261 : e.elevation});
+        }
         if (!gun) return;
     }
     if (wreck || !includePeople) return;

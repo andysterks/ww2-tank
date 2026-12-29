@@ -165,8 +165,12 @@ void Scene::Tracers(Art::Mesh& Flames,Vec Camera,double Delta)
         }
         else if (F.Steel)
         {
-            const Vec D=Direction(22.*F.Life,14.*F.Life)*F.Size;
-            Steel.Beam(F.P-D,F.P+D,F.Size*.89,F.Size*.41,I%3 ? 0x302924 : 0x65533b);
+            // Give fragments from the same impact different tumble rates.
+            const double Phase=F.Size*103.;
+            const Vec D=Direction(Phase+(13.+9.*std::sin(Phase))*F.Life,
+                Phase*1.31+(9.+7.*std::cos(Phase))*F.Life)*F.Size*Clamp(F.Life*6.);
+            Steel.Beam(F.P-D,F.P+D,F.Size*(.71+.23*std::sin(Phase)),F.Size*.32,
+                std::cos(Phase)>0.?0x302924:0x65533b);
         }
         else
         {
@@ -297,7 +301,9 @@ void Scene::OnEvent(const Field& Land, const Sherman& Tank, const Battle& War, c
     const bool Shot=What.type==EventType::Shot || EnemyFire;
     if (What.type==EventType::Destroyed || What.type==EventType::CrewLost)
     {
-        if (What.type==EventType::CrewLost) Afterblast=.71;
+        if (What.type==EventType::CrewLost) Fires[0].primed=true;
+        else if (What.index>=0 && What.index<War.count && War.units[What.index].Tank())
+            Fires[What.index+1].primed=true;
         Scatter(What.point+Vec{0,0,1.14},What.direction,Burst::Armor,true);
         for (int I=0; I<31; ++I)
         {
@@ -443,7 +449,7 @@ void Scene::Trails(const Sherman& Tank, double Delta)
     }
 }
 
-void Scene::Effects(Vec Camera, double Delta,const Ambush::State* Raid,double Subframe)
+void Scene::Effects(const Field& Land,Vec Camera, double Delta,const Ambush::State* Raid,double Subframe)
 {
     for (int I=PendingHits.Num()-1; I>=0; --I)
         if ((PendingHits[I].Delay-=Delta)<=0.)
@@ -473,7 +479,8 @@ void Scene::Effects(Vec Camera, double Delta,const Ambush::State* Raid,double Su
         const Vec Normal = Art::Unit(Camera-P);
         const Vec X = Art::Unit(Normal.Right());
         const Vec Y = Art::Cross(Normal,X);
-        const double Angle = (T*.54+Cloud.Life*8.)*(Cloud.Stretch<.75?.015:1.);
+        const double Angle=Cloud.Hot && Cloud.Stretch>1.5 ? (T-.5)*.36 :
+            (T*.54+Cloud.Life*8.)*(Cloud.Stretch<.75?.015:1.);
         const double Size = Cloud.Size*(Cloud.Hot ? .48+.86*T : .55+2.16*T);
         const Vec A = (X*std::cos(Angle)+Y*std::sin(Angle))*Size;
         const Vec B = (X*(-std::sin(Angle))+Y*std::cos(Angle))*(Size*Cloud.Stretch);
@@ -487,6 +494,17 @@ void Scene::Effects(Vec Camera, double Delta,const Ambush::State* Raid,double Su
         auto& Plumes = Cloud.Hot ? Flames : Mist;
         Plumes.Card(P-A-B,P+A-B,P+A+B,P-A+B,Tint,Tint,Normal);
     }
+    // These bursts have their own bounded geometry. A large bomb can fill
+    // both transient particle pools before the first charge ignites.
+    Art::Cookoff::Light Glow;
+    for (size_t I=0;I<Fires.size();++I)
+    {
+        if (!Fires[I].Active()) continue;
+        const auto BurstLight=Fires[I].Draw(Flames,Mist,Land,Camera,uint32(I));
+        if (BurstLight.intensity>Glow.intensity) Glow=BurstLight;
+    }
+    if (Glow.intensity>0.) VentLight->SetWorldLocation(Cm(Glow.p));
+    VentLight->SetIntensity(float(Glow.intensity*17500.));
     Tracers(Flames,Camera,Delta);
     DrawMesh(Flashes,Flames);
     if (Raid)

@@ -68,10 +68,22 @@ bool FPatrolRuntime::BlastCheck(APlayerController& PC)
         Eye=Target+F*(3.21-1.65*D)+R*(-4.0+.107*D)+Vec{0.,0.,2.61+.265*D};
         Fov=46.;
     }
+    // Leave headroom for the roof vent before pushing in on the breach.
+    const double Rise=Smooth(62.,129.,Frame)*(1.-Smooth(257.,323.,Frame));
+    Eye=Eye+(Eye-Target)*(.096*Rise);
+    Target.z+=.63*Rise;
     Lens.Location=Patrol::View::Cm(Eye);
     Lens.Rotation=Patrol::View::Axis(Target-Eye).Rotation();
     Lens.FOV=Lens.DesiredFOV=float(Fov);
     if (Frame==40) Expect(Scenery.ShowsBlast({}),TEXT("Intact before detonation"));
+    if (Frame==182 || Frame==442)
+    {
+        const auto& Fire=Scenery.Cookoffs()[0];
+        Expect(Fire.Active()==Fatal && (Fire.Hatch()>1.9)==Fatal,TEXT("Only a destroyed Sherman vents through the hatch"));
+        if (Fatal && Frame==182)
+            Expect((Fire.roof.p-Tank.hull.position).Length()<3.3 && Fire.roof.axis.z>.45 &&
+                Fire.sources[0].axis.Length()>.99,TEXT("Ignition anchored on the settling turret"));
+    }
     if (Frame==182 || Frame==442)
     {
         const auto Hit=Art::BlastArmor::From(War.wear,!War.health,Tank.gun.bearing);
@@ -79,7 +91,8 @@ bool FPatrolRuntime::BlastCheck(APlayerController& PC)
         Expect(Hit.Torn()==(Fatal && OverDeck) && Scenery.ShowsBlast(Hit),TEXT("Correct plates, hatch and fire"));
     }
     if (Frame>=0 && Frame<486 && Frame%2==0 && (Film || Frame==40 || Frame==72 ||
-        Frame==98 || Frame==226 || Frame==296 || Frame==334 || Frame==466))
+        Frame==98 || Frame==114 || Frame==174 || Frame==208 || Frame==218 ||
+        Frame==226 || Frame==252 || Frame==296 || Frame==334 || Frame==466))
         Capture(*FString::Printf(TEXT("Replay/Frame-%04d.png"),Frame/2));
     if (Frame==486 && Film && Audio)
         UAudioMixerBlueprintLibrary::StopRecordingOutput(&PC,EAudioRecordingExportType::WavFile,TEXT("Replay"),TEXT(""));

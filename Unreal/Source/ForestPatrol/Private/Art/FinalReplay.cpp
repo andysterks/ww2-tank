@@ -1,5 +1,6 @@
 #include "Art/FinalReplay.h"
 #include "Art/BlastArmor.h"
+#include "Art/Cookoff.h"
 #include <limits>
 
 namespace Patrol::Art
@@ -96,18 +97,20 @@ void FinalReplay::Direct()
         return;
     }
     if (last.raid.result==Ambush::Result::Time) moment.finish=Finish::Hold;
+    bool tankKill=false;
     // Only follow a casualty who actually fell in the closing exchange.
     // A late death on foot takes precedence over a wreck from earlier.
     for (size_t s=samples.size()-1;s>0 && samples[s].time>=last.time-.42;--s)
     {
         const auto& a=samples[s-1].battle;
         const auto& b=samples[s].battle;
-        if (a.health && !b.health) break;
+        if (a.health && !b.health) { tankKill=true; break; }
         for (int i=0;i<b.count;++i)
         {
             if (!ValidActor(a,i) || !a.units[i].Up() || b.units[i].Up()) continue;
             const auto& actor=a.units[i];
             if (last.raid.active && !actor.tanker) continue;
+            tankKill=actor.Tank();
             moment.subject=i;
             moment.finish=actor.Tank() || FieldGun(actor.kind) ? Finish::Armor : Finish::Infantry;
             moment.point=Midpoint(actor);
@@ -127,6 +130,9 @@ void FinalReplay::Direct()
             break;
         }
     }
+    // Let the largest vent and its follow-up clear. Keep the shorter
+    // endings for men on foot, field guns and older abandoned wrecks.
+    if (tankKill) stop=last.time+Cookoff::ReplayTail;
     // Match impact to source by projectile owner, so a rifle firing across
     // the same engagement cannot steal the rocket's lead-in.
     const Cue* impact=nullptr;
@@ -149,7 +155,7 @@ void FinalReplay::Direct()
             const bool torn=moment.subject==ShermanId &&
                 BlastArmor::From(battle.wear,!battle.health,last.gun.bearing).Torn();
             if (torn) start=std::max(start,last.time-2.18);
-            stop=last.time+(torn?5.05:2.18);
+            stop=last.time+(torn?5.05:tankKill?Cookoff::ReplayTail:2.18);
             return;
         }
         if (hit.amount==int(Burst::Mine)) return;
@@ -417,14 +423,15 @@ FinalReplay::Viewpoint FinalReplay::Camera(const Picture& picture,const Field& f
         {
             // Approach from the torn side. Leave the crater in frame while
             // the hull falls, then close in as the dust lifts.
-            const double reveal=Smooth(moment.impact+1.08,stop-.42,position);
+            const double reveal=Smooth(moment.impact+1.93,stop-.42,position);
+            const double rise=Smooth(moment.impact+.03,moment.impact+1.13,position)*(1.-reveal);
             const Vec front=along*(hit.Front()?1.:-1.);
             const Vec side=along.Right()*hit.Side();
             const Vec gap=hull.Point(hit.InQuarter({1.29,-.76,1.67}));
-            const Vec focus=Blend(tankCenter,gap,.89*reveal);
+            const Vec focus=Blend(tankCenter,gap,.89*reveal)+up*(.51*rise);
             const Vec offset=front*(7.1-4.76*reveal-1.06*glide)+side*(9.5-5.43*reveal)
                 +up*(4.36+1.6*glide-2.55*reveal);
-            return lens(focus+offset,focus,56.-8.*reveal);
+            return lens(focus+offset*(1.+.055*rise),focus,56.-8.*reveal);
         }
     }
     const auto* actor=subject?&war.units[moment.subject]:nullptr;
@@ -437,6 +444,9 @@ FinalReplay::Viewpoint FinalReplay::Camera(const Picture& picture,const Field& f
     const double tail=Smooth(moment.impact-.13,stop,position);
     const Vec eye=p+toward*(6.9-2.3*glide)+toward.Right()*(sign*(8.4-1.2*glide)*arc)
         +up*(1.74+1.6*glide+1.18*tail+(moment.strike?2.75:0.));
-    return lens(eye,p+up*(.24+.27*tail),57.);
+    const bool venting=moment.finish==Finish::Armor && (actor?actor->Tank() && !actor->Up():!war.health);
+    const double rise=venting?Smooth(moment.impact,moment.impact+.87,position):0.;
+    const double room=actor?.227:.185;
+    return lens(eye+(eye-p)*(room*rise),p+up*(.24+.27*tail+.48*rise),57.+4.*rise);
 }
 }

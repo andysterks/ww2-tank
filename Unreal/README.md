@@ -57,6 +57,8 @@ Both sides play in first person with one life each. Every surviving crew member 
 
 Ambush and Forest Patrol automatically replay the last few seconds at **0.75×** speed. The camera can start beside a shooter, turn to the impact, or follow the last survivor or Sherman across the checkpoint. If a direct Stuka hit ends the round by destroying the tank, the camera swings toward the torn side and holds as the dust clears. **Space** skips the replay. **M** jumps to results. Use **P** or the **Replay** button on the results screen to see the same finish again. In Ambush, the thirty-second local walkaround timer pauses during playback.
 
+When a tank is destroyed, the turret hatch kicks open as ammunition starts cooking off. Flames vent from the turret and, on a torn Sherman, through the damaged armor. The strongest burst follows about two seconds after the hit. The camera stays with a fresh tank kill for about three seconds before replay. These effects add no damage and leave nearby survivors free to move.
+
 Each PC keeps a short history of the match in memory. A replay never changes the score or sends actions to the server. Starting another round or leaving the session clears it. There is no replay file to download.
 
 ## Form a co-op crew
@@ -173,7 +175,7 @@ python -m pip install -r Tools/requirements.txt
 * **Editor** builds the Unreal module. **Play** runs the game in a separate editor game window. The world is created at runtime, so the map is empty in the editor viewport before Play.
 * **Check** tests the original driving range with controller events in the rendered editor build.
 * **Package** creates a Shipping build in `Builds\Phase4\Windows`. Use `-Archive` for a different parent directory and pass the same directory to package checks and **Zip**.
-* **ReplayCheck** runs the editor through a rocket hit, a Sherman crossing, a Stuka strike, a survivor finishing on foot, a rifle shot and a final Patrol shot. It verifies replay selection, playback timing, walkaround and results controls, and round resets. Look under `Saved\ReplayCheck` for each report and captured frames. Add `-ReplayFilm` to capture every frame at 30 fps and a separate WAV of the game sound.
+* **ReplayCheck** runs the editor through a rocket hit, a Sherman crossing, a Stuka strike, a survivor finishing on foot, a rifle shot and a final Patrol shot. It verifies replay selection, playback timing, the live and replayed cook-off, hatch state after a skip, walkaround and results controls, and round resets. Look under `Saved\ReplayCheck` for each report and captured frames. Add `-ReplayFilm` to capture every frame at 30 fps and a separate WAV of the game sound.
 * **Verify** checks the packaged range, including driving frame times. **BattleCheck** checks menus, camera controls, hatch risk, infantry casualties, tracer flight, armor damage, victory and defeat. Reports and screenshots are under `Saved\PackageCheck` and `Saved\BattleCheck`. The UHD runs use separate directories with a `4K` suffix.
 * **CrewCheck** runs separate packaged game processes on the same PC using loopback only. It checks a declined code, two-person overhead play, three independent stations, shared tank and infantry damage, hatch state, first position cleared, reset and disconnect recovery. It does not validate a particular router or internet connection. Reports and screenshots are under `Saved\CrewCheck`. Run `.\Tests\Crew.ps1 -Archive .\Builds\Phase4 -Group Trio` to check that group alone.
 * **HostedCheck** starts the standalone server and three packaged game processes. From the repository root run **npm ci**, **npm run build** and **npm run test:hosted** before this check. The build verifies and caches wasi-sdk 35 for x64 Linux or Windows. Set WASI_SDK_PATH for a local SDK. The public smoke test uses the real service and a fresh private code via **.\Tests\Hosted.ps1 -Archive .\Builds\Phase4 -Live**.
@@ -187,7 +189,7 @@ python -m pip install -r Tools/requirements.txt
 * **Zip** creates a portable Windows archive with the quick start and playtest terms. See the [launcher guide](Launcher/README.md) for publishing.
 * **Preview** optionally records 29 seconds of scripted gameplay in the renderer, including the game audio mix. Supply a Python environment with `imageio-ffmpeg` using `.\Build.ps1 Preview -Python path\to\python.exe`. The raw frames use about 2–3 GB under `Saved\PatrolFootage2`.
 
-The repository includes the artwork generators and original sound clips. The five steel impact cues in `Tools/Audio` were created with Sound and edited for in-game layering. **Assets** creates the textures, materials and sounds in `Content/Patrol`. Pass `-Python path\to\python.exe` for an alternate Python environment. A first **Package** or **Play** also runs the generators if needed. The game contains its assets and works offline in solo mode.
+The repository includes the artwork generators and original sound clips. The five steel impact cues and the fire crackle in `Tools/Audio` were created with Sound and edited for in-game layering. **Assets** creates the textures, materials and sounds in `Content/Patrol`. Pass `-Python path\to\python.exe` for an alternate Python environment. A first **Package** or **Play** also runs the generators if needed. The game contains its assets and works offline in solo mode.
 
 ## Implementation
 

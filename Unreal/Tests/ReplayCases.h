@@ -1,5 +1,6 @@
 #pragma once
 #include "Art/FinalReplay.h"
+#include "Art/Cookoff.h"
 
 namespace ReplayChecks
 {
@@ -64,7 +65,8 @@ static void Run()
         CHECK(view.eye.z>stage.Elevation(view.eye) && (view.eye-view.focus).Length()>.3);
         if (frames==60) CHECK(std::abs(film.Position()-5.7)<.0001);
     }
-    CHECK(frames>=420 && frames<=435 && seen==4 && film.Progress()>.999);
+    CHECK(frames>=565 && frames<=575 && seen==4 && film.Progress()>.999);
+    CHECK(std::abs(film.Position()-9.-Art::Cookoff::ReplayTail)<.0001);
     CHECK(stage.objects[2].broken);
     CHECK(film.Begin(stage,world) && !stage.objects[2].broken);
     film.Dismiss();

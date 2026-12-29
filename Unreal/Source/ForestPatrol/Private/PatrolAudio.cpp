@@ -12,13 +12,14 @@ void Soundscape::Start(APatrolTank& Owner)
     const TCHAR* Names[] = {TEXT("medium"),TEXT("tracks"),TEXT("servo"),TEXT("birds"),TEXT("wind"),
         TEXT("gun"),TEXT("impact"),TEXT("explosion"),TEXT("wood"),TEXT("case"),TEXT("reload"),TEXT("bounce"),
         TEXT("crash"),TEXT("ring"),TEXT("impact"),TEXT("pull"),TEXT("step1"),TEXT("step2"),
-        TEXT("step3"),TEXT("report"),TEXT("bolt"),TEXT("gun"),TEXT("vault"),TEXT("explosion"),
+        TEXT("step3"),TEXT("report"),TEXT("bolt"),TEXT("gun"),TEXT("vault"),
         TEXT("mp40"),TEXT("siren"),TEXT("medium"),TEXT("tracks"),TEXT("report"),TEXT("step1"),TEXT("step2"),TEXT("step3"),TEXT("gun"),TEXT("mp40"),
         TEXT("m2a"),TEXT("m2b"),TEXT("m2a"),TEXT("m2b"),TEXT("m2a"),TEXT("m2b"),
         TEXT("dirt1"),TEXT("dirt2"),TEXT("dirt3"),TEXT("he"),TEXT("he"),TEXT("he"),
         TEXT("m1919a"),TEXT("m1919b"),TEXT("m1919c"),TEXT("m1919d"),
         TEXT("m1919c"),TEXT("m1919a"),TEXT("m1919d"),TEXT("m1919b"),
-        TEXT("steel1"),TEXT("steel2"),TEXT("steel3"),TEXT("steel4"),TEXT("steel5")};
+        TEXT("steel1"),TEXT("steel2"),TEXT("steel3"),TEXT("steel4"),TEXT("steel5"),
+        TEXT("explosion"),TEXT("he"),TEXT("report"),TEXT("impact"),TEXT("steel2"),TEXT("cookfire")};
     static_assert(UE_ARRAY_COUNT(Names)==int(Cue::Count));
     for (int Id=0; Id<int(Cue::Count); ++Id)
     {
@@ -70,8 +71,9 @@ void Soundscape::Reset()
     for (auto& A : arrivals) A.delay=0.;
     shots=impacts=bursts=bowShots=coaxShots=steelShots=0;
     SirenPlaying=false;
+    BurningVehicle=-1;
     CaseDelay = BurstDelay = ImpactGain = CrackDelay = RingTime = 0.;
-    DuckTime=Secondary=BurnGain=0.;
+    DuckTime=0.;
     Outside=false;
     for (int Id=int(Cue::Cannon); Id<int(Cue::Count); ++Id)
         if (Clips[Id]) Clips[Id]->Stop();
@@ -321,27 +323,75 @@ void Soundscape::OnFootEvent(const Sherman& Tank,const Event& What,Vec Ear,Vec S
     }
     else if (What.type==EventType::CrewLost)
     {
-        Secondary=.71+Range/343.;
-        BurnGain=Clamp(1.-Range/186.,.06,.87);
         Play(Cue::Crash,.71f*Falloff,.73f);
     }
     else if ((What.type==EventType::Deflect || What.type==EventType::Wounded) &&
         (Tank.hull.position-Ear).Length()<71.) Play(Cue::Clank,.62f*Falloff,.66f);
 }
 
-void Soundscape::Update(const Sherman& Tank, bool Inside, double Delta,bool Wreck)
+void Soundscape::Update(const Sherman& Tank, bool Inside, double Delta,bool Wreck,
+    std::span<const Art::Cookoff> Fires,bool Slow)
 {
     if (Quiet)
     {
         // Muting during a shot must not queue the casing or impact indefinitely.
-        CaseDelay = BurstDelay = RingTime = Secondary = DuckTime = 0.;
+        CaseDelay = BurstDelay = RingTime = DuckTime = 0.;
         return;
     }
     for (auto& A : arrivals)
         if (A.delay>0. && (A.delay-=Delta)<=0.) Arrive(A);
     RingTime=std::max(0.,RingTime-Delta);
     DuckTime=std::max(0.,DuckTime-Delta);
-    if (Secondary>0. && (Secondary-=Delta)<=0.) Play(Cue::Cookoff,float(BurnGain),.71f);
+    // The animation owns the clock, including slow motion. Use distinct
+    // voices so the sharp follow-up never cuts off a pressure wave's tail.
+    const Vec Ear=Outside?Position:Tank.hull.position;
+    double Nearest=100.;
+    int Source=-1;
+    for (size_t Index=0;Index<Fires.size();++Index)
+    {
+        const auto& Fire=Fires[Index];
+        if (!Fire.Active()) continue;
+        const double Distance=(Fire.roof.p-Ear).Length();
+        if (Fire.age>=Fire.charges.front().time+Distance/343. && Distance<Nearest)
+        {
+            Nearest=Distance;
+            Source=int(Index);
+        }
+        for (size_t I=0;I<Fire.charges.size();++I)
+        {
+            const auto C=Fire.charges[I];
+            if (!Fire.Fired(C)) continue;
+            const auto At=Fire.sources[I].p;
+            const double Range=(At-Ear).Length();
+            const double Delay=std::max(0.,Range/343.-(Fire.age-C.time));
+            const double Gain=(Inside?.61:.91)*C.power/(1.+Range*.025);
+            const double Speed=Slow?.86:1.;
+            if (I==0) Schedule(Cue::CookoffLid,At,Delay,.68*Gain,Speed*.79,Inside);
+            if (C.power>.72)
+                Schedule(I==0?Cue::Cookoff:Cue::CookoffBlast,At,Delay,Gain,Speed*(I==0?.91:.83),Inside);
+            else
+                Schedule(C.side?Cue::CookoffCrack:Cue::CookoffSnap,At,Delay,Gain*.94,
+                    Speed*(.78+.31*(1.-C.power)),Inside);
+        }
+    }
+    // Keep one continuous flame bed at the closest wreck. Seek to its
+    // current age after a replay, so returning never repeats the ignition.
+    auto* Bed=Clips[int(Cue::Cookfire)];
+    if (Source!=BurningVehicle && BurningVehicle>=0) Bed->Stop();
+    if (Source>=0)
+    {
+        const auto& Fire=Fires[Source];
+        Bed->SetWorldLocation(Cm(Fire.roof.p));
+        Bed->SetVolumeMultiplier(float((Inside?.37:.77)*(1.-Smooth(68.,100.,Nearest))/(1.+.042*Nearest)));
+        Bed->SetLowPassFilterEnabled(Inside);
+        if (Inside) Bed->SetLowPassFilterFrequency(1920.f);
+        if (Source!=BurningVehicle)
+        {
+            Bed->SetPitchMultiplier(Slow?.75f:1.f);
+            Bed->Play(float(Fire.age-Fire.charges.front().time-Nearest/343.));
+        }
+    }
+    BurningVehicle=Source;
     const auto& H = Tank.hull;
     const double Power = Clamp((H.rpm-620.)/1780.);
     const double Motion = Clamp(std::abs(H.speed)/6.+std::abs(H.yawRate)*.48);

@@ -4,7 +4,7 @@
 
 namespace Patrol::Art
 {
-enum class Layer { Hull, Turret, Barrel, Disc, Link, Commander, Loader, Leg, BurntHull, BurntTurret,
+enum class Layer { Hull, Turret, Barrel, Disc, Link, Commander, Loader, Leg, BurntHull, BurntTurret, BurntLid, BurntBarrel,
     Scout, Binoculars, Tanker, Captain, Mechanic, ProneLauncher, ProneRifle, PronePistol, ProneThompson,
     ProneScout, ProneBinoculars,
     CrawlLeg, KneelingFront, KneelingRear, Count };

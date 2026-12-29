@@ -923,5 +923,6 @@ void FPatrolRuntime::Frame(APlayerController& PC, float Seconds)
         Dt,Ambushing?&Raid:nullptr,SmokeTime);
     AmbushVisuals(Dt);
     Sound.Listen(Roam.Active || Infantry || Servicing(),Patrol::View::Metres(Lens.Location));
-    Sound.Update(Tank,!Roam.Active && !Infantry && !Servicing() && Mode!=EPatrolView::Overhead,Dt,!War.health || (Ambushing && Raid.Briefing()));
+    Sound.Update(Tank,!Roam.Active && !Infantry && !Servicing() && Mode!=EPatrolView::Overhead,Dt,
+        !War.health || (Ambushing && Raid.Briefing()),Scenery.Cookoffs());
 }

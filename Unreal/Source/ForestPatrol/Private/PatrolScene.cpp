@@ -68,6 +68,14 @@ void Scene::Sky()
     Firelight->SetAttenuationRadius(107.f);
     Firelight->SetLightColor(FLinearColor(1.f,.203f,.044f));
     Firelight->RegisterComponent();
+
+    VentLight=NewObject<UPointLightComponent>(&Owner);
+    VentLight->SetMobility(EComponentMobility::Movable);
+    VentLight->SetCastShadows(false);
+    VentLight->SetIntensity(0.f);
+    VentLight->SetAttenuationRadius(635.f);
+    VentLight->SetLightColor(FLinearColor(1.f,.268f,.036f));
+    VentLight->RegisterComponent();
 }
 
 static FTransform Standing(const Prop& Obj, double Visibility = 1.)
@@ -233,6 +241,7 @@ void Scene::EnterReplay(const Field& Stage)
     Saved->Age=CrewTime;
     Saved->Collapse=Collapse;
     Saved->Blood=MoveTemp(Blood);
+    Saved->Fires=Fires;
     Saved->Smoke=MoveTemp(Clouds);
     Saved->Pieces=MoveTemp(Flecks);
     Saved->Seed=Seed;
@@ -269,6 +278,7 @@ void Scene::LeaveReplay(const Field& Land)
     CrewTime=Saved->Age;
     Collapse=Saved->Collapse;
     Blood=MoveTemp(Saved->Blood);
+    Fires=Saved->Fires;
     Clouds=MoveTemp(Saved->Smoke);
     Flecks=MoveTemp(Saved->Pieces);
     Seed=Saved->Seed;
@@ -308,7 +318,8 @@ void Scene::Reset(const Field& Land)
     Mechanic.Hide();
     for (auto& Row:Troops) for (auto& Man:Row) Man.Hide();
     Collapse=-1.;
-    Afterblast=0.;
+    Fires={};
+    VentLight->SetIntensity(0.f);
     FallStyle=0;
     if (FallenLookout) FallenLookout->SetVisibility(false);
     if (Repairman) Repairman->SetVisibility(false);
@@ -398,7 +409,7 @@ void Scene::Update(const Field& Land, const Sherman& Tank, Vec Camera, bool Over
     Interior=!Overhead;
     const Chassis& H = Tank.hull;
     Owner.SetActorLocationAndRotation(Cm(H.position),FRotator(H.pitch.value/Deg,H.yaw/Deg,H.roll.value/Deg),false,nullptr,ETeleportType::TeleportPhysics);
-    Art::Animate(Tank,Gear,BurntOut?1.-Damage[0].Heat:0.);
+    Art::Animate(Tank,Gear,BurntOut?Clamp(Fires[0].age*.74):0.);
     if (BrokenSide || StrikeFinish.Bent())
     {
         // A running tank still has a continuous, working track. Only a
@@ -446,6 +457,6 @@ void Scene::Update(const Field& Land, const Sherman& Tank, Vec Camera, bool Over
         if (T >= 1.) Changing.RemoveAtSwap(K);
     }
     Trails(Tank,Delta);
-    Effects(Camera,Delta,Raid,Subframe);
+    Effects(Land,Camera,Delta,Raid,Subframe);
 }
 }

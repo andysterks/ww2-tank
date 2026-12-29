@@ -8,6 +8,7 @@
 #include "Art/Spatter.h"
 #include "Art/Impact.h"
 #include "Art/BlastArmor.h"
+#include "Art/Cookoff.h"
 #include "Art/AmbushArt.h"
 
 class APatrolTank;
@@ -102,6 +103,7 @@ public:
     void Hands(const Ambush::Foot* Body,const FTransform& Camera,const Art::Handling& Motion);
     void EnterSeat(const Sherman& Tank,int From,int To,bool Blocked,double Progress);
     void OnEvent(const Field& Land, const Sherman& Tank, const Battle& War, const Event& What);
+    std::span<const Art::Cookoff> Cookoffs() const { return Fires; }
     bool HasTrace() const { return Shots[0].tail>0.; }
     int GroundHits() const { return GroundCursor; }
     bool HasStains(bool Hatch) const;
@@ -136,11 +138,16 @@ private:
     UStaticMesh* TornTurret[Art::BlastArmor::Sectors]{};
     Art::BlastArmor StrikeFinish;
     UPointLightComponent* Firelight=nullptr;
+    UPointLightComponent* VentLight=nullptr;
+    using Wrecks=std::array<Art::Cookoff,MaxEnemies+1>;
+    Wrecks Fires{};
+    void Vent(Art::Cookoff& Fire,Unit Kind,const FTransform& Hull,const FTransform& Top);
     double EmberTime=0.;
     bool BurntOut=false;
     void CacheArmor(const Art::Mesh& Shape,Art::Part Part);
     void ShowWreck(bool Wreck,Art::BlastArmor Hit={});
     void InsideFire(const Chassis& Hull,double Dt);
+    void WreckFire(Vec P,double Size);
     UStaticMesh* BuildShape(const Art::Mesh& Shape,Art::SurfaceType Material);
     UInstancedStaticMeshComponent* Fitting(Art::Mesh Shape,Art::Part Part);
     UProceduralMeshComponent* WireMesh = nullptr;
@@ -163,6 +170,7 @@ private:
         double Collapse=-1.,Age=0.,HatchDirection=0.;
         bool Stained=false;
         Art::Spatter Blood;
+        Wrecks Fires;
         TArray<Plume> Smoke;
         TArray<Fragment> Pieces;
         TArray<FTransform> Tracks,CraterMarks,BulletMarks;
@@ -191,7 +199,7 @@ private:
     UInstancedStaticMeshComponent* Lookout = nullptr;
     UProceduralMeshComponent* FallenLookout = nullptr;
     UProceduralMeshComponent* Repairman = nullptr;
-    double Collapse=-1., Afterblast=0.;
+    double Collapse=-1.;
     int FallStyle=0;
     UInstancedStaticMeshComponent* Receiver = nullptr;
     UInstancedStaticMeshComponent* Pedestal = nullptr;
@@ -250,7 +258,7 @@ private:
     void Sky();
     void Uncover(const Field& Land, Vec Position, Vec Camera, bool Overhead, double Delta);
     void Trails(const Sherman& Tank, double Delta);
-    void Effects(Vec Camera, double Delta,const Ambush::State* Raid,double Subframe);
+    void Effects(const Field& Land,Vec Camera, double Delta,const Ambush::State* Raid,double Subframe);
     void Puff(Vec Place, Vec Velocity, double Size, double Lifetime, Art::Color Color, bool Hot=false, bool Muzzle=false,
         double Delay=0., double Stretch=1.,double Density=1.);
     void ThrowEarth(Vec P,Vec V,double Size,double Life,bool Wood=false);

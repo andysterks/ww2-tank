@@ -161,10 +161,19 @@ bool FPatrolRuntime::ReplayCheck(APlayerController& PC)
     const bool OfflineAudio=FParse::Param(FCommandLine::Get(),TEXT("DeterministicAudio"));
     const bool Audio=CaptureFilm && OfflineAudio;
     const int Frequency=OfflineAudio?30:60;
+    const bool ArmorKill=!Crossing && !Dismounted;
+    const auto& Fire=Scenery.Cookoffs()[PatrolEnd?1:0];
+    if (ArmorKill && !TestStep && T==Frequency*2)
+        Expect(Fire.Active() && Fire.Hatch()>1.9,TEXT("Hatch opens before automatic replay"));
+    if (ArmorKill && Replay.Playing() && TestFlags==4)
+        Expect(!Fire.Active() && Fire.Hatch()==0.,TEXT("Intact turret during rewind"));
+    if (ArmorKill && Replay.Playing() && TestFlags%Frequency==0 && Replay.Progress()>.9)
+        Expect(Fire.age>2. && Fire.Hatch()>1.9,TEXT("Replay repeats the ammunition cook-off"));
     if (!TestStep && Replay.Playing())
     {
         if (Audio) UAudioMixerBlueprintLibrary::StartRecordingOutput(&PC,10.f);
-        Expect(T>1.68*Frequency && T<2.1*Frequency,TEXT("The original hit is visible before the replay"));
+        const double Lead=ArmorKill?Art::Cookoff::ReplayTail:Art::FinalReplay::Lead;
+        Expect(std::abs(double(T)/Frequency-Lead)<.15,TEXT("The original hit is visible before the replay"));
         Expect(!Crossing || Replay.Story().finish==Art::FinalReplay::Finish::Checkpoint,TEXT("Follow the crossing tank"));
         Expect(!Dive || Replay.Story().strike,TEXT("Identify the air strike"));
         Expect(Crossing || Dive || Runner || PatrolEnd || Replay.Story().shooter==0,TEXT("Find the final shooter"));
@@ -186,6 +195,8 @@ bool FPatrolRuntime::ReplayCheck(APlayerController& PC)
         else
         {
             if (Audio) UAudioMixerBlueprintLibrary::StopRecordingOutput(&PC,EAudioRecordingExportType::WavFile,TEXT("Replay"),TEXT(""));
+            if (ArmorKill)
+                Expect(Fire.age>=Art::Cookoff::ReplayTail && Fire.age<3.4,TEXT("Return to the original wreck after the main burst"));
             Expect(TestFlags>=Frequency*5 && TestFlags<Frequency*10,TEXT("Moderately slowed playback with a short tail"));
             Expect(Raid.ticks==TestStamp && !Playback && WatchingFinish()==!PatrolEnd,TEXT("Correct post-match screen restored"));
             if (!PatrolEnd) TestKey(PC,EKeys::M,true);
@@ -211,6 +222,7 @@ bool FPatrolRuntime::ReplayCheck(APlayerController& PC)
         if (N==20) TestKey(PC,EKeys::SpaceBar,false);
         if (N==23)
         {
+            if (ArmorKill) Expect(Fire.age>=Art::Cookoff::ReplayTail && Fire.Hatch()>1.9,TEXT("Skip preserves the open hatch"));
             Expect(!Replay.Playing() && !Playback && !WatchingFinish() && Raid.ticks==TestStamp,
                 TEXT("Space skips without starting another round"));
             const auto Items=Buttons();

@@ -52,7 +52,15 @@ bool FPatrolRuntime::ReplayInput(APlayerController& PC)
             if (Results) DeathTime=DebriefDelay;
             return true;
         }
-        if (Replay.Pending() && DeathTime>=Art::FinalReplay::Lead) BeginReplay();
+        if (Replay.Pending() && DeathTime>=Art::FinalReplay::Lead)
+        {
+            // Let a fresh tank kill finish its main pressure wave in the
+            // player's own view before changing to the replay camera.
+            bool Venting=false;
+            for (const auto& Fire:Scenery.Cookoffs())
+                if (Fire.Active() && Fire.age+.42>=DeathTime && Fire.age<Art::Cookoff::ReplayTail) Venting=true;
+            if (!Venting) BeginReplay();
+        }
         // In Ambush the live camera remains under local control during
         // the victory banner, including changing spectated teammates.
         return Replay.Playing() || !Ambushing;
@@ -120,6 +128,6 @@ bool FPatrolRuntime::ShowReplay(double Dt)
     Scenery.Opposition(Stage,WarView,Shown,false,Delta,-1,-1,State);
     Scenery.Update(Stage,Shown,CameraView.eye,true,Delta,State,std::max(0.,Replay.Position()-Picture.time));
     Scenery.Roadblock(State);
-    Sound.Update(Shown,false,Delta,!WarView.health);
+    Sound.Update(Shown,false,Delta,!WarView.health,Scenery.Cookoffs(),true);
     return true;
 }

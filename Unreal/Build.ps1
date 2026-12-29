@@ -153,7 +153,7 @@ if ($Task -eq "Editor") { return }
 $RequiredAssets = @('M_Solid','M_Suppression','S_crash','S_ring','S_pull','S_step1','S_step2','S_step3',
     'S_bolt','S_report','S_vault','S_mp40','S_siren','S_m2a','S_m2b','S_he','S_dirt1','S_dirt2','S_dirt3',
     'S_m1919a','S_m1919b','S_m1919c','S_m1919d',
-    'S_steel1','S_steel2','S_steel3','S_steel4','S_steel5','T_Cupola','T_Periscopic')
+    'S_steel1','S_steel2','S_steel3','S_steel4','S_steel5','S_cookfire','T_Cupola','T_Periscopic')
 if ($Task -eq "Assets" -or ($RequiredAssets | Where-Object {
     -not (Test-Path -LiteralPath "$PSScriptRoot\Content\Patrol\$_.uasset")
 })) {

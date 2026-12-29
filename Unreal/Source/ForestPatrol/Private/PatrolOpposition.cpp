@@ -62,8 +62,36 @@ void Scene::Armor(DamageView& State,Unit Kind,const Wear& Hits,int Health,uint8 
     const auto Tint=Art::Mix(0x797972,0x21201d,Clamp(Density*1.21+Seed.Range(-.13,.13)));
     Puff(P,{.31,-.72,Seed.Range(2.1,3.2)+Density*4.8},(.43+Density*.71)*Seed.Range(.76,1.22),
         Seed.Range(1.65,2.41)+Density*1.3,Tint);
-    if (Wreck || Severity>.67 || Engine)
-        Puff(P+Vec{0,0,.06},{0.,-.25,1.5},Wreck?(SplitRear?.73:.99):Seed.Range(.21,.44),.48,0xff6812,true);
+    if (Wreck) WreckFire(P,SplitRear?.74:1.);
+    else if (Severity>.67 || Engine)
+        Puff(P+Vec{0,0,.06},{0.,-.25,1.5},Seed.Range(.21,.44),.48,0xff6812,true);
+}
+
+// Keep the low engine fire distinct from the brighter, faster vent jets.
+void Scene::WreckFire(Vec P,double Size)
+{
+    const double Flame=Size*(.56+.09*std::sin(13.7*CrewTime)+.07*std::cos(23.6*CrewTime));
+    Puff(P+Vec{0.,0.,.08},{.12,-.08,1.28},Flame,.49,0xff6413,true,false,0.,1.,.7);
+    const Vec Offset{.16*std::sin(9.*CrewTime),.3*std::cos(16.*CrewTime),.15};
+    Puff(P+Offset*Size,Offset+Vec{.12,.1,2.19},Flame*.61,.59,0xe44309,true,false,0.,1.65,.58);
+}
+
+void Scene::Vent(Art::Cookoff& Fire,Unit Kind,const FTransform& Hull,const FTransform& Top)
+{
+    if (!Fire.Active()) return;
+    const auto Port=[](const FTransform& Frame,Vec P,Vec Axis)
+    {
+        return Art::Cookoff::Vent{Metres(Frame.TransformPosition(Cm(P))),
+            Art::Unit(Metres(Frame.TransformVector(Cm(Axis))))};
+    };
+    const auto Roof=Port(Top,Art::Cookoff::Roof(Kind),{-.075,.124,1.});
+    const auto& Spec=Stats(Kind);
+    // A torn Sherman vents directly through the open magazine bay. With
+    // intact upper plates the smaller jets escape along the turret ring.
+    const auto Seam=Kind==Unit::Sherman && StrikeFinish.Torn() ?
+        Port(Hull,StrikeFinish.InQuarter({1.38,-.82,1.48}),StrikeFinish.InQuarter({.25,-.68,.81})) :
+        Port(Top,{-.31,-.33*Spec.width,.048},{-.41,-1.,.42});
+    Fire.Place(Roof,Seam);
 }
 
 void Scene::InsideFire(const Chassis& Hull,double Dt)
@@ -90,19 +118,8 @@ void Scene::Opposition(const Field& Land, const Battle& War, const Sherman& Tank
     ShowWreck(!War.health,Art::BlastArmor::From(War.wear,!War.health,Tank.gun.bearing));
     if (BurntOut && !BrokenSide && StrikeFinish.Bent()) BrokenSide=StrikeFinish.Side();
     Armor(Damage[0],Unit::Sherman,War.wear,War.health,War.damage,Hull,Top,Dt);
-    if (Afterblast>0. && (Afterblast-=Dt)<=0.)
-    {
-        const Vec Deck=H.Point({-1.63,0.,1.79});
-        Light->SetWorldLocation(Cm(Deck));
-        FlashTime=.204;
-        Scatter(Deck,H.yaw+Pi,Burst::Armor,true);
-        for (int I=0; I<18; ++I)
-        {
-            const Vec Rise=Direction(Seed.Range(-Pi,Pi),Seed.Range(.76,1.54))*Seed.Range(3.,8.6);
-            Puff(Deck,Rise,Seed.Range(1.1,2.76),Seed.Range(.23,.68),I%2?0xff7517:0xffdc4d,true);
-            Puff(Deck,Rise*.64,Seed.Range(1.35,2.6),Seed.Range(1.3,3.16),0x272521);
-        }
-    }
+    Fires[0].Advance(BurntOut,Dt);
+    Vent(Fires[0],Unit::Sherman,Hull,Top);
     // The hinged door is mounted on the turret. Look through the glass
     // without drawing the observer's own face or visor in front of the lens.
     const FTransform Ring=Transform({{RingX,0,TurretBase},Tank.gun.bearing});
@@ -111,7 +128,8 @@ void Scene::Opposition(const Field& Land, const Battle& War, const Sherman& Tank
     const double Front=Raid?Raid->lids[0].lift:PatrolLift;
     const double Rear=Raid?Raid->lids[1].lift:0.;
     CrewLids[0]->UpdateInstanceTransform(0,Transform({{1.646,-.563-.337,1.797},0.,0.,-Smooth(0.,1.,Front)*2.13}),false,true,true);
-    CrewLids[1]->UpdateInstanceTransform(0,Transform({{-.034,-.477-.324,.973},0.,0.,-Smooth(0.,1.,Rear)*2.04})*Ring,false,true,true);
+    const double GunnerAngle=std::max(Smooth(0.,1.,Rear)*2.04,Fires[0].Hatch());
+    CrewLids[1]->UpdateInstanceTransform(0,Transform({{-.034,-.477-.324,.973},0.,0.,-GunnerAngle})*Ring,false,true,true);
     // The driver's separate lid is lost with the front-left roof plate.
     CrewLids[0]->SetVisibility(!(StrikeFinish.Torn() && StrikeFinish.Front() && StrikeFinish.Side()<0));
     CrewLids[1]->SetVisibility(true);
@@ -254,6 +272,10 @@ void Scene::Opposition(const Field& Land, const Battle& War, const Sherman& Tank
             for (auto* Component:D.Pieces) if (Component) Component->DestroyComponent();
             D=Defender{};
         }
+        auto& Fire=Fires[Id+1];
+        if (Id<War.count && E.Tank())
+            Fire.Advance(!E.Up(),Visible?Dt:Art::Cookoff::Duration);
+        else if (Fire.age>=0. || Fire.primed) Fire={};
         if (!Visible)
         {
             if (D.Visible)
@@ -283,7 +305,8 @@ void Scene::Opposition(const Field& Land, const Battle& War, const Sherman& Tank
                 +Vec{0.,0.,FieldGun(E.kind) ? .83 : Spec.bodyHeight+.21};
             Puff(P,{.22,.46,Seed.Range(4.8,7.4)},Seed.Range(1.2,1.82),Seed.Range(2.6,4.8),
                 Seed.Unit()>.5?0x252522:0x403934);
-            Puff(P+Vec{Seed.Range(-.21,.21),Seed.Range(-.21,.21),.092},{.09,.17,Seed.Range(1.4,3.3)},
+            if (E.Tank()) WreckFire(P,1.23);
+            else Puff(P+Vec{Seed.Range(-.21,.21),Seed.Range(-.21,.21),.092},{.09,.17,Seed.Range(1.4,3.3)},
                 Seed.Range(.86,1.46),Seed.Range(.35,.72),Seed.Unit()>.4?0xff6412:0xffb028,true);
         }
         if (std::abs(E.drive)>1.4 && E.Tank() && Seed.Unit()<Dt*6.)
@@ -312,15 +335,33 @@ void Scene::Opposition(const Field& Land, const Battle& War, const Sherman& Tank
         {
             const auto Base=Burning ? Art::Layer::BurntHull : Art::Layer::Hull;
             const auto Head=Burning ? Art::Layer::BurntTurret : Art::Layer::Turret;
-            Armor(Damage[Id+1],E.kind,E.wear,E.hp,E.damage,Transform(D.Rig[int(Base)].front()),
-                Transform(D.Rig[int(Head)].front()),Dt);
+            const auto RootPose=Transform(D.Rig[int(Base)].front());
+            const auto TurretPose=Transform(D.Rig[int(Head)].front());
+            Armor(Damage[Id+1],E.kind,E.wear,E.hp,E.damage,RootPose,TurretPose,Dt);
+            if (E.Tank())
+            {
+                Vent(Fire,E.kind,RootPose,TurretPose);
+                auto* CoverPlate=D.Pieces[int(Art::Layer::BurntLid)];
+                if (!Burning)
+                {
+                    if (CoverPlate->IsVisible()) CoverPlate->SetVisibility(false);
+                }
+                else if (Changed || Fire.Hatch()!=Art::Cookoff::HatchAt(Fire.previous))
+                {
+                    const auto HingePoint=Art::Cookoff::Roof(E.kind)+Vec{0.,-.3,.016};
+                    const auto Plate=Transform({HingePoint,0.,0.,-Fire.Hatch()})*TurretPose;
+                    if (!CoverPlate->GetInstanceCount()) CoverPlate->AddInstance(Plate);
+                    else CoverPlate->UpdateInstanceTransform(0,Plate,false,true,true);
+                    CoverPlate->SetVisibility(true);
+                }
+            }
         }
         if (!Changed) continue;
         TArray<FTransform,TInlineAllocator<212>> Poses;
         for (int I=0; I<Art::EnemyParts; ++I)
         {
             auto* Component=D.Pieces[I];
-            if (!Component) continue;
+            if (!Component || I==int(Art::Layer::BurntLid)) continue;
             if (!BaseChanged && (I==int(Art::Layer::Disc) || I==int(Art::Layer::Hull) || I==int(Art::Layer::Link))) continue;
             Poses.Reset();
             for (const auto& Item : D.Rig[I]) Poses.Add(Transform(Item));

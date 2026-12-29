@@ -1,4 +1,5 @@
 #include "Art/Opposition.h"
+#include "Art/Cookoff.h"
 
 namespace Patrol::Art
 {
@@ -130,7 +131,7 @@ static Mesh Vehicle(Model type)
     return m;
 }
 
-static Mesh Cupola(Model type)
+static Mesh Cupola(Model type,bool wreck)
 {
     const auto& spec=Stats(type);
     const bool tiger=type==Model::Tiger, cat=type==Model::Panther, small=type==Model::Luchs;
@@ -166,9 +167,14 @@ static Mesh Cupola(Model type)
         }
     }
     m.Tube(mantlet+Vec{.15,.37,.08},mantlet+Vec{.575,.37,.08},.036,Carbon,9);
-    const Vec hatch{-.54,-w*.36,h};
+    const Vec hatch=Cookoff::Roof(type)-Vec{0.,0.,.194};
     m.Tube(hatch,hatch+Vec{0.,0.,.196},.313,Tint(paint,.89),20,.306);
-    m.Tube(hatch+Vec{0.,0.,.189},hatch+Vec{0.,0.,.26},.306,paint,20,.284);
+    if (wreck)
+    {
+        m.Tube(hatch+Vec{0.,0.,.196},hatch+Vec{0.,0.,.20},.263,0x0c0906,20);
+        m.Tube(hatch+Vec{-.11,-.3,.21},hatch+Vec{.11,-.3,.21},.031,Carbon,10);
+    }
+    else m.Tube(hatch+Vec{0.,0.,.189},hatch+Vec{0.,0.,.26},.306,paint,20,.284);
     for (int j=0;j<8;++j)
     {
         const double a=j*Pi*.25;
@@ -354,14 +360,26 @@ Mesh EnemyShape(Model kind, Layer piece)
         return kind==Model::Rocket || (kind==Model::Gun88 && piece!=Layer::Commander) ? InfantryPart(piece) : Mesh{};
     if (kind==Model::Rocket) return {};
     const bool gun=FieldGun(kind);
+    if (piece==Layer::BurntLid)
+    {
+        Mesh lid;
+        if (!gun)
+        {
+            lid.Tube({0.,.3,-.021},{0.,.3,.05},.306,0x372c20,20,.284);
+            lid.Tube({0.,.3,-.036},{0.,.3,-.019},.232,0x171512,20);
+            lid.Beam({-.088,.41,-.06},{.088,.41,-.06},.031,.037,0x493b2e);
+        }
+        return lid;
+    }
     const auto part=[&](bool body) {
         if (kind==Model::Pak38) return LightCarriage(!body);
-        return body ? (gun ? Carriage() : Vehicle(kind)) : (gun ? Shield() : Cupola(kind));
+        return body ? (gun ? Carriage() : Vehicle(kind)) : (gun ? Shield() : Cupola(kind,piece==Layer::BurntTurret));
     };
-    if (piece==Layer::BurntHull || piece==Layer::BurntTurret)
+    if (piece==Layer::BurntBarrel && gun) return {};
+    if (piece==Layer::BurntHull || piece==Layer::BurntTurret || piece==Layer::BurntBarrel)
     {
         const bool body=piece==Layer::BurntHull;
-        Mesh remnant=part(body);
+        Mesh remnant=piece==Layer::BurntBarrel?Cannon(kind):part(body);
         for (auto& v : remnant.vertices)
         {
             const double patch=.5+.24*std::sin(v.x*8.3+v.y*4.4)+.18*std::cos(v.z*7.5-v.x*5.12);
