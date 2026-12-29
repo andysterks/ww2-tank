@@ -66,6 +66,7 @@ void FPatrolRuntime::PracticeEvents()
     if (SpectatingSquad()) FollowSquad();
     for (const Event& What:Tank.events) ProcessEvent(What);
     Tank.events.clear();
+    RecordFrame();
     if (OnFoot() && (Change || Previous!=Soldier().gun))
     {
         const auto& Body=Soldier();

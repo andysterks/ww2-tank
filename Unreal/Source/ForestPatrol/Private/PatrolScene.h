@@ -82,6 +82,9 @@ public:
     explicit Scene(APatrolTank& InOwner) : Owner(InOwner) {}
     void Start(const Field& Land, const Sherman& Tank);
     void Reset(const Field& Land);
+    void EnterReplay(const Field& Stage);
+    void LeaveReplay(const Field& Land);
+    void FrameSubject(Vec Focus);
     void Update(const Field& Land, const Sherman& Tank, Vec Camera, bool Overhead, double Delta);
     void Opposition(const Field& Land, const Battle& War, const Sherman& Tank, bool ObserverView, double Dt,
         int Operator=-1,int Gun=-1,const Ambush::State* Raid=nullptr);
@@ -134,6 +137,25 @@ private:
     UProceduralMeshComponent* SoilStains = nullptr;
     UProceduralMeshComponent* HatchStains = nullptr;
     Art::Spatter Blood;
+    // Retain the end of the live round while the same renderer plays a cut.
+    // Only dynamic state is parked. Terrain and character assets stay shared.
+    struct Aftermath
+    {
+        Vec Focus;
+        bool Cut=true;
+        TArray<Art::Fallen> People;
+        int Slots[MaxEnemies][2]{};
+        int Hatch=0,Style=0;
+        double Collapse=-1.,Age=0.,HatchDirection=0.;
+        bool Stained=false;
+        Art::Spatter Blood;
+        TArray<Plume> Smoke;
+        TArray<Fragment> Pieces;
+        TArray<FTransform> Tracks,CraterMarks,BulletMarks;
+        Random Seed{};
+    };
+    TUniquePtr<Aftermath> Live;
+    double HatchDirection=0.;
     UProceduralMeshComponent* Equipment[int(Ambush::Kit::Glasses)]{};
     UProceduralMeshComponent* Sleeves=nullptr;
     UProceduralMeshComponent* Bulkhead=nullptr;

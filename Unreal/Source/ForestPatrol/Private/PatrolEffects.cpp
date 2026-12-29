@@ -220,7 +220,8 @@ void Scene::OnEvent(const Field& Land, const Sherman& Tank, const Battle& War, c
             FallStyle=What.amount;
             const bool Blast=FallStyle==RocketStrike;
             Blood.Spray(What.point,What.direction,Blast,509u,Tank.hull.Forward()*Tank.hull.speed);
-            DrawMesh(HatchStains,Art::HatchSpatter(What.direction-Tank.hull.yaw-Tank.gun.bearing,Blast));
+            HatchDirection=What.direction-Tank.hull.yaw-Tank.gun.bearing;
+            DrawMesh(HatchStains,Art::HatchSpatter(HatchDirection,Blast));
             if (FallStyle==RocketStrike)
             {
                 Casualty Loss;

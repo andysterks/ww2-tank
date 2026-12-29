@@ -194,6 +194,9 @@ bool FPatrolRuntime::AmbushStudy()
 
 bool FPatrolRuntime::AmbushCheck(APlayerController& PC)
 {
+#if WITH_EDITOR
+    if (TestRole==TEXT("Replay")) return ReplayCheck(PC);
+#endif
     if (Studying()) return TestRole==TEXT("Figures") ? FigureCheck() : AmbushStudy();
     if (TestRole==TEXT("Modes") || (AdminBuild && TestRole==TEXT("Practice"))) return PracticeCheck(PC);
     if (TestRole==TEXT("Squad") || TestRole==TEXT("Roles")) return SquadCheck(PC);
@@ -280,6 +283,7 @@ bool FPatrolRuntime::AmbushCheck(APlayerController& PC)
         Expect(Host==(Index==1) && Raid.result==Ambush::Result::NoCrew,TEXT("defenders win after last crew loss, host migrates"));
         Expect(WatchingFinish(),TEXT("victory stays on the last battlefield view"));
         Capture(TEXT("Ambush-Win.png"));
+        TestFlags=0;
         StepTo(5);
         return true;
     }
@@ -288,11 +292,21 @@ bool FPatrolRuntime::AmbushCheck(APlayerController& PC)
         if (Page==EPanel::Lobby)
         {
             Expect(!Raid.active && Player().Alive() && Player().Defender() && !Raid.Ready(),TEXT("host can reopen a lobby after the round"));
+            Expect(TestFlags==1 && !Replay.Available() && !Playback,TEXT("network replay cleared when the lobby reopens"));
             return Done(true,TEXT("lobby recovered"));
         }
-        if (WatchingFinish() && Now-TestStamp>.8) TestKey(PC,EKeys::M,true);
+        if (Replay.Playing() && !TestFlags && Replay.Progress()>.06)
+        {
+            TestFlags=1;
+            Expect(Raid.Finished() && Raid.result==Ambush::Result::NoCrew,TEXT("network result stays locked during replay"));
+            Capture(TEXT("Ambush-Replay.png"));
+        }
+        // The host skips while other viewers are playing. Everyone must
+        // receive the new lobby, including clients still watching the clip.
+        if (!TestFlags && Now-TestStamp>12.) return Done(false,TEXT("no online replay"));
+        if (Host && TestFlags && WatchingFinish() && Now-TestStamp>3.4) TestKey(PC,EKeys::M,true);
         if (!WatchingFinish() && PC.IsInputKeyDown(EKeys::M)) TestKey(PC,EKeys::M,false);
-        if (Host && Now-TestStamp>1.4 && DeathTime>=DebriefDelay) { Activate(PC,0); TestStamp=Now; }
+        if (Host && Now-TestStamp>4.4 && DeathTime>=DebriefDelay) { Activate(PC,0); TestStamp=Now; }
         return true;
     }
     if (Page!=EPanel::Game || Mode==EPatrolView::Overhead || Paused || Out())

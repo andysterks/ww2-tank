@@ -1,6 +1,7 @@
 #pragma once
 
 #include "PatrolAudio.h"
+#include "Art/FinalReplay.h"
 #include "PatrolAim.h"
 #include "PatrolScene.h"
 #include "Simulation/Practice.h"
@@ -36,6 +37,11 @@ struct FPatrolRuntime
     void TraceSight();
     void Notice(const FString& Text, float Duration = 2.f);
     void ProcessEvent(const Patrol::Event& Event);
+    void RecordFrame();
+    void BeginReplay();
+    void EndReplay();
+    bool ReplayInput(APlayerController& PC);
+    bool ShowReplay(double Dt);
     void Open(EPanel Page);
     void Play(Patrol::Mission Choice);
     void GoHome(APlayerController& PC);
@@ -52,6 +58,9 @@ struct FPatrolRuntime
     void AmbushVisuals(double Dt);
     bool AmbushCheck(APlayerController& PC);
     bool AmbushStudy();
+#if WITH_EDITOR
+    bool ReplayCheck(APlayerController& PC);
+#endif
     bool FigureCheck();
     void StartPractice(bool Repeat=false,bool NextRole=false,bool WithSquad=false,int Station=-1);
     void PracticeEvents();
@@ -63,7 +72,13 @@ struct FPatrolRuntime
     void AftermathInput(APlayerController& PC,double Dt);
     bool PracticeCheck(APlayerController& PC);
     bool SquadCheck(APlayerController& PC);
-    bool Studying() const { return AmbushChecking && (TestRole==TEXT("Study") || TestRole==TEXT("Figures")); }
+    bool Studying() const
+    {
+#if WITH_EDITOR
+        if (AmbushChecking && TestRole==TEXT("Replay")) return true;
+#endif
+        return AmbushChecking && (TestRole==TEXT("Study") || TestRole==TEXT("Figures"));
+    }
     const Patrol::Ambush::Player& Player() const { return Raid.people[Slot]; }
     const Patrol::Ambush::Foot& Soldier() const { return Raid.feet[Player().Man()]; }
     bool OnFoot() const { return Ambushing && Player().OnFoot(); }
@@ -117,7 +132,11 @@ struct FPatrolRuntime
         return Page==EPanel::Game && Ambushing && Raid.Finished() &&
             !MovingSeat() && DeathTime<DebriefDelay;
     }
-    bool WantsMouse() const { return Paused || Page!=EPanel::Game || (War.Finished() && !WatchingFinish()); }
+    bool WantsMouse() const
+    {
+        return Paused || Page!=EPanel::Game ||
+            (War.Finished() && !WatchingFinish() && !Replay.Playing() && !Replay.Pending());
+    }
     bool CrewCheck(APlayerController& PC);
 
     EPanel Page=EPanel::Home;
@@ -174,6 +193,16 @@ struct FPatrolRuntime
     Patrol::Field Land;
     Patrol::Sherman Tank;
     Patrol::Art::CraterLanding Landing;
+    Patrol::Art::FinalReplay Replay;
+    struct FPlayback
+    {
+        Patrol::Field Stage;
+        Patrol::Art::FinalReplay::Picture Frame;
+        Patrol::Sherman Vehicle;
+        Patrol::Art::CraterLanding Landing;
+        FMinimalViewInfo Before;
+    };
+    TUniquePtr<FPlayback> Playback;
     TUniquePtr<Patrol::Ambush::Practice> Drill;
     TUniquePtr<Patrol::Ambush::Squad> Bots;
     int FollowMan=-1, FollowSlot=-1, LossIndex=-1;

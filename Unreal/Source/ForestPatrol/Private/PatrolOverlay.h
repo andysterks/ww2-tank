@@ -79,6 +79,7 @@ struct FOverlay
     void Front() const;
     void Buttons() const;
     void Result() const;
+    void ReplayStrip() const;
     void MissionHUD() const;
     void HullStatus(double Left,double Top) const;
     void TraverseDial() const;

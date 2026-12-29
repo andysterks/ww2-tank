@@ -1,11 +1,12 @@
 param(
-    [ValidateSet("Editor", "Assets", "Play", "Package", "Test", "Check", "Verify", "Preview", "AmbushPreview", "StationPreview", "BattleCheck", "CrewCheck", "HostedCheck", "AmbushCheck", "SquadCheck", "RoleCheck", "FigureCheck", "Zip")]
+    [ValidateSet("Editor", "Assets", "Play", "Package", "Test", "Check", "Verify", "Preview", "AmbushPreview", "StationPreview", "BattleCheck", "CrewCheck", "HostedCheck", "AmbushCheck", "SquadCheck", "RoleCheck", "FigureCheck", "ReplayCheck", "Zip")]
     [string] $Task = "Editor",
     [string] $EngineRoot = $env:UE_59_ROOT,
     [string] $Python = "python",
     [string] $Archive = (Join-Path $PSScriptRoot "Builds\Phase4"),
     [switch] $Admin,
-    [switch] $UHD
+    [switch] $UHD,
+    [switch] $ReplayFilm
 )
 $ErrorActionPreference = "Stop"
 $Project = Join-Path $PSScriptRoot "ForestPatrol.uproject"
@@ -188,6 +189,42 @@ if ($Task -eq "Assets" -or ($CharacterAssets | Where-Object {
         if (-not (Test-Path -LiteralPath (Join-Path $CharacterFolder $Name))) { throw "Missing character asset $Name." }
     }
 }
+if ($Task -eq "ReplayCheck") {
+    # Exercise the regular clock, input, HUD and renderer, using isolated
+    # editor profiles. These fixtures are excluded from the public build.
+    $Scenes = @("Rocket", "Sherman", "Stuka", "Runner", "Rifle", "Patrol")
+    $Options = if ($ReplayFilm) { @("-ReplayFilm","-DeterministicAudio","-FPS=30") } else { @("-nosound","-FPS=60") }
+    for ($i=0; $i -lt $Scenes.Count; ++$i) {
+        $Profile = Join-Path $PSScriptRoot "Saved\ReplayCheck\$($Scenes[$i])"
+        [void][IO.Directory]::CreateDirectory($Profile)
+        $Report = Join-Path $Profile "Saved\PatrolAmbushCheck.txt"
+        $Started = [DateTime]::UtcNow
+        $Arguments = '"{0}" -game -PatrolAmbushCheck=Replay -ReplayCase={1} -MULTIHOME=127.0.0.1 -UserDir="{2}" -RenderOffscreen -d3d11 -unattended -nop4 -nosplash -windowed -ResX=1440 -ResY=810 -ForceRes -NoVSync -corelimit=4 -UseFixedTimeStep {3} -abslog="{2}\Capture.log"' -f $Project,$i,$Profile,($Options -join ' ')
+        $Game = Start-Process -FilePath "$Bin\UnrealEditor-Cmd.exe" -ArgumentList $Arguments -WindowStyle Hidden -PassThru
+        if (-not $Game.WaitForExit(240000)) {
+            Stop-Process -InputObject $Game -ErrorAction SilentlyContinue
+            throw "Replay check timed out. Inspect $Profile."
+        }
+        if ($Game.ExitCode -ne 0) { throw "Replay capture exited with code $($Game.ExitCode). Inspect $Profile." }
+        if (-not (Test-Path -LiteralPath $Report) -or (Get-Item -LiteralPath $Report).LastWriteTimeUtc -lt $Started -or
+            -not (Select-String -LiteralPath $Report -Pattern "^PatrolAmbushCheck PASS Replay case $i " -Quiet)) {
+            throw "Replay check failed. Inspect $Profile."
+        }
+        if ($ReplayFilm) {
+            $Track = Get-Item -LiteralPath "$Profile\Saved\BouncedWavFiles\Replay.wav"
+            $Frames = Get-ChildItem -LiteralPath "$Profile\Saved\Screenshots\WindowsEditor\Replay" -Filter "Frame-*.png" |
+                Where-Object { $_.LastWriteTimeUtc -ge $Started }
+            $Summary = Get-Content -LiteralPath $Report -First 1
+            if ($Track.LastWriteTimeUtc -lt $Started -or $Track.Length -lt 100000 -or
+                $Summary -notmatch "playback (\d+) frames" -or $Frames.Count -ne [int]$Matches[1]) {
+                throw "Missing replay audio or frames in $Profile."
+            }
+        }
+        Get-Content -LiteralPath $Report -First 1
+    }
+    return
+}
+
 if ($Task -eq "Check") {
     $Report = Join-Path $PSScriptRoot "Saved\Logs\ForestPatrolCheck.log"
     & "$Bin\UnrealEditor-Cmd.exe" $Project -game -PatrolCheck -RenderOffscreen -d3d11 -unattended -nop4 -nosplash -windowed -ResX=1440 -ResY=900 -ForceRes -NoVSync -corelimit=6 "-abslog=$Report"

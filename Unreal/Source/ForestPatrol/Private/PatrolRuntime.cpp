@@ -91,6 +91,8 @@ void FPatrolRuntime::Start()
 
 void FPatrolRuntime::Reset()
 {
+    Replay.Reset();
+    Playback.Reset();
     Roam={};
     Landing={};
     Pressure=PreviousStress=Flinch=0.;
@@ -521,6 +523,9 @@ void FPatrolRuntime::SelectTarget(Vec Point)
 
 void FPatrolRuntime::ProcessEvent(const Event& Event)
 {
+    if (Replay.Playing()) return;
+    if (Page==EPanel::Game && (Mission==Mission::Ambush || Mission==Mission::Patrol) &&
+        (!Ambushing || (Raid.active && !Raid.ready))) Replay.Record(Event);
     if (Event.type!=EventType::Destroyed || Event.index<0 || Event.index>=War.count ||
         War.units[Event.index].kind!=Unit::Rocket) Scenery.OnEvent(Land,Tank,War,Event);
     if (SilentCasualty()) return;
@@ -808,6 +813,10 @@ void FPatrolRuntime::Frame(APlayerController& PC, float Seconds)
     if (W>0 && H>0) { Width=W; Height=H; }
     double Dt = Clamp(Seconds,0.,.1);
     if (AmbushChecking && (Studying() || TestRole==TEXT("Practice") || TestRole==TEXT("Squad") || TestRole==TEXT("Roles"))) Dt=1./60.;
+#if WITH_EDITOR
+    // The deterministic mixer renders a 30 Hz offline timeline.
+    if (AmbushChecking && TestRole==TEXT("Replay") && FParse::Param(FCommandLine::Get(),TEXT("DeterministicAudio"))) Dt=1./30.;
+#endif
     if (Checking)
     {
         if (!CheckDrive(PC)) return;
@@ -848,6 +857,7 @@ void FPatrolRuntime::Frame(APlayerController& PC, float Seconds)
         StartPractice(!PC.WasInputKeyJustPressed(EKeys::F6));
     else if (Bots && Raid.Briefing() && !Paused && PC.WasInputKeyJustPressed(EKeys::Enter))
         Bots->SkipBriefing();
+    else if (ReplayInput(PC)) {}
     else if (WatchingFinish())
     {
         // The round has already stopped on the server. Give each surviving
@@ -881,6 +891,8 @@ void FPatrolRuntime::Frame(APlayerController& PC, float Seconds)
     else if (Drill) PracticeFrame(Dt);
     else if (Online) CrewFrame(Dt);
     else if (Page==EPanel::Game) Advance(Dt);
+    if (!Drill) RecordFrame();
+    if (ShowReplay(Dt)) return;
     if (Mode==EPatrolView::Commander)
     {
         if (!Ambushing && !War.commanderAlive && !DeathView()) View(EPatrolView::Gunner);

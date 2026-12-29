@@ -208,7 +208,7 @@ void Scene::Opposition(const Field& Land, const Battle& War, const Sherman& Tank
                 Elevated?Art::Fallen::Origin::Elevated:Art::Fallen::Origin::Ground,E.prone);
             UpdateFallen=true;
         }
-        const Vec Sight=Operator>=0 ? War.units[Operator].p : Tank.hull.position;
+        const Vec Sight=Live ? Live->Focus : Operator>=0 ? War.units[Operator].p : Tank.hull.position;
         const bool Visible=Id<War.count && Id!=Operator && Id!=Gun && (E.p-Sight).FlatSq()<Square(158.);
         // Drive third-person poses from the same replicated actors as the
         // local game. Clear a pooled figure when its seat or life changes.

@@ -12,6 +12,29 @@ void PatrolUI::FOverlay::CasualtyNotice() const
     Label(TEXT("KILLED IN ACTION"),X,H-130,16,Color(.97f,.93f,.83f,Fade),true,true);
 }
 
+void PatrolUI::FOverlay::ReplayStrip() const
+{
+    const auto& Film=Sim.Replay;
+    if (Film.Pending())
+    {
+        Rect(W-269,22.,244.,35.,Ink);
+        Label(TEXT("SPACE   SKIP REPLAY"),W-147.,40.,13.,Pale,true,true);
+        return;
+    }
+    const double At=Film.Progress();
+    const double Fade=1.-Patrol::Smooth(.0,.047,At)*Patrol::Smooth(1.,.959,At);
+    if (Fade>.001) Rect(0.,0.,W,H,Color(.004f,.009f,.008f,float(.79*Fade)));
+    Rect(0,0,W,46,Color(.004f,.009f,.008f,.86f));
+    Rect(0,H-31,W,31,Color(.004f,.009f,.008f,.87f));
+    Rect(0,H-31,W,2,Color(.22f,.225f,.17f,.86f));
+    Rect(0,H-31,W*At,2,Gold);
+    Rect(27,15,3,16,Gold);
+    Label(TEXT("REPLAY"),43,23,16,Ivory);
+    Label(TEXT("0.75x"),144,23,14,Gold,false,true);
+    Label(Sim.Ambushing?TEXT("SPACE  SKIP    /    M  RESULTS"):TEXT("SPACE  SKIP"),
+        W-(Sim.Ambushing?220.:98.),23,14,Pale,true,true);
+}
+
 void APatrolHUD::DrawHUD()
 {
     Super::DrawHUD();
@@ -22,7 +45,10 @@ void APatrolHUD::DrawHUD()
     const float S = Patrol::Layout::Scale(Canvas->SizeX,Canvas->SizeY);
     const PatrolUI::FOverlay UI{*this,*Canvas,*PC,Sim,DisplayFont,DataFont,S,Canvas->SizeX/S,Canvas->SizeY/S};
     if (Sim.Page!=EPanel::Game) { UI.Front(); return; }
+    if (Sim.Replay.Playing()) { UI.ReplayStrip(); return; }
+    if (Sim.Replay.Pending()) UI.ReplayStrip();
     if (Sim.Ambushing) { UI.AmbushHUD(); return; }
+    if (Sim.Replay.Pending()) return;
     if (Sim.DeathView())
     {
         if (Sim.War.Finished() && Sim.DeathTime>.48) UI.Result();

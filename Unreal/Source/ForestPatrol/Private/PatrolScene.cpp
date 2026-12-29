@@ -211,8 +211,67 @@ bool Scene::HasStains(bool Hatch) const
     return (Hatch?HatchStains:SoilStains)->GetNumSections()>0;
 }
 
+void Scene::EnterReplay(const Field& Stage)
+{
+    auto Saved=MakeUnique<Aftermath>();
+    Saved->People=MoveTemp(FallenCrew);
+    FMemory::Memcpy(Saved->Slots,FallenSlots,sizeof(FallenSlots));
+    Saved->Hatch=HatchFall;
+    Saved->Style=FallStyle;
+    Saved->Age=CrewTime;
+    Saved->Collapse=Collapse;
+    Saved->Blood=MoveTemp(Blood);
+    Saved->Smoke=MoveTemp(Clouds);
+    Saved->Pieces=MoveTemp(Flecks);
+    Saved->Seed=Seed;
+    Saved->Stained=HasStains(true);
+    Saved->HatchDirection=HatchDirection;
+    const auto Save=[](const UInstancedStaticMeshComponent* Part,TArray<FTransform>& Poses)
+    {
+        Poses.SetNum(Part->GetInstanceCount());
+        for (int I=0;I<Poses.Num();++I) Part->GetInstanceTransform(I,Poses[I]);
+    };
+    Save(Marks,Saved->Tracks);
+    Save(Craters,Saved->CraterMarks);
+    Save(Holes,Saved->BulletMarks);
+    Reset(Stage);
+    Live=MoveTemp(Saved);
+}
+
+void Scene::FrameSubject(Vec Focus)
+{
+    if (!Live) return;
+    Live->Cut|=(Live->Focus-Focus).FlatSq()>Square(5.);
+    Live->Focus=Focus;
+}
+
+void Scene::LeaveReplay(const Field& Land)
+{
+    if (!Live) return;
+    auto Saved=MoveTemp(Live);
+    Reset(Land);
+    FallenCrew=MoveTemp(Saved->People);
+    FMemory::Memcpy(FallenSlots,Saved->Slots,sizeof(FallenSlots));
+    HatchFall=Saved->Hatch;
+    FallStyle=Saved->Style;
+    CrewTime=Saved->Age;
+    Collapse=Saved->Collapse;
+    Blood=MoveTemp(Saved->Blood);
+    Clouds=MoveTemp(Saved->Smoke);
+    Flecks=MoveTemp(Saved->Pieces);
+    Seed=Saved->Seed;
+    LastEyeLoss=-2; // Rebuild settled bodies, including the local death view.
+    HatchDirection=Saved->HatchDirection;
+    if (Saved->Stained) DrawMesh(HatchStains,Art::HatchSpatter(HatchDirection,FallStyle==RocketStrike));
+    DrawMesh(SoilStains,Blood.Ground());
+    if (Saved->Tracks.Num()) Marks->AddInstances(Saved->Tracks,false,false,false);
+    if (Saved->CraterMarks.Num()) Craters->AddInstances(Saved->CraterMarks,false,false,false);
+    if (Saved->BulletMarks.Num()) Holes->AddInstances(Saved->BulletMarks,false,false,false);
+}
+
 void Scene::Reset(const Field& Land)
 {
+    Live.Reset();
     for (int32 I=0; I<Objects.Num(); ++I)
     {
         auto& Item = Objects[I];
@@ -278,16 +337,24 @@ void Scene::Reset(const Field& Land)
 void Scene::Uncover(const Field& Land, Vec Position, Vec Camera, bool Overhead, double Delta)
 {
     TArray<int32> Next;
+    if (Live)
+    {
+        Position=Live->Focus;
+        if (Live->Cut) Delta=1.;
+        Live->Cut=false;
+    }
     if (Overhead)
     {
         const Vec Ray = Camera - Position;
         Land.Nearby(Position,std::sqrt(Ray.FlatSq())+7.,[&](int Id, const Prop& Obj) {
-            if (!Obj.Tree() && Obj.kind != Kind::Cottage && Obj.kind != Kind::Post) return;
+            const bool NearLens=Live && (Obj.kind==Kind::Bush || Obj.kind==Kind::Rock || Obj.kind==Kind::Logs);
+            if (!Obj.Tree() && Obj.kind != Kind::Cottage && Obj.kind != Kind::Post && !NearLens) return;
             const Vec V = Obj.base - Position;
             const double T = Clamp((V.x*Ray.x+V.y*Ray.y)/std::max(.001,Ray.FlatSq()));
             const double Radius = Obj.kind == Kind::Cottage ? 6. : Obj.kind == Kind::Post ? .74 :
                 Obj.kind==Kind::Sapling ? 1.48 : Obj.kind==Kind::Spruce ? 3.6 : 4.;
-            const double Width = Radius*Obj.scale + 1.68*(1.-T) + 1.21*Smooth(.52,1.,T);
+            const double Width = NearLens?Obj.radius+.24:Radius*Obj.scale + 1.68*(1.-T) + 1.21*Smooth(.52,1.,T);
+            if (NearLens && (T<.08 || Position.z+T*Ray.z>Obj.base.z+Obj.height+.27)) return;
             if ((V-Ray*T).FlatSq() > Square(Width)) return;
             if (Position.z + T*Ray.z < Obj.base.z+Obj.height+1.61)
                 Next.Add(Id);

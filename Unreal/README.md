@@ -47,6 +47,12 @@ Each Ambush player has one bandage. If you start bleeding, get to cover within 3
 
 Both sides play in first person with one life each. Every surviving crew member must reach the checkpoint, riding or on foot. Press **Y** once to get out when the tank is stopped or barely moving, even on the roof .50. The driver emerges through the front hatch. Use **O** near the open hatch to close it, or board to close it behind you. The driver and gunner carry pistols and the commander carries a Thompson. If the Sherman blows up, crew still aboard die. Survivors outside can keep going. Use **2**, **3** and **4** to board from beside the tank or change stations. Clearing a fallen crew member takes 5.4 seconds, including the change. Climbing into a vacant seat takes 1.8 seconds. Survivors have 30 seconds to walk around with **WASD** or press **M** for results. This last walk is local and the score stays locked. [Read the full infantry controls and match rules](Design/Ambush.md).
 
+## Final replay
+
+Ambush and Forest Patrol automatically replay the last few seconds at **0.75×** speed. The camera can start beside a shooter, turn to the impact, or follow the last survivor or Sherman across the checkpoint. **Space** skips the replay. **M** jumps to results. Use **P** or the **Replay** button on the results screen to see the same finish again. In Ambush, the thirty-second local walkaround timer pauses during playback.
+
+Each PC keeps a short history of the match in memory. A replay never changes the score or sends actions to the server. Starting another round or leaving the session clears it. There is no replay file to download.
+
 ## Form a co-op crew
 
 The Windows 0.8.0 and 0.9.x releases share a map. The server keeps the original 0.7.1 road available for older groups. Groups on different roads cannot join each other. Online co-op rooms always use the seven-position patrol.
@@ -139,6 +145,7 @@ python -m pip install -r Tools/requirements.txt
 .\Build.ps1 Assets
 .\Build.ps1 Play
 .\Build.ps1 Check
+.\Build.ps1 ReplayCheck
 .\Build.ps1 Package
 .\Build.ps1 Verify
 .\Build.ps1 Verify -UHD
@@ -159,6 +166,7 @@ python -m pip install -r Tools/requirements.txt
 * **Editor** builds the Unreal module. **Play** runs the game in a separate editor game window. The world is created at runtime, so the map is empty in the editor viewport before Play.
 * **Check** tests the original driving range with controller events in the rendered editor build.
 * **Package** creates a Shipping build in `Builds\Phase4\Windows`. Use `-Archive` for a different parent directory and pass the same directory to package checks and **Zip**.
+* **ReplayCheck** runs the editor through a rocket hit, a Sherman crossing, a Stuka strike, a survivor finishing on foot, a rifle shot and a final Patrol shot. It verifies replay selection, playback timing, walkaround and results controls, and round resets. Look under `Saved\ReplayCheck` for each report and captured frames. Add `-ReplayFilm` to capture every frame at 30 fps and a separate WAV of the game sound.
 * **Verify** checks the packaged range, including driving frame times. **BattleCheck** checks menus, camera controls, hatch risk, infantry casualties, tracer flight, armor damage, victory and defeat. Reports and screenshots are under `Saved\PackageCheck` and `Saved\BattleCheck`. The UHD runs use separate directories with a `4K` suffix.
 * **CrewCheck** runs separate packaged game processes on the same PC using loopback only. It checks a declined code, two-person overhead play, three independent stations, shared tank and infantry damage, hatch state, first position cleared, reset and disconnect recovery. It does not validate a particular router or internet connection. Reports and screenshots are under `Saved\CrewCheck`. Run `.\Tests\Crew.ps1 -Archive .\Builds\Phase4 -Group Trio` to check that group alone.
 * **HostedCheck** starts the standalone server and three packaged game processes. From the repository root run **npm ci**, **npm run build** and **npm run test:hosted** before this check. The build verifies and caches wasi-sdk 35 for x64 Linux or Windows. Set WASI_SDK_PATH for a local SDK. The public smoke test uses the real service and a fresh private code via **.\Tests\Hosted.ps1 -Archive .\Builds\Phase4 -Live**.

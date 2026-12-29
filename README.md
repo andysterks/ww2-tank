@@ -13,6 +13,8 @@ Forest Patrol is a Windows PC game set in the Belgian Ardennes in December 1944.
 
 Press **C** in an online lobby to copy the private code. Friends choose **Join crew** on the home screen, paste with **Ctrl + V** and press **Enter**. Use the same Windows release for everyone.
 
+Both modes replay the final moments at 75% speed. Press **Space** to skip, **M** for results, or **P** to watch again from the results screen.
+
 [Ambush tactics and controls](Unreal/Design/Ambush.md) · [Quick start](Unreal/QuickStart.txt) · [Privacy](https://tanks.sterkowitz.com/privacy) · [Report a problem](https://github.com/andysterks/ww2-tank/issues)
 
 ## Development

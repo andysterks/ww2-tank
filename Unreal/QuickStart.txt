@@ -90,7 +90,15 @@ The driver exits through the front hatch. Each hatch stays open. Press O
 within reach to close it. Allow one second. Use WASD to step off.
 From the roof or alongside the tank use 2, 3 or 4 to board.
 The driver and gunner carry pistols. The commander carries a Thompson.
+
+REPLAY
+At the end of Ambush or Forest Patrol, the camera follows the final
+moments at 75% speed. Press Space to skip, or M to go to results.
+Choose Replay or press P on the results screen to watch again.
+The replay stays on your PC until you leave or start the next round.
+
 After any Ambush, survivors can look around and walk for 30 seconds.
+Watching a replay pauses this local countdown.
 Press WASD to step away from a gun or climb out of the tank. Weapons stay
 safe. Online, others see your finishing position. M or Enter shows results.
 

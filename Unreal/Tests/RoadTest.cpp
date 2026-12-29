@@ -1596,6 +1596,7 @@ static void WreckAndSight()
 #include "SpecialistCases.h"
 #include "CasualtyCases.h"
 #include "TacticsCases.h"
+#include "ReplayCases.h"
 
 static void RangeResponse()
 {
@@ -1666,6 +1667,7 @@ static void RangeResponse()
 
 int main()
 {
+    ReplayChecks::Run();
     Ambush::Checks::All();
     Ambush::CasualtyChecks::Run();
     Ambush::TacticsChecks::Run();

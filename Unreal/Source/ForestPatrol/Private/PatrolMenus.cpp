@@ -20,12 +20,14 @@ TArray<FPatrolButton> FPatrolRuntime::Buttons() const
     };
     if (Page==EPanel::Game)
     {
-        if (Host || !Online)
-        {
-            Add(X-257,111,250,52,Host ? TEXT("Return to lobby") : TEXT("Play again"));
-            Add(X+7,111,250,52,Remote ? TEXT("Leave crew") : Host ? TEXT("End session") : TEXT("Main menu"));
-        }
-        else Add(X-125,111,250,52,TEXT("Leave crew"));
+        const bool Again=Host || !Online, Watch=Replay.Available();
+        const int Count=1+int(Again)+int(Watch);
+        const double Span=Count==3?196.:264.;
+        const double Edge=X-(Span*Count-14.)*.5;
+        if (Again) Add(Edge,111,Span-14.,52,Host ? TEXT("Return to lobby") : TEXT("Play again"));
+        Add(Edge+int(Again)*Span,111,Span-14.,52,Online && (!Host || Remote) ? TEXT("Leave crew") :
+            Host ? TEXT("End session") : TEXT("Main menu"));
+        if (Watch) Add(Edge+(Count-1)*Span,111,Span-14.,52,TEXT("P    Replay"));
     }
     else if (Page==EPanel::Home)
     {
@@ -182,7 +184,8 @@ void FPatrolRuntime::Activate(APlayerController& PC, int32 Which)
             break;
         case EPanel::Game:
             if (DeathTime<.48) return;
-            if (Which!=0 || (Online && !Host)) GoHome(PC);
+            if (Replay.Available() && Which==(Host || !Online ? 2 : 1)) BeginReplay();
+            else if (Which!=0 || (Online && !Host)) GoHome(PC);
             else if (Drill) StartPractice(true);
             else if (Host) Submit(Action::Lobby);
             else Reset();

@@ -20,8 +20,9 @@ void FOverlay::AmbushResult() const
     Label(Win?TEXT("VICTORY"):TEXT("DEFEAT"),X,Y-103,37,Win?Ivory:Red,true);
     Label(Explanation,X,Y-47,17,Ivory,true);
     const int Elapsed=S.ticks/100;
-    Label(FString::Printf(TEXT("%d:%02d ELAPSED      %d CREW ALIVE      %d DEFENDERS ALIVE"),
-        Elapsed/60,Elapsed%60,S.Count(false,true),S.Count(true,true)),X,Y+8,12,Pale,true,true);
+    const int Defenders=S.Count(true,true);
+    Label(FString::Printf(TEXT("%d:%02d ELAPSED      %d CREW ALIVE      %d DEFENDER%s ALIVE"),
+        Elapsed/60,Elapsed%60,S.Count(false,true),Defenders,Defenders==1?TEXT(""):TEXT("S")),X,Y+8,12,Pale,true,true);
     Label(Sim.Drill?TEXT("F5   Repeat this position      F6   New layout"):
         Sim.Host?TEXT("Return to the lobby to change sides or play again."):
         TEXT("Stay here to rejoin the lobby with your host."),X,Y+68,14,Gold,true);
