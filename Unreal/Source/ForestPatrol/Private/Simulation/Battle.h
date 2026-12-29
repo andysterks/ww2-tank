@@ -66,6 +66,11 @@ struct Scar
     Vec p;
     ScarType type = ScarType::Breach;
     bool turret = false;
+
+    // A high hull scorch also bends the guard. Its position is kept at
+    // centimetre precision in the same history as the other plate hits.
+    static constexpr double UpperPlate=1.46;
+    bool BucklesGuard() const { return !turret && type==ScarType::Scorch && p.z>=UpperPlate-.005; }
 };
 struct Wear
 {

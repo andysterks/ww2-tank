@@ -1,8 +1,92 @@
 #include "PatrolRuntime.h"
 
 #if WITH_EDITOR
+#include "AudioMixerBlueprintLibrary.h"
+#include "GameFramework/PlayerController.h"
+#include "GameFramework/HUD.h"
+#include "Misc/CommandLine.h"
+#include "Misc/Parse.h"
+
 using namespace Patrol;
 using namespace Patrol::Ambush;
+
+// Editor-only inspection of the actual strike, suspension, armor and hatches.
+// Use the same moving camera in each case to compare the resulting silhouettes.
+bool FPatrolRuntime::BlastCheck(APlayerController& PC)
+{
+    const auto* Cmd=FCommandLine::Get();
+    int Case=0;
+    FParse::Value(Cmd,TEXT("StrikeCase="),Case);
+    const bool Film=FParse::Param(Cmd,TEXT("ReplayFilm"));
+    const bool Audio=FParse::Param(Cmd,TEXT("DeterministicAudio"));
+    const int Hz=Audio?30:60;
+    const int Frame=(TestTicks++-Hz)*60/Hz;
+    const bool OverDeck=Case<4 || Case==5;
+    const bool Fatal=Case<4 || Case==6;
+    const int Panel=Case<4?Case:0;
+    const Art::BlastArmor Quarter{Panel};
+    constexpr double Road=62.;
+    if (Frame==-60)
+    {
+        if (auto* Overlay=PC.GetHUD()) Overlay->bShowHUD=false;
+        StartPractice(false,false,true,-3);
+        Bots=MakeUnique<Ambush::Squad>(Drill->match);
+        Bots->Start(8,-3);
+        Bots->SkipBriefing();
+        Slot=Bots->human;
+        Mode=EPatrolView::Overhead;
+        HideUI=true;
+        auto& S=Drill->match.state;
+        Tank.Place(Lane(Road),RouteHeading(Road));
+        Tank.gun.bearing=Case==1?1.8:Case==2?-1.58:Case==3?.9*Pi:0.;
+        War.health=Fatal?30:MaxHealth;
+        S.ticks=DiveTicks-105;
+        const Vec Local=Quarter.InQuarter({1.28,OverDeck?-.84:-2.4,0.});
+        S.air={Land.Ground(Tank.hull.Point(Local)),0,Tank.hull.yaw};
+        PracticeEvents();
+    }
+    if (Frame==0 && Film && Audio) UAudioMixerBlueprintLibrary::StartRecordingOutput(&PC,10.f);
+    auto& Game=Drill->match;
+    const int Tick=DiveTicks-105+FMath::Max(Frame,0)*100/60;
+    while (Game.state.ticks<Tick && !Game.state.Finished())
+    {
+        Game.Advance();
+        PracticeEvents();
+    }
+    if (Game.state.Finished()) Replay.Dismiss();
+    Camera(1./Hz);
+    const auto Base=Lane(Road);
+    const Vec F=Direction(RouteHeading(Road))*(Quarter.Front()?1.:-1.),R=Direction(RouteHeading(Road)).Right()*(-Quarter.Side());
+    const double T=Smooth(40.,322.,double(Frame));
+    Vec Eye=Base+F*(9.68-2.95*T)+R*(-9.71+1.86*T)+Vec{0,0,2.88+1.51*T};
+    Vec Target=Base+F*.49-R*.22+Vec{0,0,.43+.59*(1.-T)};
+    double Fov=57.-T;
+    if (Frame>=324)
+    {
+        const double D=Smooth(286.,502.,double(Frame));
+        Target=Tank.hull.Point(Quarter.InQuarter({1.29,-.76,1.72}));
+        Eye=Target+F*(3.21-1.65*D)+R*(-4.0+.107*D)+Vec{0.,0.,2.61+.265*D};
+        Fov=46.;
+    }
+    Lens.Location=Patrol::View::Cm(Eye);
+    Lens.Rotation=Patrol::View::Axis(Target-Eye).Rotation();
+    Lens.FOV=Lens.DesiredFOV=float(Fov);
+    if (Frame==40) Expect(Scenery.ShowsBlast({}),TEXT("Intact before detonation"));
+    if (Frame==182 || Frame==442)
+    {
+        const auto Hit=Art::BlastArmor::From(War.wear,!War.health,Tank.gun.bearing);
+        Expect(Land.crater.active && (!War.health)==Fatal && Hit.panel==Panel,TEXT("Correct side and health"));
+        Expect(Hit.Torn()==(Fatal && OverDeck) && Scenery.ShowsBlast(Hit),TEXT("Correct plates, hatch and fire"));
+    }
+    if (Frame>=0 && Frame<486 && Frame%2==0 && (Film || Frame==40 || Frame==72 ||
+        Frame==98 || Frame==226 || Frame==296 || Frame==334 || Frame==466))
+        Capture(*FString::Printf(TEXT("Replay/Frame-%04d.png"),Frame/2));
+    if (Frame==486 && Film && Audio)
+        UAudioMixerBlueprintLibrary::StopRecordingOutput(&PC,EAudioRecordingExportType::WavFile,TEXT("Replay"),TEXT(""));
+    if (Frame<492) return true;
+    TestReport(true,FString::Printf(TEXT("Stuka armor %d, health %d"),Case,War.health));
+    return false;
+}
 
 // Observe a normal match, with the human engineer idle. Only the camera and
 // time step are controlled here. All movement, targeting and fire are AI.

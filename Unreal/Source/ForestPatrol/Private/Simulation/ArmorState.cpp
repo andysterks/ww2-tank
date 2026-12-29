@@ -8,14 +8,22 @@ void Wear::Record(Vec p, ScarType type, bool turret)
     p={cm(p.x),cm(p.y),cm(p.z)};
     if (count==Capacity)
     {
-        // Track deformation uses the most recent track strike. Keep that
-        // side even after the plate has accumulated several newer holes.
-        int track=-1;
-        if (type!=ScarType::Track) for (int i=0;i<count;++i)
-            if (spots[i].type==ScarType::Track) track=i;
-        int oldest=track==0 ? 1 : 0;
+        // Keep the most recent track and guard deformations even when
+        // newer hits replace the old paint marks and holes.
+        int track=-1, guard=-1;
         for (int i=0;i<count;++i)
-            if (i!=track && spots[i].type!=ScarType::Breach) { oldest=i; break; }
+        {
+            if (type!=ScarType::Track && spots[i].type==ScarType::Track) track=i;
+            if (spots[i].BucklesGuard()) guard=i;
+        }
+        static_assert(Capacity>2);
+        int oldest=-1;
+        for (int i=0;i<count;++i)
+        {
+            if (i==track || i==guard) continue;
+            if (oldest<0) oldest=i;
+            if (spots[i].type!=ScarType::Breach) { oldest=i; break; }
+        }
         for (int i=oldest+1;i<count;++i) spots[i-1]=spots[i];
         --count;
     }

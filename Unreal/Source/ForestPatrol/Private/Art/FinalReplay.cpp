@@ -1,4 +1,5 @@
 #include "Art/FinalReplay.h"
+#include "Art/BlastArmor.h"
 #include <limits>
 
 namespace Patrol::Art
@@ -140,7 +141,17 @@ void FinalReplay::Direct()
     {
         const auto& hit=impact->event;
         moment.impact=impact->time;
-        if (hit.amount==int(Burst::AirBomb)) { moment.strike=true; stop=last.time+2.18; return; }
+        if (hit.amount==int(Burst::AirBomb))
+        {
+            moment.strike=true;
+            // A direct kill throws up several seconds of dust. Trade some
+            // of the approach for a readable view of the exposed interior.
+            const bool torn=moment.subject==ShermanId &&
+                BlastArmor::From(battle.wear,!battle.health,last.gun.bearing).Torn();
+            if (torn) start=std::max(start,last.time-2.18);
+            stop=last.time+(torn?5.05:2.18);
+            return;
+        }
         if (hit.amount==int(Burst::Mine)) return;
         if (hit.index==ShermanId || ValidActor(battle,hit.index))
         {
@@ -398,6 +409,23 @@ FinalReplay::Viewpoint FinalReplay::Camera(const Picture& picture,const Field& f
             Direction(finish.battle.units[moment.subject].aim);
         return lens(p+front*2.65-front.Right()*(3.54-.89*glide)+up*(1.12+.44*landing),
             p-up*(.54*landing),54.);
+    }
+    if (moment.strike && moment.subject==ShermanId)
+    {
+        const auto hit=BlastArmor::From(finish.battle.wear,!finish.battle.health,finish.gun.bearing);
+        if (hit.Torn())
+        {
+            // Approach from the torn side. Leave the crater in frame while
+            // the hull falls, then close in as the dust lifts.
+            const double reveal=Smooth(moment.impact+1.08,stop-.42,position);
+            const Vec front=along*(hit.Front()?1.:-1.);
+            const Vec side=along.Right()*hit.Side();
+            const Vec gap=hull.Point(hit.InQuarter({1.29,-.76,1.67}));
+            const Vec focus=Blend(tankCenter,gap,.89*reveal);
+            const Vec offset=front*(7.1-4.76*reveal-1.06*glide)+side*(9.5-5.43*reveal)
+                +up*(4.36+1.6*glide-2.55*reveal);
+            return lens(focus+offset,focus,56.-8.*reveal);
+        }
     }
     const auto* actor=subject?&war.units[moment.subject]:nullptr;
     const Vec p=actor?Midpoint(*actor):tankCenter;

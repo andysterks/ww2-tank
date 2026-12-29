@@ -54,12 +54,30 @@ void Scene::Armor(DamageView& State,Unit Kind,const Wear& Hits,int Health,uint8 
     if (State.Drift>0.) return;
     const double Density=Engine ? .86 : std::max(.27,Severity);
     State.Drift=Seed.Range(.113,.167)/(Density+.35);
-    const Vec P=Metres(Hull.TransformPosition(Cm({-.343*Spec.length,-.58,Spec.bodyHeight+.081})));
+    // A rear strike has torn away part of the engine deck. Vent the
+    // large plume through the remaining grille, clear of the open bay.
+    const bool SplitRear=ShermanHull && Wreck && StrikeFinish.Torn() && !StrikeFinish.Front();
+    const double VentY=SplitRear ? -.64*StrikeFinish.Side() : -.58;
+    const Vec P=Metres(Hull.TransformPosition(Cm({-.343*Spec.length,VentY,Spec.bodyHeight+.081})));
     const auto Tint=Art::Mix(0x797972,0x21201d,Clamp(Density*1.21+Seed.Range(-.13,.13)));
     Puff(P,{.31,-.72,Seed.Range(2.1,3.2)+Density*4.8},(.43+Density*.71)*Seed.Range(.76,1.22),
         Seed.Range(1.65,2.41)+Density*1.3,Tint);
     if (Wreck || Severity>.67 || Engine)
-        Puff(P+Vec{0,0,.06},{0.,-.25,1.5},Wreck?.99:Seed.Range(.21,.44),.48,0xff6812,true);
+        Puff(P+Vec{0,0,.06},{0.,-.25,1.5},Wreck?(SplitRear?.73:.99):Seed.Range(.21,.44),.48,0xff6812,true);
+}
+
+void Scene::InsideFire(const Chassis& Hull,double Dt)
+{
+    const auto Point=[&](Vec P){ return Hull.Point(StrikeFinish.InQuarter(P)); };
+    Firelight->SetWorldLocation(Cm(Point({1.481,-.862,1.396})));
+    Firelight->SetIntensity(float(188.+std::sin(CrewTime*14.2)*29.+std::sin(CrewTime*32.8)*21.));
+    EmberTime-=Dt;
+    if (EmberTime>0.) return;
+    EmberTime=.095;
+    const Vec Ember=Point({1.43+.236*std::sin(9.*CrewTime),-.935,1.22+.055*std::sin(18.*CrewTime)});
+    Puff(Ember,{.025,-.01,.298},.146,.395,0xff5714,true);
+    Puff(Ember+Hull.Local(StrikeFinish.InQuarter({-.26,0.,.011})),{-.019,-.1,.471},.063,.44,0xff9318,true);
+    if (Seed.Unit()<.34) Puff(Ember+Vec{0,0,.16},{-.52,-.17,1.19},.249,1.025,0x35312c);
 }
 
 void Scene::Opposition(const Field& Land, const Battle& War, const Sherman& Tank, bool ObserverView, double Dt,
@@ -69,9 +87,8 @@ void Scene::Opposition(const Field& Land, const Battle& War, const Sherman& Tank
     const FTransform Hull=Transform({H.position,H.yaw,H.pitch.value,H.roll.value});
     const FTransform Top=Transform({{RingX,0,TurretBase},Tank.gun.bearing})*Hull;
     BrokenSide=(War.damage&TrackFault) ? War.wear.TrackSide() : 0;
-    ShowWreck(!War.health);
-    if (BurntOut && !BrokenSide && Land.crater.active && (Land.crater.center-H.position).FlatSq()<Square(3.6))
-        BrokenSide=(Land.crater.center-H.position).Dot(H.Right())>0.?1:-1;
+    ShowWreck(!War.health,Art::BlastArmor::From(War.wear,!War.health,Tank.gun.bearing));
+    if (BurntOut && !BrokenSide && StrikeFinish.Bent()) BrokenSide=StrikeFinish.Side();
     Armor(Damage[0],Unit::Sherman,War.wear,War.health,War.damage,Hull,Top,Dt);
     if (Afterblast>0. && (Afterblast-=Dt)<=0.)
     {
@@ -95,7 +112,9 @@ void Scene::Opposition(const Field& Land, const Battle& War, const Sherman& Tank
     const double Rear=Raid?Raid->lids[1].lift:0.;
     CrewLids[0]->UpdateInstanceTransform(0,Transform({{1.646,-.563-.337,1.797},0.,0.,-Smooth(0.,1.,Front)*2.13}),false,true,true);
     CrewLids[1]->UpdateInstanceTransform(0,Transform({{-.034,-.477-.324,.973},0.,0.,-Smooth(0.,1.,Rear)*2.04})*Ring,false,true,true);
-    for (auto* DoorPanel:CrewLids) DoorPanel->SetVisibility(true);
+    // The driver's separate lid is lost with the front-left roof plate.
+    CrewLids[0]->SetVisibility(!(StrikeFinish.Torn() && StrikeFinish.Front() && StrikeFinish.Side()<0));
+    CrewLids[1]->SetVisibility(true);
     const double Lift=Raid?std::max(Raid->lids[2].lift,War.hatch):War.hatch;
     const double Swing=Smooth(0.,1.,Lift)*3.018;
     const FTransform Hinge=Transform({{-.331,.749,CupolaHinge},0.,0.,Swing})*Ring;
@@ -103,6 +122,7 @@ void Scene::Opposition(const Field& Land, const Battle& War, const Sherman& Tank
     Lid->UpdateInstanceTransform(0,Hinge,false,true,true);
     Lid->SetVisibility(!ObserverView || War.Outside());
     CrewTime+=Dt;
+    if (StrikeFinish.Torn()) InsideFire(H,Dt);
     const double Amount=War.mg.Raised();
     const double Traverse=Tank.gun.bearing+Amount*Wrap(War.mg.bearing-Tank.gun.bearing);
     const double Pitch=Amount*War.mg.elevation;

@@ -815,7 +815,8 @@ void FPatrolRuntime::Frame(APlayerController& PC, float Seconds)
     if (AmbushChecking && (Studying() || TestRole==TEXT("Practice") || TestRole==TEXT("Squad") || TestRole==TEXT("Roles"))) Dt=1./60.;
 #if WITH_EDITOR
     // The deterministic mixer renders a 30 Hz offline timeline.
-    if (AmbushChecking && TestRole==TEXT("Replay") && FParse::Param(FCommandLine::Get(),TEXT("DeterministicAudio"))) Dt=1./30.;
+    if (AmbushChecking && (TestRole==TEXT("Replay") || FParse::Param(FCommandLine::Get(),TEXT("BlastSequence"))) &&
+        FParse::Param(FCommandLine::Get(),TEXT("DeterministicAudio"))) Dt=1./30.;
 #endif
     if (Checking)
     {

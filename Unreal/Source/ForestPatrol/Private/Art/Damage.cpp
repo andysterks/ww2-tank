@@ -1,4 +1,5 @@
 #include "Art/Impact.h"
+#include "Art/BlastArmor.h"
 
 namespace Patrol::Art
 {
@@ -161,8 +162,11 @@ DamageSkin Damage(Patrol::Unit model,const Wear& wear,bool turret,bool wreck)
     bool hit=false;
     for (int j=0;j<wear.count;++j) hit|=wear.spots[j].turret==turret;
     if (!hit && !wreck) return result;
+    const auto blast=player ? BlastArmor::From(wear,wreck,0.) : BlastArmor{};
+    if (blast.Torn()) return result; // No overlay spanning the missing steel.
     Mesh surface=player ? MakePart(turret?Part::Turret:Part::Body) :
         EnemyShape(model,turret ? Layer::Turret : Layer::Hull);
+    if (blast.Bent() && !turret) BuckleGuard(surface,blast.panel);
     if (wreck && player)
     {
         // The running gear and plates already use the burnt meshes.
@@ -199,7 +203,7 @@ DamageSkin Damage(Patrol::Unit model,const Wear& wear,bool turret,bool wreck)
         double best=1.e6;
         Burn b{};
         b.type=s.type;
-        b.reach=s.type==ScarType::Breach ? .84 : s.type==ScarType::Scorch ? (player?.94:.66) : .5;
+        b.reach=s.type==ScarType::Breach ? .84 : s.type==ScarType::Scorch ? (blast.Bent()?1.43:player?.94:.66) : .5;
         // The gameplay collision volume is coarser than the armor. Find
         // the nearest outward-facing triangle before scorching its neighbors.
         for (size_t j=0;j<surface.indices.size();j+=3)

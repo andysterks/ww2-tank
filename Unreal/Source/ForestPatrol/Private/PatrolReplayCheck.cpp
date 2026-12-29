@@ -143,6 +143,20 @@ bool FPatrolRuntime::ReplayCheck(APlayerController& PC)
         TestStamp=Raid.ticks;
         TestStep=TestFlags=0;
     }
+    // Test the displayed meshes and fire, not just the replay's state.
+    if (Dive && T>2)
+    {
+        const auto Hit=Art::BlastArmor::From(War.wear,true,Tank.gun.bearing);
+        if (T==5) Expect(Hit.Torn() && Scenery.ShowsBlast(Hit),TEXT("Live strike ruptures the deck"));
+        if (Replay.Playing() && TestFlags==4)
+            Expect(Scenery.ShowsBlast({}),TEXT("Rewind removes the hole and its light"));
+        if (Replay.Playing() && Replay.Progress()>.91 && Replay.Progress()<.93)
+            Expect(Scenery.ShowsBlast(Hit),TEXT("Impact restores the same torn plates"));
+        if (TestStep>1 && T-TestStep==23)
+            Expect(Scenery.ShowsBlast(Hit),TEXT("Skipping the replay restores the wreck"));
+        if (TestStep>1 && T-TestStep==29)
+            Expect(Scenery.ShowsBlast({}),TEXT("Restart restores the intact tank"));
+    }
     const bool CaptureFilm=FParse::Param(FCommandLine::Get(),TEXT("ReplayFilm"));
     const bool OfflineAudio=FParse::Param(FCommandLine::Get(),TEXT("DeterministicAudio"));
     const bool Audio=CaptureFilm && OfflineAudio;

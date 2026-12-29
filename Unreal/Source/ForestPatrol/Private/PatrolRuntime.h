@@ -256,6 +256,7 @@ struct FPatrolRuntime
     int32 PreviewFrame = -31;
     bool RecordPreview(APlayerController& PC);
     bool CasualtyCheck();
+    bool BlastCheck(APlayerController& PC);
     bool RocketCheck();
     bool InterceptCheck();
 #endif

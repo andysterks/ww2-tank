@@ -1,4 +1,5 @@
 #include "PatrolScene.h"
+#include "Components/PointLightComponent.h"
 #include "PatrolMode.h"
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
@@ -98,12 +99,69 @@ UInstancedStaticMeshComponent* Scene::Fitting(Art::Mesh Shape,Art::Part Part)
     return Item;
 }
 
-void Scene::ShowWreck(bool Wreck)
+void Scene::CacheArmor(const Art::Mesh& Shape,Art::Part Part)
 {
-    if (Wreck==BurntOut) return;
-    for (const auto& Pair:Finishes) Pair.Panel->SetStaticMesh(Wreck?Pair.Burnt:Pair.Paint);
-    BurntOut=Wreck;
+    const auto Store=[&](const Art::Mesh& Model)
+    {
+        auto* Asset=BuildShape(Model,Art::SurfaceType::Paint);
+        Owner.Resources.Add(Asset);
+        return Asset;
+    };
+    const bool Body=Part==Art::Part::Body;
+    auto Burnt=Shape;
+    Art::BurnFinish(Burnt,Part);
+    for (int I=0;I<(Body?Art::BlastArmor::Quarters:Art::BlastArmor::Sectors);++I)
+    {
+        auto Rupture=Burnt;
+        Art::TearCasting(Rupture,Part,I);
+        if (Body)
+        {
+            TornHull[I]=Store(Rupture);
+            auto Dent=Shape;
+            Art::BuckleGuard(Dent,I);
+            Buckled[I]=Store(Dent);
+            Art::BurnFinish(Dent,Part);
+            BurntGuards[I]=Store(Dent);
+        }
+        else TornTurret[I]=Store(Rupture);
+    }
 }
+
+void Scene::ShowWreck(bool Wreck,Art::BlastArmor Hit)
+{
+    if (Wreck==BurntOut && StrikeFinish==Hit) return;
+    for (const auto& Pair:Finishes)
+    {
+        auto* Shape=Wreck?Pair.Burnt:Pair.Paint;
+        if (Hit.Bent() && Pair.Panel==Parts[int(Art::Part::Body)])
+        {
+            if (Hit.Torn()) Shape=TornHull[Hit.panel];
+            else Shape=Wreck?BurntGuards[Hit.panel]:Buckled[Hit.panel];
+        }
+        if (Hit.Torn() && Pair.Panel==Parts[int(Art::Part::Turret)]) Shape=TornTurret[Hit.crown];
+        if (Pair.Panel->GetStaticMesh()!=Shape) Pair.Panel->SetStaticMesh(Shape);
+    }
+    BurntOut=Wreck;
+    StrikeFinish=Hit;
+    EmberTime=0.;
+    if (!Hit.Torn()) Firelight->SetIntensity(0.f);
+}
+
+#if WITH_EDITOR
+bool Scene::ShowsBlast(Art::BlastArmor Expected) const
+{
+    if (Expected!=StrikeFinish || (Firelight->Intensity>0.f)!=Expected.Torn()) return false;
+    const UStaticMesh* Hull=Parts[int(Art::Part::Body)]->GetStaticMesh();
+    const UStaticMesh* Top=Parts[int(Art::Part::Turret)]->GetStaticMesh();
+    if (Expected.Torn())
+        return Hull==TornHull[Expected.panel] && Top==TornTurret[Expected.crown] &&
+            CrewLids[0]->IsVisible()==(Expected.panel!=0);
+    if (Expected.Bent()) return Hull==(BurntOut?BurntGuards[Expected.panel]:Buckled[Expected.panel]);
+    const auto& Body=Finishes[int(Art::Part::Body)];
+    const auto& Tower=Finishes[int(Art::Part::Turret)];
+    return Hull==(BurntOut?Body.Burnt:Body.Paint) && Top==(BurntOut?Tower.Burnt:Tower.Paint);
+}
+#endif
 
 UProceduralMeshComponent* Scene::Procedural(Art::SurfaceType Material, bool Cast)
 {

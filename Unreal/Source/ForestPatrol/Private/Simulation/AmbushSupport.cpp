@@ -78,8 +78,16 @@ void Match::StepDive()
             // Record the blast on the nearest plate instead of always
             // marking the side. The turret turns independently of the hull.
             const bool end=std::abs(q.x)>1.65 && std::abs(q.x)>1.85*std::abs(q.y);
-            const Vec plate=end ? Vec{std::copysign(2.68,q.x),Clamp(q.y,-1.05,1.05),1.06} :
+            Vec plate=end ? Vec{std::copysign(2.68,q.x),Clamp(q.y,-1.05,1.05),1.06} :
                 Vec{Clamp(q.x,-2.21,2.21),side*1.28,1.22};
+            if (d<3.8) plate.z=Scar::UpperPlate;
+            // Intersect the vertical drop with the deck before the tank
+            // settles into the crater. Record the fatal impact here, so
+            // a later kill cannot turn an earlier scorch into a rupture.
+            const Vec up=tank.hull.Inverse({0.,0.,1.});
+            const Vec deck=q+up*((DeckHeight-q.z)/std::max(.1,up.z));
+            if (!war.health && std::abs(deck.x)<=2.68 && std::abs(deck.y)<=1.28)
+                plate=deck;
             war.wear.Record(plate,ScarType::Scorch,false);
             if (d<3.8 && war.wear.count<Wear::Capacity)
             {

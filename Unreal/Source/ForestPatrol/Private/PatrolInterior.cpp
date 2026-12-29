@@ -146,7 +146,8 @@ void FPatrolRuntime::AmbushVisuals(double Dt)
     Sound.Dive(Active && !Raid.Finished()?Raid.air.SirenAge(Raid.ticks):-1.,
         !ViewingFoot() && !AtRoof());
     Scenery.Roadblock(Active?&Raid:nullptr);
-    const bool Held=Active && ViewingFoot() && (!Out() || SpectatingSquad()) &&
+    const bool ExternalShot=Studying() && HideUI && Mode==EPatrolView::Overhead;
+    const bool Held=Active && !ExternalShot && ViewingFoot() && (!Out() || SpectatingSquad()) &&
         !EyeBody().down &&
         !Raid.Finished() && !MovingSeat() && !Raid.Briefing();
     const bool Pull=Held && EyeBody().task==Ambush::Task::Climb;

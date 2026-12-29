@@ -59,6 +59,15 @@ void Scene::Sky()
     Light->SetAttenuationRadius(1280.f);
     Light->SetLightColor(FLinearColor(1.f,.436f,.083f));
     Light->RegisterComponent();
+
+    // The wreck's glow must not borrow the light used for muzzle flashes.
+    Firelight=NewObject<UPointLightComponent>(&Owner);
+    Firelight->SetMobility(EComponentMobility::Movable);
+    Firelight->SetCastShadows(false);
+    Firelight->SetIntensity(0.f);
+    Firelight->SetAttenuationRadius(107.f);
+    Firelight->SetLightColor(FLinearColor(1.f,.203f,.044f));
+    Firelight->RegisterComponent();
 }
 
 static FTransform Standing(const Prop& Obj, double Visibility = 1.)
@@ -152,7 +161,10 @@ void Scene::Start(const Field& Land, const Sherman& Tank)
     Art::Animate(Tank,Gear);
     for (int Id=0; Id<Art::PartCount; ++Id)
     {
-        Parts[Id] = Fitting(Art::MakePart(Art::Part(Id)),Art::Part(Id));
+        const auto Part=Art::Part(Id);
+        auto Shape=Art::MakePart(Part);
+        if (Part==Art::Part::Body || Part==Art::Part::Turret) CacheArmor(Shape,Part);
+        Parts[Id] = Fitting(MoveTemp(Shape),Part);
         TArray<FTransform> Poses;
         for (const Pose& Position : Gear[Id]) Poses.Add(Transform(Position));
         Parts[Id]->AddInstances(Poses,false,false,false);
@@ -386,17 +398,22 @@ void Scene::Update(const Field& Land, const Sherman& Tank, Vec Camera, bool Over
     const Chassis& H = Tank.hull;
     Owner.SetActorLocationAndRotation(Cm(H.position),FRotator(H.pitch.value/Deg,H.yaw/Deg,H.roll.value/Deg),false,nullptr,ETeleportType::TeleportPhysics);
     Art::Animate(Tank,Gear,BurntOut?1.-Damage[0].Heat:0.);
-    if (BrokenSide)
+    if (BrokenSide || StrikeFinish.Bent())
     {
-        auto& Links=Gear[int(Art::Part::Shoe)];
-        for (auto& P : Links)
-            if (P.p.y*BrokenSide>0. && P.p.x>1.3 && P.p.z>.6)
-            {
-                const double Drop=Smooth(1.3,2.54,P.p.x);
-                P.p.z-=Drop*.47;
-                P.p.y+=Drop*BrokenSide*.23;
-                P.roll=Drop*BrokenSide*.54;
-            }
+        // A running tank still has a continuous, working track. Only a
+        // wreck or an actual track fault should look like a thrown belt.
+        const int Side=BrokenSide?BrokenSide:StrikeFinish.Side();
+        const bool Rear=StrikeFinish.Bent() && !StrikeFinish.Front() && StrikeFinish.Side()==Side;
+        for (auto& P:Gear[int(Art::Part::Shoe)])
+        {
+            if (P.p.y*Side<=0. || P.p.z<=.6) continue;
+            const double X=Rear?-P.p.x:P.p.x;
+            const double Drop=BrokenSide ? Smooth(1.3,2.54,X) :
+                .14*Smooth(.58,1.42,X)*(1.-Smooth(1.5,2.38,X));
+            P.p.z-=Drop*.47;
+            P.p.y+=Drop*Side*.23;
+            P.roll=Drop*Side*.54;
+        }
     }
     TArray<FTransform,TInlineAllocator<Art::ShoeCount*2>> Poses;
     for (int Id=1; Id<Art::PartCount; ++Id)

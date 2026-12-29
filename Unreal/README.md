@@ -23,7 +23,7 @@ The default window is 1600 × 900. **Alt + Enter** switches fullscreen. The rend
 | **5** Engineer | Three mines. Equip with **3**, crouch and hold left click. Recover a nearby mine with **X**. |
 | **6** Scout | MP 40 and binoculars. Press **B** to use the binoculars and click to share a sighting for six seconds. During the race hold **G** for 1.15 seconds to call the squad's single Stuka strike at the original target. Release early to cancel. |
 
-The bomb hits 22 seconds after you start holding **G**. Both teams see the countdown once you confirm. The siren sounds for the last 5.5 seconds. The bomb leaves a crater that slows the Sherman. A direct hit cannot destroy a fresh tank. If the strike finishes off a damaged Sherman, watch the tracks settle into the crater. A hit under one track tips the hull toward that side. A disabled computer crew listens for footsteps, looks for threats and holds back after a repair casualty. The last survivor of a disabled tank tries to finish on foot.
+The bomb hits 22 seconds after you start holding **G**. Both teams see the countdown once you confirm. The siren sounds for the last 5.5 seconds. The bomb leaves a crater that slows the Sherman. A direct hit cannot destroy a fresh tank. A close blast scorches the armor and bends the mudguard on the side it hits. A direct hit that destroys the Sherman tears open the hull and turret. Watch the tracks settle into the crater. A hit under one track tips the hull toward that side. A disabled computer crew listens for footsteps, looks for threats and holds back after a repair casualty. The last survivor of a disabled tank tries to finish on foot.
 
 The crew's hull gauge shows remaining HP, the left and right tracks, engine power and turret traverse. It appears at the lower right in the driver and closed cupola views, and the lower left in the other crew views. Defenders cannot see the gauge. The computer crew can react to the side of a hit even after losing the spotter. It checks sight lines through the forest before firing, prioritizes visible anti-tank weapons, and reacts to an audible Stuka without knowing where the bomb will land.
 
@@ -49,7 +49,7 @@ Both sides play in first person with one life each. Every surviving crew member 
 
 ## Final replay
 
-Ambush and Forest Patrol automatically replay the last few seconds at **0.75×** speed. The camera can start beside a shooter, turn to the impact, or follow the last survivor or Sherman across the checkpoint. **Space** skips the replay. **M** jumps to results. Use **P** or the **Replay** button on the results screen to see the same finish again. In Ambush, the thirty-second local walkaround timer pauses during playback.
+Ambush and Forest Patrol automatically replay the last few seconds at **0.75×** speed. The camera can start beside a shooter, turn to the impact, or follow the last survivor or Sherman across the checkpoint. If a direct Stuka hit ends the round by destroying the tank, the camera swings toward the torn side and holds as the dust clears. **Space** skips the replay. **M** jumps to results. Use **P** or the **Replay** button on the results screen to see the same finish again. In Ambush, the thirty-second local walkaround timer pauses during playback.
 
 Each PC keeps a short history of the match in memory. A replay never changes the score or sends actions to the server. Starting another round or leaving the session clears it. There is no replay file to download.
 

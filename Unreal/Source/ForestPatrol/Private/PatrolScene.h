@@ -7,6 +7,7 @@
 #include "Art/Fallen.h"
 #include "Art/Spatter.h"
 #include "Art/Impact.h"
+#include "Art/BlastArmor.h"
 #include "Art/AmbushArt.h"
 
 class APatrolTank;
@@ -103,6 +104,9 @@ public:
     bool HasTrace() const { return Shots[0].tail>0.; }
     int GroundHits() const { return GroundCursor; }
     bool HasStains(bool Hatch) const;
+#if WITH_EDITOR
+    bool ShowsBlast(Art::BlastArmor Expected) const;
+#endif
     bool HasBeltTrace() const
     {
         for (const auto& Trace:Belt) if (Trace.Showing()) return true;
@@ -125,8 +129,17 @@ private:
         UStaticMesh* Burnt;
     };
     TArray<FinishPair> Finishes;
+    UStaticMesh* Buckled[Art::BlastArmor::Quarters]{};
+    UStaticMesh* BurntGuards[Art::BlastArmor::Quarters]{};
+    UStaticMesh* TornHull[Art::BlastArmor::Quarters]{};
+    UStaticMesh* TornTurret[Art::BlastArmor::Sectors]{};
+    Art::BlastArmor StrikeFinish;
+    UPointLightComponent* Firelight=nullptr;
+    double EmberTime=0.;
     bool BurntOut=false;
-    void ShowWreck(bool Wreck);
+    void CacheArmor(const Art::Mesh& Shape,Art::Part Part);
+    void ShowWreck(bool Wreck,Art::BlastArmor Hit={});
+    void InsideFire(const Chassis& Hull,double Dt);
     UStaticMesh* BuildShape(const Art::Mesh& Shape,Art::SurfaceType Material);
     UInstancedStaticMeshComponent* Fitting(Art::Mesh Shape,Art::Part Part);
     UProceduralMeshComponent* WireMesh = nullptr;

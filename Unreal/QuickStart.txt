@@ -48,6 +48,8 @@ away. Hold G for 1.15 seconds to commit a strike. Release early to cancel.
 The bomb hits the original spot 22 seconds after you start holding G.
 Aim ahead of a moving tank. The siren sounds for the last 5.5 seconds.
 The crater slows the Sherman. A wreck settles toward the impact point.
+A direct kill tears the deck open. Scorched tanks with bent mudguards
+can still drive. Check your hull gauge and track indicators.
 A healthy Sherman can survive a direct hit. B returns to the MP 40.
 N shows squad destinations and marks planted mines with small red rings.
 The computer engineer tries to plant one mine during setup. Look for
