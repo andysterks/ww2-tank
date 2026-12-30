@@ -119,6 +119,39 @@ void FinalReplay::Direct()
         }
         if (moment.subject>=0) break;
     }
+    // If the flying casting ended the match, the knockout can be four
+    // seconds earlier than the casualty. Follow that turret all the way
+    // down. Do not let a more recent rifle shot take over this ending.
+    if (moment.finish==Finish::Infantry && moment.subject>=0)
+    {
+        const auto& dead=battle.units[moment.subject];
+        const bool crushed=std::any_of(dead.fallen.begin(),dead.fallen.end(),[](const Casualty& f)
+        {
+            return f.cause==Fall::Crushed && f.age<.42;
+        });
+        if (crushed) for (size_t s=samples.size()-1;s>0;--s)
+        {
+            const auto& a=samples[s-1].battle;
+            const auto& b=samples[s].battle;
+            if (last.time-samples[s].time<TurretFlight::Release-.09) continue;
+            for (int i=-1;i<b.count;++i)
+            {
+                if (i<0 ? (!a.health || b.health) :
+                    (!ValidActor(a,i) || !b.units[i].Tank() || !a.units[i].Up() || b.units[i].Up())) continue;
+                if (battle.wrecks[i+1].ticks<0) continue;
+                if (!TurretFlight::Select(i<0?Patrol::Unit::Sherman:b.units[i].kind,i<0?b.wear:b.units[i].wear)) continue;
+                moment.crushed=moment.subject;
+                moment.subject=i;
+                moment.finish=Finish::Armor;
+                moment.impact=moment.fire=samples[s].time;
+                moment.point=i<0?last.hull.position+Vec{0.,0.,1.26}:Midpoint(b.units[i]);
+                moment.ejected=true;
+                start=std::max(samples.front().time,moment.impact-1.15);
+                stop=std::max(last.time+1.3,moment.impact+TurretFlight::ReplayTail);
+                return;
+            }
+        }
+    }
     if (moment.subject<0 && battle.health && last.raid.result==Ambush::Result::NoCrew)
     {
         for (auto i=events.rbegin();i!=events.rend() && i->time>=last.time-.42;++i)

@@ -23,7 +23,7 @@ bool Battle::Refit(Sherman& tank,Vec position,double& progress)
 
 void Battle::Service(const Field& world,const Sherman& tank)
 {
-    if (mission==Mission::Ambush || !Active() || Finished() || door!=0.) return;
+    if (mission==Mission::Ambush || !Active() || Finished() || door!=0. || DriverLost()) return;
     if (mechanic) { door=-DoorSeconds; repair=0.; return; }
     if (!(damage&TrackFault) || std::abs(tank.hull.speed)>.12) return;
     const int side=wear.TrackSide();

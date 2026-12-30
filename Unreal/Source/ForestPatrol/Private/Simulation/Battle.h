@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Sherman.h"
+#include <memory>
 
 namespace Patrol
 {
@@ -160,6 +161,15 @@ struct Designation
     int id = -1;
 };
 
+struct TurretPath;
+struct TurretHazard
+{
+    // An immutable path is shared cheaply by local replay samples.
+    static constexpr int Retired=-2;
+    int ticks=-1;
+    std::shared_ptr<const TurretPath> flight;
+};
+
 class Battle
 {
 public:
@@ -172,6 +182,9 @@ public:
     double elapsed = 0., sinceHit = 30., repair = 0.;
     // In regular patrols the driver can step out to the damaged track.
     // Ambush represents each crew member as an independent foot soldier.
+    std::array<TurretHazard,MaxEnemies+1> wrecks{}; // Sherman first, then Patrol opponents.
+    Casualty driverLoss;
+    bool DriverLost() const { return driverLoss.cause!=Fall::None; }
     int mechanic=0;
     double door=0.;
     Vec servicePoint;
@@ -217,6 +230,7 @@ public:
     bool Obstructed(Vec from, Vec to, double fromYaw=0., double toYaw=0.) const;
     void Prepare(Sherman& tank, Orders& input);
     void Advance(Field& world, Sherman& tank);
+    void StepWrecks(const Field& world,Sherman& tank);
     Burst Impact(const Field& world, Sherman& tank, const Contact& hit);
     Burst Incoming(Sherman& tank, const Enemy& source, Vec hit, Vec velocity);
     void RifleShot(const Field& world,Sherman& tank,int index,Vec from,Vec axis,SmallArm weapon=SmallArm::Rifle);

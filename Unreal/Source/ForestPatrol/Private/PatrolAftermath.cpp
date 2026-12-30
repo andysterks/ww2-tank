@@ -5,6 +5,41 @@
 using namespace Patrol;
 using namespace Patrol::Ambush;
 
+// The room has already signed off on the result. This last fall only
+// belongs to the player who walked under the turret after the whistle.
+// Never change the roster, replay samples or outcome in this view.
+void FPatrolRuntime::AftermathImpact()
+{
+    const auto& Fire=Scenery.Cookoffs()[0];
+    const auto& Toss=Fire.flight;
+    if (!Toss.Loose(Fire.age) || Fire.previous>=Toss.End() || Fire.age<=Fire.previous) return;
+    if (!Roam.Active && !OnFoot()) return;
+    Enemy Man=Roam.Active?Roam.Walker:War.units[Player().Man()];
+    Man.player=true;
+    const auto& Body=Roam.Active?Roam.Body:Soldier();
+    Man.prone=Body.stance==Stance::Prone || Body.down;
+    Man.intent=Body.stance==Stance::Crouch?Maneuver::Crouched:Maneuver::Hold;
+    Man.working=Body.gun>=0;
+    Man.aim=Body.yaw;
+    Vec Motion;
+    // Cover every fixed step between displayed frames, even at low FPS.
+    for (double At=std::max(Fire.previous,TurretPath::Release);At<Fire.age;At+=Step)
+    {
+        const double End=std::min(At+Step,Fire.age);
+        if (!Toss.Crushes(Unit::Sherman,End,Man,0,Motion)) continue;
+        Man.CasualtyAt(0,Toss.At(End).p,Motion,false,true);
+        auto Loss=Man.fallen[0];
+        Loss.p=Man.p;
+        Roam.Crushed=MakeUnique<Art::Fallen>();
+        Roam.Crushed->Start(Loss,137u*Player().Man()+271u,&Land,
+            Man.tanker?Art::Layer::Tanker:Art::Layer::Count,
+            Body.support!=Support::Ground?Art::Fallen::Origin::Elevated:Art::Fallen::Origin::Ground,Man.prone);
+        Roam.Active=false;
+        StartLoss();
+        return;
+    }
+}
+
 void FPatrolRuntime::AftermathInput(APlayerController& PC,double Dt)
 {
     const auto held=[&](FKey Key){ return PC.IsInputKeyDown(Key); };

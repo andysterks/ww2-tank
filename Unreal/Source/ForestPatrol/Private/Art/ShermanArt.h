@@ -15,6 +15,9 @@ struct Pose
 };
 using Rig = std::array<std::vector<Pose>, PartCount>;
 Mesh MakePart(Part part);
+Mesh TurretMesh();
+Mesh MantletMesh();
+Mesh GunMesh();
 void BurnFinish(Mesh& mesh,Part part);
 
 // The last server frame already contains the resting pose. Continue a

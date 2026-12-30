@@ -1616,6 +1616,7 @@ static void WreckAndSight()
 #include "ReplayCases.h"
 #include "BlastCases.h"
 #include "CookoffCases.h"
+#include "TurretImpactCases.h"
 #include "HandlingCases.h"
 
 static void RangeResponse()
@@ -1690,6 +1691,7 @@ int main()
     ReplayChecks::Run();
     BlastChecks::Run();
     CookoffChecks::Run();
+    TurretImpactChecks::Run();
     Ambush::Checks::All();
     Ambush::HandlingChecks::All();
     Ambush::CasualtyChecks::Run();

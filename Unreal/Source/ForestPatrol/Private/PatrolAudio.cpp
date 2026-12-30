@@ -19,7 +19,7 @@ void Soundscape::Start(APatrolTank& Owner)
         TEXT("m1919a"),TEXT("m1919b"),TEXT("m1919c"),TEXT("m1919d"),
         TEXT("m1919c"),TEXT("m1919a"),TEXT("m1919d"),TEXT("m1919b"),
         TEXT("steel1"),TEXT("steel2"),TEXT("steel3"),TEXT("steel4"),TEXT("steel5"),
-        TEXT("explosion"),TEXT("he"),TEXT("report"),TEXT("impact"),TEXT("steel2"),TEXT("cookfire")};
+        TEXT("explosion"),TEXT("he"),TEXT("report"),TEXT("impact"),TEXT("steel2"),TEXT("cookfire"),TEXT("blowoff")};
     static_assert(UE_ARRAY_COUNT(Names)==int(Cue::Count));
     for (int Id=0; Id<int(Cue::Count); ++Id)
     {
@@ -87,6 +87,12 @@ void Soundscape::Stop()
 
 void Soundscape::Arrive(const Arrival& A)
 {
+    if (A.clip==Cue::Blowoff)
+    {
+        const double Power=Clamp(A.gain);
+        DuckTime=std::max(DuckTime,.73*Power);
+        RingTime=std::max(RingTime,1.04*Power);
+    }
     auto* Clip=Clips[int(A.clip)];
     Clip->SetWorldLocation(Cm(A.at));
     Clip->SetLowPassFilterEnabled(A.cutoff>0.f);
@@ -104,6 +110,10 @@ void Soundscape::Schedule(Cue Id,Vec At,double Delay,double Gain,double Pitch,bo
     if (Delay<.012) { Arrive(Sound); return; }
     for (auto& A : arrivals)
         if (A.delay<=0.) { A=Sound; return; }
+    // A full MG burst can fill the delay line. Keep the pressure wave.
+    if (Id==Cue::Blowoff)
+        *std::min_element(std::begin(arrivals),std::end(arrivals),
+            [](const Arrival& A,const Arrival& B){return A.gain<B.gain;})=Sound;
 }
 
 bool Soundscape::Heavy(const Event& What,Vec Ear,Vec Muzzle,bool Cabin,bool Soil)
@@ -378,7 +388,12 @@ void Soundscape::Update(const Sherman& Tank, bool Inside, double Delta,bool Wrec
             const double Gain=(Inside?.61:.91)*C.power/(1.+Range*.025);
             const double Speed=Slow?.86:1.;
             if (C.time==Art::TurretFlight::Release && Fire.flight.seed)
-                Schedule(Cue::CookoffLid,At,Delay+.03,.94*Gain,Speed*.56,Inside);
+            {
+                // The pressure wave and the first rip of steel are one transient.
+                // Leave space for it instead of stacking a second HE peak on top.
+                Schedule(Cue::Blowoff,At,Delay,(Inside?1.59:2.04)/(1.+Range*.012),Slow?.92:1.,Inside);
+                continue;
+            }
             if (I==0) Schedule(Cue::CookoffLid,At,Delay,.68*Gain,Speed*.79,Inside);
             if (C.power>.72)
                 Schedule(I==0?Cue::Cookoff:Cue::CookoffBlast,At,Delay,Gain,Speed*(I==0?.91:.83),Inside);

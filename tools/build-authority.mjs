@@ -54,6 +54,12 @@ export async function buildAuthority() {
     '-Wl,--strip-all',
     '-Wl,--max-memory=8388608',
     '-I' + sim,
+    '-I' + join(sim, '..'),
+    // Use the same portable steel geometry as the desktop. Only the
+    // collision surfaces and their dependencies survive dead code removal.
+    ...['Form', 'Armor', 'Steel', 'Cookoff', 'TurretFlight'].map((file) =>
+      join(sim, '..', 'Art', file + '.cpp')
+    ),
     join(root, 'server/authority/Room.cpp'),
     ...readdirSync(sim)
       .filter((file) => file.endsWith('.cpp'))

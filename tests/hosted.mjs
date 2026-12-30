@@ -10,8 +10,9 @@ import { WebSocket } from 'ws'
 
 const version = 7
 const layout = 4036440004
-const hello = (code = '', protocol = version, forest = layout) => {
-  const packet = Buffer.alloc(6)
+const hello = (code = '', protocol = version, forest = layout, steel = false) => {
+  const packet = Buffer.alloc(steel ? 7 : 6)
+  if (steel) packet[6] = 44
   packet[0] = 1
   packet[1] = protocol
   packet.writeUInt32LE(forest, 2)
@@ -143,9 +144,9 @@ test(
         },
       }
     }
-    async function enter(code = '', forest = layout) {
+    async function enter(code = '', forest = layout, steel = false) {
       const client = await open()
-      client.send(hello(code, version, forest))
+      client.send(hello(code, version, forest, steel))
       const welcome = await client.next()
       assert.equal(welcome[0], 1)
       assert.equal(welcome[1], version)
@@ -196,6 +197,14 @@ test(
       await guest.leave()
       await store.leave()
       await modern.leave()
+    })
+    await t.test('Patrol accepts current and prior turret capabilities in either order', async () => {
+      for (const modern of [false, true]) {
+        const host = await enter('', layout, modern)
+        const guest = await enter(host.code, layout, !modern)
+        await guest.leave()
+        await host.leave()
+      }
     })
     await t.test(
       'private rooms, seat trades, role enforcement, stale inputs and leader transfer',

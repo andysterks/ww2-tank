@@ -58,7 +58,7 @@ void FPatrolRuntime::Dial(const FString& Code,bool CreateAmbush)
             Out.Byte(Channel::Hello);
             Out.Byte(Snapshot::Version);
             Out.Long(Game->Land.LayoutId());
-            Out.Byte(Channel::AmbushCapability+int(CreateAmbush));
+            Out.Byte(Channel::TurretCapability+int(CreateAmbush));
             for (const TCHAR C:Code) Out.Byte(int(C));
             Game->Remote->Send(Bytes,Out.size,true);
         }

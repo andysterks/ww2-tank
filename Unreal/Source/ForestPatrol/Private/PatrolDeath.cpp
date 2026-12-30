@@ -5,10 +5,11 @@ using namespace Patrol;
 bool FPatrolRuntime::DeathView() const
 {
     if (Ambushing) return Out() && !SpectatingSquad();
-    // A dedicated Patrol commander loses his only station. Players still
-    // responsible for driving or firing the cannon keep those controls.
-    return Online && Page==EPanel::Game && !War.commanderAlive && Watching() &&
-        (Mode==EPatrolView::Commander || Mode==EPatrolView::Overhead);
+    // A dedicated Patrol crewman stays with his fall until he chooses
+    // to watch. A solo player can still operate the surviving stations.
+    if (!Online || Page!=EPanel::Game || !Watching()) return false;
+    if (LostDriver()) return Mode==EPatrolView::Driver || Mode==EPatrolView::Overhead;
+    return !War.commanderAlive && (Mode==EPatrolView::Commander || Mode==EPatrolView::Overhead);
 }
 
 void FPatrolRuntime::StartLoss()
@@ -27,7 +28,7 @@ void FPatrolRuntime::StartLoss()
     // there must stay with the actual hull when that compartment disappears.
     if (!OnFoot() && (Mode==EPatrolView::Interior || Mode==EPatrolView::Overhead))
     {
-        const int Station=Ambushing?Player().station:2;
+        const int Station=Ambushing?Player().station:(LostDriver()?0:2);
         const Vec Origin=Station==0?H.Point({1.879,-.553,1.979}):
             Station==2?H.Point({RingX,0.,3.21}):Tank.Pivot()+Tank.Axis()*.63;
         LossStart=FTransform(Patrol::View::Axis(Station==0?H.Forward():Tank.Axis()).Rotation(),Patrol::View::Cm(Origin));
@@ -47,12 +48,14 @@ void FPatrolRuntime::FallCamera(double Dt)
     using namespace Patrol::View;
     if (!LossActive) StartLoss();
     const bool Foot=OnFoot();
-    const int Station=Ambushing?Player().station:2;
+    const int Station=Ambushing?Player().station:(LostDriver()?0:2);
     const bool Hatch=!Foot && Station==2;
+    if (LossIndex<0 && LostDriver()) LossIndex=Scenery.DriverLoss();
     if (LossIndex<0 && (Foot || (Hatch && LostTime<.55)))
         LossIndex=Scenery.LossFor(Foot?Player().Man():-1);
     Scenery.EyeLoss=LossIndex;
-    const auto* Body=Scenery.RemainsAt(LossIndex);
+    if (Roam.Crushed) Roam.Crushed->Advance(Dt,Land.crater);
+    const auto* Body=Roam.Crushed?Roam.Crushed.Get():Scenery.RemainsAt(LossIndex);
     const bool Air=Body && Body->Fragmented();
     FTransform Desired=LossStart;
     if (Body)

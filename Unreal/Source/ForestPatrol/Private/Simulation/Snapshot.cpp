@@ -1,5 +1,6 @@
 #include "Crew.h"
 #include "Ambush.h"
+#include "TurretPath.h"
 #include <bit>
 
 namespace Patrol
@@ -77,6 +78,45 @@ struct Packet
         }
     }
 
+    // Send the authority's cook-off clock while a throw is in progress.
+    // A late joiner sees the moving turret instead of an already cold wreck.
+    // Only opted-in rooms send the optional trailer. No mesh or path on wire.
+    void Throws(Battle& b)
+    {
+        if (!ok || (reading && pos==in.size()) || (!reading && !GroundTravel.turretImpacts)) return;
+        const auto enabled=[&](int i)
+        {
+            const auto& w=b.wrecks[i];
+            return w.ticks>=0 &&
+                TurretPath::Select(i?b.units[i-1].kind:Unit::Sherman,i?b.units[i-1].wear:b.wear);
+        };
+        int count=0;
+        if (!reading)
+        {
+            for (int i=0;i<=b.count;++i) if (enabled(i)) ++count;
+            if (!count) return;
+        }
+        int marker=0xd4;
+        Number(marker);
+        Number(count,1,MaxEnemies+1);
+        if (marker!=0xd4) { ok=false; return; }
+        for (int i=0; i<=b.count && count>0 && ok; ++i)
+        {
+            if (!reading && !enabled(i)) continue;
+            int index=i;
+            Number(index,0,MaxEnemies);
+            if (index<i || index>b.count ||
+                (index?(!b.units[index-1].Tank() || b.units[index-1].Up()):b.health>0))
+            {
+                ok=false;
+                return;
+            }
+            i=index;
+            Number(b.wrecks[i].ticks,0,750);
+            --count;
+        }
+        if (count) ok=false;
+    }
     void Transfer(Snapshot& s, int& slot)
     {
         int version=Snapshot::Version;
@@ -95,8 +135,17 @@ struct Packet
         if (!c.Valid() || c.seats[slot]<0) { ok=false; return; }
         Vehicle(s,c.mission);
         auto& b=s.battle;
-        Number(b.mechanic,-1,1);
-        if (b.mechanic)
+        // The extra service state is emitted only in opted-in Patrol rooms.
+        // Retain the original byte layout for all earlier builds.
+        int service=b.DriverLost()?2:b.mechanic;
+        Number(service,-1,2);
+        if (reading) b.mechanic=service==2?0:service;
+        if (service==2)
+        {
+            Fallen(b.driverLoss);
+            if (b.driverLoss.cause!=Fall::Crushed) ok=false;
+        }
+        else if (b.mechanic)
         {
             Point(b.servicePoint);
             Float(b.door,DoorSeconds+.01);
@@ -330,6 +379,7 @@ std::vector<uint8_t> Ambush::Frame::Encode(int slot) const
         copy.scene.gun={};
     }
     w.Skirmish(copy,slot);
+    w.Throws(copy.scene.battle);
     if (!w.ok || w.out.size()>Limit) return {};
     return std::move(w.out);
 }
@@ -340,6 +390,7 @@ bool Ambush::Frame::Decode(std::span<const uint8_t> bytes,int& slot)
     int who=0;
     Frame copy;
     w.Skirmish(copy,who);
+    w.Throws(copy.scene.battle);
     if (!w.ok || w.pos!=bytes.size()) return false;
     slot=who;
     *this=copy;
@@ -351,6 +402,7 @@ std::vector<uint8_t> Snapshot::Encode(int slot) const
     Wire::Packet w;
     Snapshot temp=*this;
     w.Transfer(temp,slot);
+    w.Throws(temp.battle);
     if (!w.ok || w.out.size()>1000) return {};
     return std::move(w.out);
 }
@@ -362,6 +414,7 @@ bool Snapshot::Decode(std::span<const uint8_t> bytes, int& slot)
     int who=0;
     Wire::Packet w(bytes);
     w.Transfer(state,who);
+    w.Throws(state.battle);
     if (!w.ok || w.pos!=bytes.size()) return false;
     slot=who;
     *this=state;

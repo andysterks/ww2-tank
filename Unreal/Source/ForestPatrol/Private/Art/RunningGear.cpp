@@ -140,9 +140,6 @@ static void Track(const Chassis& body, int side, std::vector<Pose>& poses)
 }
 
 Mesh BodyMesh();
-Mesh TurretMesh();
-Mesh MantletMesh();
-Mesh GunMesh();
 
 Mesh MakePart(Part part)
 {

@@ -108,9 +108,11 @@ REPLAY
 At the end of Ambush or Forest Patrol, the camera follows the final
 moments at 75% speed. Press Space to skip, or M to go to results.
 On a tank kill, watch the turret hatch open as ammunition cooks off.
-On rare knockouts the main burst blows the turret off. Watch where
-it lands before the replay starts. Smoke and a smaller engine fire
-linger on the wreck. The fire and debris cause no extra damage.
+Sometimes a much louder blast tears the turret off. Get clear of
+the falling turret and its swinging gun. Either can kill an exposed
+player on either team. Once the steel settles you can approach safely.
+A hit during the victory walk ends your walk. The result stands.
+Online, everyone needs 0.9.11 or later for lethal turret hits in play.
 Choose Replay or press P on the results screen to watch again.
 The replay stays on your PC until you leave or start the next round.
 

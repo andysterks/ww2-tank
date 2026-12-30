@@ -248,6 +248,7 @@ void Scene::EnterReplay(const Field& Stage)
     Saved->People=MoveTemp(FallenCrew);
     FMemory::Memcpy(Saved->Slots,FallenSlots,sizeof(FallenSlots));
     Saved->Hatch=HatchFall;
+    Saved->Driver=DriverFall;
     Saved->Style=FallStyle;
     Saved->Age=CrewTime;
     Saved->Collapse=Collapse;
@@ -285,6 +286,7 @@ void Scene::LeaveReplay(const Field& Land)
     FallenCrew=MoveTemp(Saved->People);
     FMemory::Memcpy(FallenSlots,Saved->Slots,sizeof(FallenSlots));
     HatchFall=Saved->Hatch;
+    DriverFall=Saved->Driver;
     FallStyle=Saved->Style;
     CrewTime=Saved->Age;
     Collapse=Saved->Collapse;
@@ -354,7 +356,7 @@ void Scene::Reset(const Field& Land)
     for (auto& Person:FallenViews) Person.Hide();
     FallenCrew.Reset();
     EyeLoss=LastEyeLoss=-1;
-    HatchFall=0;
+    HatchFall=DriverFall=0;
     CommanderWasAlive=true;
     HatchEyes=FTransform::Identity;
     for (auto& Row:FallenSlots) for (auto& Used:Row) Used=0;

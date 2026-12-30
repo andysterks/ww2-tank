@@ -11,6 +11,9 @@ enum Message : uint8_t { Hello=1, Leave, Motion, Order, Baseline, State, Effect,
 enum ErrorCode : uint8_t { Mismatch=1, Missing, Full, Capacity, Expired, Unavailable, Invalid, InProgress };
 // 38/39 (v4) and 40/41 (v5) still use the timber barriers and old gun sites.
 constexpr int AmbushCapability=42;
+// 44/45 opt into physical turret losses. A mixed room keeps the same
+// snapshot version and 42/43 reply, with cosmetic-only turrets.
+constexpr int TurretCapability=44;
 constexpr int MaxFrame=16384;
 constexpr int CodeSize=8;
 constexpr int MotionSize=36, FootMotionSize=28, OrderSize=16, EffectSize=28;

@@ -7,10 +7,10 @@ import { motionBytes, footMotionBytes } from './packets.ts'
 interface Simulation {
   memory: WebAssembly.Memory
   _initialize(): void
-  init(mode: number, seed: number, previousLayout: number): number
+  init(mode: number, seed: number, previousLayout: number, steel: number): number
   version(): number
   address(): number
-  join(): number
+  join(steel: number): number
   leave(slot: number): number
   receive(slot: number, length: number): number
   tick(steps: number): number
@@ -74,8 +74,8 @@ export function serveRooms(bytes: Uint8Array<ArrayBuffer>) {
   const port = parentPort!
   const module = new WebAssembly.Module(bytes)
   const probe = load(module)
-  const layout = probe.init(0, 1, 0) >>> 0
-  const previousLayout = load(module).init(0, 1, 1) >>> 0
+  const layout = probe.init(0, 1, 0, 0) >>> 0
+  const previousLayout = load(module).init(0, 1, 1, 0) >>> 0
   const version = probe.version()
   const rooms = new Map<string, Room>()
   const assigned = new Map<number, Room>()
@@ -131,7 +131,11 @@ export function serveRooms(bytes: Uint8Array<ArrayBuffer>) {
     if (extended && data[6] === 33) return reject(id, mismatch)
     // 38/39 and 40/41 retain their original road, gun sites and combat.
     // 42/43 use the open bend and the new shared pool of PaK sites.
-    const capability = extended ? data[6] : 0
+    const requestedCapability = extended ? data[6] : 0
+    // New clients use the same road and packet layout. A room with an
+    // older participant must never apply damage from invisible steel.
+    const steel = requestedCapability === 44 || requestedCapability === 45
+    const capability = steel ? requestedCapability - 2 : requestedCapability
     const create = capability === 39 || capability === 41 || capability === 43
     if (extended && ![32, 38, 40, 42].includes(capability) && !(create && data.length === 7))
       return reject(id, invalid)
@@ -148,7 +152,8 @@ export function serveRooms(bytes: Uint8Array<ArrayBuffer>) {
       if (found.layout !== requested) return reject(id, mismatch)
       if (found.ambush && capability + 1 !== found.ambush) return reject(id, mismatch)
       room = found
-      const slot = room.sim.join()
+      const slot = room.sim.join(Number(steel))
+      if (slot === -3) return reject(id, mismatch)
       if (slot === -2) return reject(id, underway)
       if (slot < 0) return reject(id, full)
       room.slots[slot] = id
@@ -162,7 +167,8 @@ export function serveRooms(bytes: Uint8Array<ArrayBuffer>) {
       const roomLayout = sim.init(
         ambush === 43 ? 3 : ambush === 41 ? 2 : ambush === 39 ? 1 : 0,
         randomBytes(4).readUInt32LE(),
-        Number(requested === previousLayout)
+        Number(requested === previousLayout),
+        Number(steel)
       )
       if (roomLayout >>> 0 !== requested) return reject(id, unavailable)
       room = {

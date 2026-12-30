@@ -153,7 +153,7 @@ if ($Task -eq "Editor") { return }
 $RequiredAssets = @('M_Solid','M_Suppression','S_crash','S_ring','S_pull','S_step1','S_step2','S_step3',
     'S_bolt','S_report','S_vault','S_mp40','S_siren','S_m2a','S_m2b','S_he','S_dirt1','S_dirt2','S_dirt3',
     'S_m1919a','S_m1919b','S_m1919c','S_m1919d',
-    'S_steel1','S_steel2','S_steel3','S_steel4','S_steel5','S_cookfire','T_Cupola','T_Periscopic')
+    'S_steel1','S_steel2','S_steel3','S_steel4','S_steel5','S_cookfire','S_blowoff','T_Cupola','T_Periscopic')
 if ($Task -eq "Assets" -or ($RequiredAssets | Where-Object {
     -not (Test-Path -LiteralPath "$PSScriptRoot\Content\Patrol\$_.uasset")
 })) {
@@ -207,15 +207,17 @@ if ($Task -eq "Assets" -or ($CharacterAssets | Where-Object {
 if ($Task -eq "ReplayCheck") {
     # Exercise the regular clock, input, HUD and renderer, using isolated
     # editor profiles. These fixtures are excluded from the public build.
-    $Scenes = @("Rocket", "Sherman", "Stuka", "Runner", "Rifle", "Patrol", "ShermanLoss", "PanzerLoss")
+    $Scenes = @("Rocket", "Sherman", "Stuka", "Runner", "Rifle", "Patrol", "ShermanLoss", "PanzerLoss", "TurretCrush", "WalkUnder")
     $Options = if ($ReplayFilm) { @("-ReplayFilm","-DeterministicAudio","-FPS=30") } else { @("-nosound","-FPS=60") }
     for ($i=0; $i -lt $Scenes.Count; ++$i) {
         $Case = switch ($Scenes[$i]) {
             "ShermanLoss" { 2 }
             "PanzerLoss" { 5 }
+            "TurretCrush" { 6 }
+            "WalkUnder" { 7 }
             default { $i }
         }
-        $Branch = if ($Scenes[$i].EndsWith("Loss")) { "-ThrowTurret" }
+        $Branch = if ($Scenes[$i].EndsWith("Loss") -or $Case -in 6,7) { "-ThrowTurret" }
                   elseif ($Case -in 2,5) { "-KeepTurret" } else { "" }
         $Profile = Join-Path $PSScriptRoot "Saved\ReplayCheck\$($Scenes[$i])"
         [void][IO.Directory]::CreateDirectory($Profile)

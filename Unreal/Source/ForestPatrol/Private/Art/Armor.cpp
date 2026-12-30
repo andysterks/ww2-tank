@@ -351,6 +351,11 @@ static Mesh Wheel(Model type)
 }
 
 Mesh InfantryPart(Layer piece);
+Mesh WreckSteel(Model kind,bool barrel)
+{
+    return barrel ? Cannon(kind) : Cupola(kind,true);
+}
+
 Mesh EnemyShape(Model kind, Layer piece)
 {
     if (piece>=Layer::ProneLauncher) return kind==Model::Rocket?InfantryPart(piece):Mesh{};
@@ -379,7 +384,7 @@ Mesh EnemyShape(Model kind, Layer piece)
     if (piece==Layer::BurntHull || piece==Layer::BurntTurret || piece==Layer::BurntBarrel)
     {
         const bool body=piece==Layer::BurntHull;
-        Mesh remnant=piece==Layer::BurntBarrel?Cannon(kind):part(body);
+        Mesh remnant=body || gun ? part(body) : WreckSteel(kind,piece==Layer::BurntBarrel);
         for (auto& v : remnant.vertices)
         {
             const double patch=.5+.24*std::sin(v.x*8.3+v.y*4.4)+.18*std::cos(v.z*7.5-v.x*5.12);

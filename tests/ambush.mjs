@@ -153,7 +153,14 @@ test('one life Ambush over real private rooms', { timeout: 94000 }, async (t) =>
   await once(app.stdout, 'data', { signal: AbortSignal.timeout(7000) })
   const health = await fetch('http://127.0.0.1:' + port + '/healthz').then((r) => r.json())
   assert.equal(health.ambush, 6)
-  const open = async (code = '', legacy = false, reject = 0, layout = 4036440004, version = 6) => {
+  const open = async (
+    code = '',
+    legacy = false,
+    reject = 0,
+    layout = 4036440004,
+    version = 6,
+    steel = true
+  ) => {
     const creator = version === 6 ? 43 : version === 5 ? 41 : 39
     const socket = new WebSocket('ws://127.0.0.1:' + port + '/patrol', {
       headers: { 'X-Forest-Patrol': 'windows' },
@@ -184,7 +191,7 @@ test('one life Ambush over real private rooms', { timeout: 94000 }, async (t) =>
     hello[0] = 1
     hello[1] = health.windows
     hello.writeUInt32LE(layout, 2)
-    if (!legacy) hello[6] = code ? creator - 1 : creator
+    if (!legacy) hello[6] = creator - Number(Boolean(code)) + (steel && version === 6 ? 2 : 0)
     socket.send(Buffer.concat([hello, Buffer.from(code)]))
     user.wait = async (check, timeout = 3500) => {
       const until = performance.now() + timeout
@@ -227,6 +234,14 @@ test('one life Ambush over real private rooms', { timeout: 94000 }, async (t) =>
   await open(timber.code, false, 1, undefined, 4)
   await partner.quit()
   await timber.quit()
+  // Turret-aware clients use 44/45 and retain the 43 reply. Older
+  // clients must be able to host or join without seeing the extension.
+  for (const modern of [false, true]) {
+    const host = await open('', false, 0, undefined, 6, modern)
+    const guest = await open(host.code, false, 0, undefined, 6, !modern)
+    await guest.quit()
+    await host.quit()
+  }
   const a = await open()
   await open(a.code, false, 1, undefined, 5)
   await open(a.code, false, 1, undefined, 4)

@@ -49,11 +49,12 @@ void roster(int previous)
 #define ROOM(NAME) extern "C" __attribute__((export_name(#NAME)))
 ROOM(version) int version() { return Snapshot::Version; }
 ROOM(address) uint8_t* address() { return packet.data(); }
-ROOM(init) uint32_t init(int mode,uint32_t seed,int previousLayout)
+ROOM(init) uint32_t init(int mode,uint32_t seed,int previousLayout,int steel)
 {
     // One simulation per room. The Store and launcher may update on
     // different dates, so keep the older road and movement together.
     GroundTravel=previousLayout ? TravelRules{0.,3.24,5.16,1.92,.87,14.,14.,14.} : TravelRules{};
+    GroundTravel.turretImpacts=steel!=0;
     GroundTravel.legacyAmbush=mode==1;
     GroundTravel.timberGates=mode==1 || mode==2;
     land.Generate();
@@ -62,12 +63,24 @@ ROOM(init) uint32_t init(int mode,uint32_t seed,int previousLayout)
     else reset();
     return land.LayoutId();
 }
-ROOM(join) int join()
+ROOM(join) int join(int steel)
 {
-    if (ambush) return match.state.active ? -2 : match.Join();
+    // An older Patrol build cannot represent an already fallen repairer.
+    // Never change a rule on a rejected join or re-arm it on a disconnect.
+    if (!steel && war.DriverLost()) return -3;
+    if (ambush)
+    {
+        const int slot=match.state.active ? -2 : match.Join();
+        if (slot>=0 && !steel) GroundTravel.turretImpacts=false;
+        return slot;
+    }
     const int before=commander();
     const int slot=team.Join();
-    if (slot>=0) roster(before);
+    if (slot>=0)
+    {
+        if (!steel) GroundTravel.turretImpacts=false;
+        roster(before);
+    }
     return slot;
 }
 ROOM(leave) int leave(int slot)

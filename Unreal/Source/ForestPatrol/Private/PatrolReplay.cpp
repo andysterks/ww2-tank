@@ -97,7 +97,9 @@ bool FPatrolRuntime::ShowReplay(double Dt)
     if (Replay.Story().ejected)
     {
         const auto& Fire=Scenery.Cookoffs()[Replay.Story().subject+1];
-        Fire.flight.Follow(Stage,Fire.age,CameraView.eye,CameraView.focus,CameraView.fov);
+        const int Victim=Replay.Story().crushed;
+        const Vec* Runner=Victim>=0 && Victim<WarView.count?&WarView.units[Victim].p:nullptr;
+        Fire.flight.Follow(Stage,Fire.age,CameraView.eye,CameraView.focus,CameraView.fov,Runner);
     }
     Lens.Location=View::Cm(CameraView.eye);
     Lens.Rotation=View::Axis(CameraView.focus-CameraView.eye).Rotation();

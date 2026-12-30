@@ -456,6 +456,9 @@ void Match::Advance()
     }
     // A last defender may leave armed mines behind. The Sherman still has
     // to cross the finish on its own tracks before the clock runs down.
+    // Walk first so running out from under the falling turret counts.
+    // A crush clears hp before wound handling and cannot be bandaged.
+    if (!war.health) war.StepWrecks(land,tank);
     StepWounds();
     if (!state.Finished()) CheckFinish();
 }

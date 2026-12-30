@@ -53,6 +53,8 @@ struct Controls
 struct Snapshot
 {
     static constexpr int Version=7;
+    // LAN listen hosts do not negotiate capabilities with each guest.
+    static constexpr int LanVersion=8;
     Crew team;
     uint32_t serial=0;
     Chassis hull;

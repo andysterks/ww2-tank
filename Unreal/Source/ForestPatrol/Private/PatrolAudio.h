@@ -14,7 +14,7 @@ enum class Cue : int { Engine, Tracks, Servo, Birds, Breeze, Cannon, Impact, Bur
     MP40, Siren, EngineWorld, TracksWorld, RifleFar, DistantStep1, DistantStep2, DistantStep3, Report, MP40Far,
     Fifty1, Fifty2, Fifty3, Fifty4, Fifty5, Fifty6, Dirt1, Dirt2, Dirt3, HE1, HE2, HE3,
     Bow1, Bow2, Bow3, Bow4, Coax1, Coax2, Coax3, Coax4, Steel1, Steel2, Steel3, Steel4, Steel5,
-    Cookoff, CookoffBlast, CookoffCrack, CookoffSnap, CookoffLid, Cookfire, Count };
+    Cookoff, CookoffBlast, CookoffCrack, CookoffSnap, CookoffLid, Cookfire, Blowoff, Count };
 
 class Soundscape
 {

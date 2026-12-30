@@ -329,10 +329,13 @@ void FOverlay::MissionHUD() const
         Label(War.mg.closeAfter ? TEXT("EXPOSED   /   RETURNING TO COVER") :
             War.hatchOpen?TEXT("EXPOSED   /   O  TAKE COVER"):TEXT("CLOSING HATCH"),X,154,11,Red,true,true);
     }
+    else if (War.DriverLost())
+        Label(Sim.Watching()?TEXT("SPECTATING    /    GUNNER"):
+            War.commanderAlive?TEXT("DRIVER LOST"):TEXT("DRIVER AND COMMANDER LOST"),X,153,12,Red,true,true);
     else if (!War.commanderAlive)
         Label(Sim.Watching()?TEXT("COMMANDER LOST    /    SPECTATING"):TEXT("COMMANDER LOST"),X,153,12,Red,true,true);
     else if (War.Exposed()) Label(TEXT("COMMANDER EXPOSED"),X,153,11,Gold,true,true);
-    const TCHAR* Help=Sim.Watching() ? TEXT("V  Watch driver or gunner     N  Map     H  Help") :
+    const TCHAR* Help=Sim.Watching() ? (War.DriverLost()?TEXT("N  Map     H  Help"):TEXT("V  Watch driver or gunner     N  Map     H  Help")) :
         Roof ? (War.mg.Manned()?TEXT("Mouse  Aim   Shift  Fine   LMB  Fire   E  Leave   J  Mark"):
             TEXT("Exposed until clear of the gun    O  Take cover")) :
         Scout ? TEXT("E  Mount .50   O  Close   RMB  Binoculars   F  Mark") :

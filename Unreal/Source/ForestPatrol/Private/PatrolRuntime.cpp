@@ -147,6 +147,7 @@ void FPatrolRuntime::Notice(const FString& Text, float Duration)
 
 void FPatrolRuntime::View(EPatrolView NewMode)
 {
+    if (!Ambushing && NewMode==EPatrolView::Driver && War.DriverLost()) NewMode=EPatrolView::Gunner;
     if (NewMode==EPatrolView::Commander && !War.commanderAlive)
         NewMode=Can(Seat::Driver) && !Can(Seat::Gunner) ? EPatrolView::Driver : EPatrolView::Gunner;
     if (!Ambushing && AtRoof() && NewMode!=Mode && Page==EPanel::Game &&
@@ -269,8 +270,8 @@ void FPatrolRuntime::Input(APlayerController& PC,double Dt)
     const bool Drive=Can(Seat::Driver), Aim=Can(Seat::Gunner), Spot=Can(Seat::Commander);
     if (Watching())
     {
-        if (Tap(EKeys::V)) View(Mode==EPatrolView::Driver ? EPatrolView::Gunner : EPatrolView::Driver);
-        if (Tap(EKeys::Two)) View(EPatrolView::Driver);
+        if (Tap(EKeys::V)) View(Mode==EPatrolView::Driver || War.DriverLost() ? EPatrolView::Gunner : EPatrolView::Driver);
+        if (!War.DriverLost() && Tap(EKeys::Two)) View(EPatrolView::Driver);
         if (Tap(EKeys::Three)) View(EPatrolView::Gunner);
         if (Tap(EKeys::N)) Chart=!Chart;
         Order.driver={};
@@ -894,6 +895,7 @@ void FPatrolRuntime::Frame(APlayerController& PC, float Seconds)
     else if (Page==EPanel::Game) Advance(Dt);
     if (!Drill) RecordFrame();
     if (ShowReplay(Dt)) return;
+    if (!Ambushing && Mode==EPatrolView::Driver && War.DriverLost() && !DeathView()) View(EPatrolView::Gunner);
     if (Mode==EPatrolView::Commander)
     {
         if (!Ambushing && !War.commanderAlive && !DeathView()) View(EPatrolView::Gunner);
@@ -917,6 +919,7 @@ void FPatrolRuntime::Frame(APlayerController& PC, float Seconds)
     Scenery.Opposition(Land,War,ShownTank,CupolaView && !Servicing(),Dt,Infantry?EyeMan():Servicing()?-2:-1,
         Infantry && !Roam.Active && EyeBody().gun>=0 && AimBlend>.18 ? Ambush::FirstGun+EyeBody().gun : -1,
         Ambushing?&Raid:nullptr);
+    if (WatchingFinish() && !War.health && !Out()) AftermathImpact();
     if (Page==EPanel::Game && DeathView()) FallCamera(Dt);
     const double SmokeTime=Raid.Finished()?DeathTime:Remote?Patrol::Clamp(NetTime-LastReceive,0.,.08):0.;
     Scenery.Update(Land,ShownTank,Patrol::View::Metres(Lens.Location),Mode==EPatrolView::Overhead && !Servicing(),

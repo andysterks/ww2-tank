@@ -76,16 +76,11 @@ void Scene::HideRing(int Index)
     R.Basket->SetVisibility(false);
 }
 
-FTransform Scene::ReleaseTurret(int Index,Unit Kind,const Wear& Hits,const Field& Land,const FTransform& Mounted)
+FTransform Scene::ReleaseTurret(int Index,Unit Kind,const Wear& Hits,const Field& Land,const FTransform& Mounted,TurretPath::Frame Mount)
 {
     auto& Fire=Fires[Index];
     auto& Flight=Fire.flight;
-    if (Fire.age>=0.)
-    {
-        const auto X=Art::Unit(Metres(Mounted.GetUnitAxis(EAxis::X)));
-        const auto Z=Art::Unit(Metres(Mounted.GetUnitAxis(EAxis::Z)));
-        Flight.Prepare(Kind,Hits,Land,{Metres(Mounted.GetLocation()),X,Z},Fire.age);
-    }
+    if (Fire.age>=0.) Flight.Prepare(Kind,Hits,Land,Mount,Fire.age);
     if (!Flight.Loose(Fire.age))
     {
         HideRing(Index);
@@ -197,8 +192,12 @@ void Scene::Opposition(const Field& Land, const Battle& War, const Sherman& Tank
     if (BurntOut && !BrokenSide && StrikeFinish.Bent()) BrokenSide=StrikeFinish.Side();
     ActiveBurners=0;
     CrewTime+=Dt;
-    Fires[0].Advance(BurntOut,Dt);
-    const FTransform Top=ReleaseTurret(0,Unit::Sherman,War.wear,Land,Mounted);
+    const auto Timer=[&](int Index)
+    {
+        return Live || War.Finished() ? -1 : War.wrecks[Index].ticks;
+    };
+    Fires[0].Advance(BurntOut,Dt,Timer(0));
+    const FTransform Top=ReleaseTurret(0,Unit::Sherman,War.wear,Land,Mounted,TurretPath::Mount(Tank));
     const bool Detached=Fires[0].flight.Loose(Fires[0].age);
     const FTransform Ring=Detached?Top.GetRelativeTransform(Hull):BearingPose;
     TurretShift=Detached?BearingPose.Inverse()*Ring:FTransform::Identity;
@@ -299,6 +298,13 @@ void Scene::Opposition(const Field& Land, const Battle& War, const Sherman& Tank
     if (Tank.gun.inFlight) Shots[0].Visit(Tank.gun.projectile);
     bool UpdateFallen=LastEyeLoss!=EyeLoss;
     LastEyeLoss=EyeLoss;
+    if (!War.DriverLost()) DriverFall=0;
+    else if (!DriverFall)
+    {
+        DriverFall=FallenCrew.Num()+1;
+        FallenCrew.AddDefaulted_GetRef().Start(War.driverLoss,813u,&Land,Art::Layer::Mechanic);
+        UpdateFallen=true;
+    }
     for (int Id=0; Id<MaxEnemies; ++Id)
     {
         Defender& D=Opponents[Id];
@@ -356,7 +362,7 @@ void Scene::Opposition(const Field& Land, const Battle& War, const Sherman& Tank
         }
         auto& Fire=Fires[Id+1];
         if (Id<War.count && E.Tank())
-            Fire.Advance(!E.Up(),Visible?Dt:Art::Cookoff::Duration);
+            Fire.Advance(!E.Up(),Visible?Dt:Art::Cookoff::Duration,Timer(Id+1));
         else if (Fire.age>=0. || Fire.primed) Fire={};
         if (!Visible || !E.Tank()) HideRing(Id+1);
         if (!Visible)
@@ -411,7 +417,7 @@ void Scene::Opposition(const Field& Land, const Battle& War, const Sherman& Tank
                 D.Rig[int(L::ProneRifle)].swap(D.Rig[int(Glasses?L::ProneBinoculars:L::ProneScout)]);
             }
         }
-        FTransform Shift=FTransform::Identity;
+        FTransform Thrown=FTransform::Identity;
         const bool WasLoose=D.Loose;
         D.Loose=false;
         if (E.kind!=Unit::Rocket)
@@ -420,11 +426,11 @@ void Scene::Opposition(const Field& Land, const Battle& War, const Sherman& Tank
             const auto Head=Burning ? Art::Layer::BurntTurret : Art::Layer::Turret;
             const auto RootPose=Transform(D.Rig[int(Base)].front());
             const auto Attached=Transform(D.Rig[int(Head)].front());
-            const auto TurretPose=E.Tank()?ReleaseTurret(Id+1,E.kind,E.wear,Land,Attached):Attached;
+            const auto TurretPose=E.Tank()?ReleaseTurret(Id+1,E.kind,E.wear,Land,Attached,TurretPath::Mount(E)):Attached;
             D.Loose=Fire.flight.Loose(Fire.age);
             if (D.Loose)
             {
-                Shift=Attached.Inverse()*TurretPose;
+                Thrown=TurretPose;
                 Rings[Id+1].Seat->SetWorldTransform(Transform({{0,0,Stats(E.kind).bodyHeight}})*RootPose);
             }
             Armor(Damage[Id+1],E.kind,E.wear,E.hp,E.damage,RootPose,TurretPose,Dt);
@@ -456,7 +462,14 @@ void Scene::Opposition(const Field& Land, const Battle& War, const Sherman& Tank
             const bool Moves=I==int(Art::Layer::BurntTurret) || I==int(Art::Layer::BurntBarrel);
             if (!Changed && !Moves) continue;
             Poses.Reset();
-            for (const auto& Item : D.Rig[I]) Poses.Add(Moves?Transform(Item)*Shift:Transform(Item));
+            if (D.Loose && Moves)
+            {
+                // Use the same local trunnion as the moving contact mesh.
+                const auto& Spec=Stats(E.kind);
+                const bool Tube=I==int(Art::Layer::BurntBarrel);
+                Poses.Add(Tube?Transform({{1.03,0.,.42*(Spec.height-Spec.bodyHeight)},0.,-.005})*Thrown:Thrown);
+            }
+            else for (const auto& Item : D.Rig[I]) Poses.Add(Transform(Item));
             if (Component->GetInstanceCount()!=Poses.Num())
             {
                 Component->ClearInstances();

@@ -129,7 +129,7 @@ void FPatrolRuntime::JoinRoom(APlayerController& PC)
     GI->Dialing=true;
     GI->Code.Reset();
     Open(EPanel::Pending);
-    PC.ClientTravel(Endpoint+TEXT("?Crew=")+Code+TEXT("?PatrolVersion=")+FString::FromInt(Snapshot::Version),TRAVEL_Absolute);
+    PC.ClientTravel(Endpoint+TEXT("?Crew=")+Code+TEXT("?PatrolVersion=")+FString::FromInt(Snapshot::LanVersion),TRAVEL_Absolute);
 }
 
 void FPatrolRuntime::Report(const FString& Text)

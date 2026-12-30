@@ -75,7 +75,7 @@ void APatrolMode::PreLogin(const FString& Options, const FString& Address, const
     if (!Error.IsEmpty()) return;
     const auto* Instance=GetGameInstance<UPatrolInstance>();
     const FString Code=UGameplayStatics::ParseOption(Options,TEXT("Crew"));
-    if (UGameplayStatics::ParseOption(Options,TEXT("PatrolVersion"))!=FString::FromInt(Snapshot::Version))
+    if (UGameplayStatics::ParseOption(Options,TEXT("PatrolVersion"))!=FString::FromInt(Snapshot::LanVersion))
         Error=TEXT("CREW_VERSION");
     else if (!Instance || Instance->Code.IsEmpty() || !Instance->Code.Equals(Code,ESearchCase::IgnoreCase)
         || UGameplayStatics::HasOption(Options,TEXT("SpectatorOnly")))

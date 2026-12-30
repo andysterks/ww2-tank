@@ -48,7 +48,8 @@ bool FPatrolRuntime::ReplayCheck(APlayerController& PC)
     FParse::Value(FCommandLine::Get(),TEXT("ReplayCase="),Case);
     FParse::Value(FCommandLine::Get(),TEXT("ReplaySeed="),Seed);
     const bool Crossing=Case==1, Dive=Case==2, Runner=Case==3, Rifle=Case==4;
-    const bool Dismounted=Runner || Rifle, PatrolEnd=Case==5;
+    const bool WalkUnder=Case==7;
+    const bool Dismounted=Runner || Rifle, PatrolEnd=Case==5, Crush=Case==6 || WalkUnder;
     if (T==0 && PatrolEnd)
     {
         Ambushing=false;
@@ -79,10 +80,68 @@ bool FPatrolRuntime::ReplayCheck(APlayerController& PC)
     else if (T==0)
     {
         StartPractice();
-        Drill->Start(Seed,Dismounted?0:-1);
+        Drill->Start(Seed,Dismounted || Crush?0:-1);
         auto& S=Drill->match.state;
         Slot=Crossing || Runner?0:Practice::Defender;
-        if (Dismounted)
+        if (Crush)
+        {
+            // Place an escaped driver in the path of a reproducible toss.
+            // Only the fixture sees the future. The match still has to
+            // detect a real impact, kill the last survivor and end the run.
+            int Road=62;
+            FParse::Value(FCommandLine::Get(),TEXT("ImpactRoad="),Road);
+            Tank.Place(Route(Road),RouteHeading(Road));
+            War.wear={};
+            War.damage=0;
+            War.health=15;
+            War.units[0].p=Route(Road-18.);
+            S.people[0].station=-1;
+            auto& Last=War.units[DefenderCount];
+            Last.hp=S.feet[DefenderCount].condition;
+            Last.members=1;
+            S.feet[DefenderCount].support=Support::Ground;
+            const Vec Hit=Tank.hull.Point({-2.81,.12,1.32}),Velocity=Tank.hull.Forward()*110.;
+            auto Trial=MakeUnique<Battle>(War);
+            Sherman Target=Tank;
+            Trial->Incoming(Target,Trial->units[0],Hit,Velocity);
+            CheckTurretHistory(Unit::Sherman,Trial->wear);
+            Art::TurretFlight Toss;
+            Toss.Prepare(Unit::Sherman,Trial->wear,Land,TurretPath::Mount(Tank),TurretPath::Release);
+            if (Trial->health || Toss.path.empty())
+            {
+                TestReport(false,TEXT("Crush test requires a throwing knockout"));
+                return false;
+            }
+            War.wear.Record(Trial->wear.spots[0].p,ScarType::Spall,false);
+            Last.p=Land.Ground(Toss.At(Toss.landing+.18).Point({.08,0.,.425}));
+            const auto Face=Tank.hull.position-Last.p;
+            Last.aim=Last.yaw=S.feet[DefenderCount].yaw=std::atan2(Face.y,Face.x);
+            if (WalkUnder)
+            {
+                // Everyone aboard dies on impact. The winning defender
+                // stays under the falling turret in the local walkaround.
+                War.units[0].p=Last.p;
+                S.feet[0].yaw=Last.aim;
+                Last.hp=Last.members=0;
+                S.people[0].station=0;
+            }
+            Raid=S;
+            ChooseCamera();
+            for (int I=0;I<940 && !S.Finished();++I)
+            {
+                if (I==116)
+                {
+                    const auto Response=War.Incoming(Tank,War.units[0],Hit,Velocity);
+                    Tank.events.push_back({EventType::Blast,Hit,0,Tank.hull.yaw,int(Response)});
+                    PracticeEvents();
+                }
+                Drill->match.Advance();
+                PracticeEvents();
+            }
+            if (!WalkUnder) Expect(Last.fallen[0].cause==Fall::Crushed && S.people[0].dead && S.people[1].Alive(),
+                TEXT("Turret crushes the dismounted driver and spares the defender"));
+        }
+        else if (Dismounted)
         {
             S.people[0].station=-1;
             auto& Last=War.units[DefenderCount];
@@ -118,7 +177,7 @@ bool FPatrolRuntime::ReplayCheck(APlayerController& PC)
         ChooseCamera();
         // Fast-forward the prelude. Each cue follows the normal path into
         // the ring buffer. No fabricated replay shots or camera transforms.
-        for (int I=0; I<1430 && !S.Finished(); ++I)
+        for (int I=0; I<1430 && !Crush && !S.Finished(); ++I)
         {
             if (Dismounted)
             {
@@ -211,7 +270,13 @@ bool FPatrolRuntime::ReplayCheck(APlayerController& PC)
         Expect(std::abs(double(T)/Frequency-Lead)<.15,TEXT("The original hit is visible before the replay"));
         Expect(!Crossing || Replay.Story().finish==Art::FinalReplay::Finish::Checkpoint,TEXT("Follow the crossing tank"));
         Expect(!Dive || Replay.Story().strike,TEXT("Identify the air strike"));
-        Expect(Crossing || Dive || Runner || PatrolEnd || Replay.Story().shooter==0,TEXT("Find the final shooter"));
+        Expect(Crossing || Dive || Runner || PatrolEnd || Crush || Replay.Story().shooter==0,TEXT("Find the final shooter"));
+        if (WalkUnder)
+            Expect(Thrown && Roam.Crushed && Out() && Player().Alive() && War.units[0].Up() &&
+                Raid.result==Result::Destroyed && Replay.Story().crushed<0,
+                TEXT("Post-match fall leaves the win and replay untouched"));
+        else if (Crush)
+            Expect(Thrown && Replay.Story().crushed==DefenderCount,TEXT("Rewind to the launch that killed the driver"));
         Expect(!PatrolEnd || (Replay.Story().shooter==-1 && Replay.Story().subject==0),TEXT("Patrol follows the Sherman's target"));
         Expect(!Runner || Replay.Story().finish==Art::FinalReplay::Finish::Runner,TEXT("Follow the surviving runner"));
         Expect(!Rifle || (Replay.Story().finish==Art::FinalReplay::Finish::Infantry && Replay.Story().gunfire),

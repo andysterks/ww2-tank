@@ -9,7 +9,8 @@ void PatrolUI::FOverlay::CasualtyNotice() const
     const float Fade=float(Patrol::Smooth(.18,.83,Sim.LostTime));
     Rect(X-150,H-152,300,42,Color(.025f,.036f,.031f,.56f*Fade));
     Rect(X-29,H-151,58,2,Color(.73f,.24f,.15f,Fade));
-    Label(TEXT("KILLED IN ACTION"),X,H-130,16,Color(.97f,.93f,.83f,Fade),true,true);
+    Label(Sim.Roam.Crushed?TEXT("CRUSHED BY TURRET"):TEXT("KILLED IN ACTION"),
+        X,H-130,16,Color(.97f,.93f,.83f,Fade),true,true);
 }
 
 void PatrolUI::FOverlay::ReplayStrip() const

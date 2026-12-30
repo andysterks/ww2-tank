@@ -93,6 +93,7 @@ public:
     void Opposition(const Field& Land, const Battle& War, const Sherman& Tank, bool ObserverView, double Dt,
         int Operator=-1,int Gun=-1,const Ambush::State* Raid=nullptr);
     bool HasUniforms() const { return Wardrobe[0].Mesh && Wardrobe[1].Mesh && Wardrobe[2].Mesh && Wardrobe[3].Mesh; }
+    int DriverLoss() const { return DriverFall-1; }
     int LossFor(int Man) const { return Man>=0 && Man<MaxEnemies?FallenSlots[Man][0]-1:HatchFall-1; }
     const Art::Fallen* RemainsAt(int Index) const { return FallenCrew.IsValidIndex(Index)?&FallenCrew[Index]:nullptr; }
     int EyeLoss=-1;
@@ -153,7 +154,7 @@ private:
     Bearing Rings[MaxEnemies+1]{};
     FTransform TurretShift=FTransform::Identity;
     void HideRing(int Index);
-    FTransform ReleaseTurret(int Index,Unit Kind,const Wear& Hits,const Field& Land,const FTransform& Mounted);
+    FTransform ReleaseTurret(int Index,Unit Kind,const Wear& Hits,const Field& Land,const FTransform& Mounted,TurretPath::Frame Mount);
     void Vent(int Index,Unit Kind,const FTransform& Hull,const FTransform& Top);
     // Reuse the volume components across shots, replay and new rounds.
     // Match the source indices in Tools/Fire.ush.
@@ -192,7 +193,7 @@ private:
         bool Cut=true;
         TArray<Art::Fallen> People;
         int Slots[MaxEnemies][2]{};
-        int Hatch=0,Style=0;
+        int Hatch=0,Driver=0,Style=0;
         double Collapse=-1.,Age=0.,HatchDirection=0.;
         bool Stained=false;
         Art::Spatter Blood;
@@ -242,7 +243,7 @@ private:
     TArray<Art::Fallen> FallenCrew;
     TArray<Figure> FallenViews;
     int FallenSlots[MaxEnemies][2]{};
-    int HatchFall=0;
+    int HatchFall=0,DriverFall=0;
     bool CommanderWasAlive=true;
     int LastEyeLoss=-1;
     void HitRemains(const Field& Land,const Sherman& Tank,const Battle& War,const Event& What);

@@ -230,6 +230,10 @@ void Battle::Advance(Field& world, Sherman& tank)
         }
         Fly(world,tank,bot);
     }
-    if (mission!=Mission::Ambush && health && !Remaining()) outcome=Outcome::Won;
+    if (mission!=Mission::Ambush && health)
+    {
+        StepWrecks(world,tank);
+        if (!Remaining()) outcome=Outcome::Won;
+    }
 }
 }

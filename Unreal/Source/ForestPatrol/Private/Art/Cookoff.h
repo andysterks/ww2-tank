@@ -24,7 +24,7 @@ struct Cookoff
     double Tail() const { return flight.seed?TurretFlight::ReplayTail:ReplayTail; }
     bool primed=false;
     double age=-1.,previous=-1.;
-    void Advance(bool wreck,double dt);
+    void Advance(bool wreck,double dt,int ticks=-1);
     bool Active() const { return age>=0. && age<Duration; }
     bool Fired(Charge c) const { return previous<c.time && c.time<=age; }
     static double HatchAt(double time);

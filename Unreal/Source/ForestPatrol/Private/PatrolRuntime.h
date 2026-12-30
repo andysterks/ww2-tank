@@ -71,6 +71,7 @@ struct FPatrolRuntime
     void StartLoss();
     void FallCamera(double Dt);
     void AftermathInput(APlayerController& PC,double Dt);
+    void AftermathImpact();
     bool PracticeCheck(APlayerController& PC);
     bool SquadCheck(APlayerController& PC);
     bool Studying() const
@@ -84,7 +85,7 @@ struct FPatrolRuntime
     const Patrol::Ambush::Foot& Soldier() const { return Raid.feet[Player().Man()]; }
     bool OnFoot() const { return Ambushing && Player().OnFoot(); }
     bool Servicing() const { return !Ambushing && War.mechanic && Can(Patrol::Seat::Driver); }
-    bool Out() const { return Ambushing && Player().dead; }
+    bool Out() const { return Ambushing && (Player().dead || Roam.Crushed.IsValid()); }
     // A fallen player's identity and commands never move to the teammate.
     bool SpectatingSquad() const { return Out() && FollowSlot>=0; }
     bool DeathView() const;
@@ -106,7 +107,12 @@ struct FPatrolRuntime
     {
         if (Ambushing) return Raid.Can(Slot,int(Job));
         if (Job==Patrol::Seat::Commander && !War.commanderAlive) return false;
+        if (Job==Patrol::Seat::Driver && War.DriverLost()) return false;
         return !Online || Team.Can(Slot,Job);
+    }
+    bool LostDriver() const
+    {
+        return !Ambushing && Online && War.DriverLost() && Team.Can(Slot,Patrol::Seat::Driver);
     }
     bool Watching() const { return !Can(Patrol::Seat::Driver) && !Can(Patrol::Seat::Gunner) && !Can(Patrol::Seat::Commander); }
     bool BehindGlass() const { return Mode==EPatrolView::Commander && War.hatch<.76; }
@@ -217,6 +223,7 @@ struct FPatrolRuntime
     {
         Patrol::Enemy Walker;
         Patrol::Ambush::Foot Body;
+        TUniquePtr<Patrol::Art::Fallen> Crushed;
         double Accumulated=0.;
         bool Active=false;
     } Roam;

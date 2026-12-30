@@ -27,6 +27,7 @@ public:
         int shooter=-2, subject=-1; // -1 is the Sherman, -2 means an unseen source.
         double fire=0., impact=0., shoulder=1.;
         Vec point;
+        int crushed=-1;
         bool strike=false, gunfire=false, ejected=false;
     };
     struct Cue { double time; Event event; };

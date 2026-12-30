@@ -2,7 +2,7 @@
 
 namespace Patrol::Art
 {
-void Cookoff::Advance(bool wreck,double dt)
+void Cookoff::Advance(bool wreck,double dt,int ticks)
 {
     if (!wreck)
     {
@@ -11,9 +11,13 @@ void Cookoff::Advance(bool wreck,double dt)
         previous=age=-1.;
         return;
     }
-    if (age<0.) age=primed?0.:Duration;
+    if (age<0.) age=primed?0.:(ticks>=0?ticks*Step:Duration);
     previous=age;
     age=std::min(Duration,age+std::max(0.,dt));
+    // Follow fast-forward and the authority, with just enough interpolation
+    // for frames between packets. Never repeat a charge on a late packet.
+    if (ticks>=0)
+        age=std::max(previous,Clamp(age,ticks*Step,ticks*Step+.032));
 }
 
 double Cookoff::HatchAt(double time)
